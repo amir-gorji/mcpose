@@ -75,11 +75,11 @@ importers:
   packages/audit:
     devDependencies:
       '@stryker-mutator/core':
-        specifier: 10.1.1
-        version: 10.1.1(@types/node@26.6.11)
+        specifier: 10.0.0
+        version: 10.0.0(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.1)
+        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.0.0(@types/node@26.6.11))(vitest@5.1.1)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -108,11 +108,11 @@ importers:
         specifier: workspace:*
         version: link:../policy
       '@stryker-mutator/core':
-        specifier: 10.1.1
-        version: 10.1.1(@types/node@26.6.11)
+        specifier: 10.0.0
+        version: 10.0.0(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.1)
+        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.0.0(@types/node@26.6.11))(vitest@5.1.1)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -135,11 +135,11 @@ importers:
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
       '@stryker-mutator/core':
-        specifier: 10.1.1
-        version: 10.1.1(@types/node@26.6.11)
+        specifier: 10.0.0
+        version: 10.0.0(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.1)
+        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.0.0(@types/node@26.6.11))(vitest@5.1.1)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -180,11 +180,11 @@ importers:
         specifier: workspace:*
         version: link:../audit
       '@stryker-mutator/core':
-        specifier: 10.1.1
-        version: 10.1.1(@types/node@26.6.11)
+        specifier: 10.0.0
+        version: 10.0.0(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.1)
+        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.0.0(@types/node@26.6.11))(vitest@5.1.1)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -1352,24 +1352,17 @@ packages:
     resolution: {integrity: sha512-ZtAJ0ZT3MVRCWJTBE2h90XB/6E+4lifHYtcTyNG6nU2nLekPgTo4gD5esjX6Okxo1b/JB4jJzyxYB54fwKAoJw==}
     engines: {node: '>=22.0.0'}
 
-  '@stryker-mutator/api@10.1.1':
-    resolution: {integrity: sha512-3s/ECsrD1Tf1WEB7amBk0HxjN7zgkabKvmqnI2C831rTNszJ6o2HoV9PVxtElDEWxb2+t4iavK5x25G+DTUOUA==}
-    engines: {node: '>=22.0.0'}
-
-  '@stryker-mutator/core@10.1.1':
-    resolution: {integrity: sha512-4xJAOCw9utJMLyrTk9gINi434tBxnyuwt8lU/InyoKagKd2/zh/2ui7ncWoD0qZeJrxClYzblg8iUh5ewBAB3Q==}
+  '@stryker-mutator/core@10.0.0':
+    resolution: {integrity: sha512-ZvMsRyaXQQ5e6Thcid9pkuODv6Fn9E3nrBQJUap+hcJuGJ4unm26afo3m6YKSjn8kinyxJ/3TXf0cTWRDaTxVw==}
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@stryker-mutator/instrumenter@10.1.1':
-    resolution: {integrity: sha512-Vyude2i8LhDciLV1q6J55KtdA7gZpRuMfZcBcmWV6hLHAvWocoPKnCKc5BlZt1mwGWkX3Olc0457I7Ue6F1WEg==}
+  '@stryker-mutator/instrumenter@10.0.0':
+    resolution: {integrity: sha512-B7Wmn1KlEWyFeOz6D6oGvQGRfi5Xw3VemG6dEKvFQp4qLvxD9Mf4kcZghfxffgnYwXd3bFgqXsJ+ZGlhdfIOrQ==}
     engines: {node: '>=22.0.0'}
 
   '@stryker-mutator/util@10.0.0':
     resolution: {integrity: sha512-LzOpHiJaCp2ABQgnPMlrQQcsK43bd5Vo/2FGL78aN62yDoeRQ+4j3tzeuXxK5OAHdC3fUz6TDoy4IsoAuLAd3w==}
-
-  '@stryker-mutator/util@10.1.1':
-    resolution: {integrity: sha512-Z0zDzsmhoSykE1gT3DvD1knFxySgNMfBlpSSs1j87kWvjEMfeMqfLOk0bqEPRg/rTFIUNSEXLZapxePUhZmfZA==}
 
   '@stryker-mutator/vitest-runner@10.0.0':
     resolution: {integrity: sha512-SHK2/vfvRUpiz7jXPnQMBnr6zLdm69DK03Mo5mPhaZWcRSygrKUqYsPqWsXsK+5ySHzlMTfCyFK5NQ/X9sJFFw==}
@@ -3817,19 +3810,12 @@ snapshots:
       tslib: 2.8.1
       typed-inject: 5.0.0
 
-  '@stryker-mutator/api@10.1.1':
-    dependencies:
-      mutation-testing-metrics: 3.8.4
-      mutation-testing-report-schema: 3.8.4
-      tslib: 2.8.1
-      typed-inject: 5.0.0
-
-  '@stryker-mutator/core@10.1.1(@types/node@26.6.11)':
+  '@stryker-mutator/core@10.0.0(@types/node@26.6.11)':
     dependencies:
       '@inquirer/prompts': 8.8.1(@types/node@26.6.11)
-      '@stryker-mutator/api': 10.1.1
-      '@stryker-mutator/instrumenter': 10.1.1
-      '@stryker-mutator/util': 10.1.1
+      '@stryker-mutator/api': 10.0.0
+      '@stryker-mutator/instrumenter': 10.0.0
+      '@stryker-mutator/util': 10.0.0
       ajv: 8.20.0
       chalk: 5.6.2
       commander: 14.0.3
@@ -3855,7 +3841,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@stryker-mutator/instrumenter@10.1.1':
+  '@stryker-mutator/instrumenter@10.0.0':
     dependencies:
       '@babel/core': 8.0.10
       '@babel/generator': 8.0.10
@@ -3865,8 +3851,8 @@ snapshots:
       '@babel/preset-react': 8.0.1(@babel/core@8.0.10)
       '@babel/preset-typescript': 8.0.7(@babel/core@8.0.10)
       '@babel/traverse': 8.0.10
-      '@stryker-mutator/api': 10.1.1
-      '@stryker-mutator/util': 10.1.1
+      '@stryker-mutator/api': 10.0.0
+      '@stryker-mutator/util': 10.0.0
       angular-html-parser: 10.11.0
       semver: 7.8.6
       tslib: 2.8.1
@@ -3874,12 +3860,10 @@ snapshots:
 
   '@stryker-mutator/util@10.0.0': {}
 
-  '@stryker-mutator/util@10.1.1': {}
-
-  '@stryker-mutator/vitest-runner@10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.1)':
+  '@stryker-mutator/vitest-runner@10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.0.0(@types/node@26.6.11))(vitest@5.1.1)':
     dependencies:
       '@stryker-mutator/api': 10.0.0
-      '@stryker-mutator/core': 10.1.1(@types/node@26.6.11)
+      '@stryker-mutator/core': 10.0.0(@types/node@26.6.11)
       '@stryker-mutator/util': 10.0.0
       semver: 7.8.6
       tslib: 2.8.1
