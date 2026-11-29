@@ -14,7 +14,7 @@ import {
   sha256hex,
   stableStringify,
 } from './chain.js';
-import { isToolResultError, markPassThroughObserver } from 'mcpose';
+import { markPassThroughObserver } from 'mcpose';
 import type {
   Identity,
   ProxyContext,
@@ -190,6 +190,20 @@ function getRejectionReason(err: unknown): RejectionReason | undefined {
   return typeof reason === 'string' && Object.hasOwn(REJECTION_REASONS, reason)
     ? (reason as RejectionReason)
     : undefined;
+}
+
+/**
+ * The in-band tool error test, matching `isToolResultError` in core (#261).
+ * Kept local rather than imported: the `mcpose` peer range still admits
+ * releases that do not export it, and importing a missing ESM binding fails
+ * at load.
+ */
+function isToolResultError(result: unknown): boolean {
+  return (
+    result !== null &&
+    typeof result === 'object' &&
+    (result as { isError?: unknown }).isError === true
+  );
 }
 
 export function createAuditMiddleware(
