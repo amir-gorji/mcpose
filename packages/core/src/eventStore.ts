@@ -19,8 +19,18 @@ export type { EventStore as PersistentEventStore };
  * In-memory EventStore — default for single-instance deployments.
  * Dropped connections can replay missed notifications on reconnect.
  * Events are evicted FIFO once `maxEvents` is reached.
+ * `0` keeps no replay history and `Infinity` disables the cap.
+ *
+ * @throws when `maxEvents` is not `>= 0`. `NaN` (an unset env var through
+ *   `Number()`) would never evict, and a negative cap would evict every event
+ *   as soon as it is written, so both fail at startup instead (#289).
  */
 export function createInMemoryEventStore(maxEvents = 1000): EventStore {
+  if (!(maxEvents >= 0)) {
+    throw new Error(
+      `mcpose: maxEvents must be >= 0 or Infinity, got ${String(maxEvents)}`,
+    );
+  }
   const store = new Map<
     EventId,
     { streamId: StreamId; message: JSONRPCMessage }

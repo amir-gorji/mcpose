@@ -20,6 +20,39 @@ describe('createInMemoryEventStore()', () => {
     expect(await store.getStreamIdForEventId?.(id)).toBe('stream-a');
   });
 
+  it.each([Number.NaN, -1, -Infinity])(
+    'rejects a maxEvents of %s at creation (#289)',
+    (maxEvents) => {
+      expect(() => createInMemoryEventStore(maxEvents)).toThrow(
+        `mcpose: maxEvents must be >= 0 or Infinity, got ${String(maxEvents)}`,
+      );
+    },
+  );
+
+  it('keeps no history with a maxEvents of 0', async () => {
+    const store = createInMemoryEventStore(0);
+    const id = await store.storeEvent('stream-a', msg(1));
+    expect(await store.getStreamIdForEventId?.(id)).toBeUndefined();
+  });
+
+  it('evicts the oldest event once maxEvents is exceeded', async () => {
+    const store = createInMemoryEventStore(2);
+    const first = await store.storeEvent('stream-a', msg(1));
+    const second = await store.storeEvent('stream-a', msg(2));
+    const third = await store.storeEvent('stream-a', msg(3));
+    expect(await store.getStreamIdForEventId?.(first)).toBeUndefined();
+    expect(await store.getStreamIdForEventId?.(second)).toBe('stream-a');
+    expect(await store.getStreamIdForEventId?.(third)).toBe('stream-a');
+  });
+
+  it('never evicts with a maxEvents of Infinity', async () => {
+    const store = createInMemoryEventStore(Infinity);
+    const ids = await Promise.all(
+      Array.from({ length: 1001 }, (_, i) => store.storeEvent('s', msg(i))),
+    );
+    expect(await store.getStreamIdForEventId?.(ids[0]!)).toBe('s');
+  });
+
   describe('replayEventsAfter', () => {
     it('replays only events belonging to the same stream', async () => {
       const store = createInMemoryEventStore();
