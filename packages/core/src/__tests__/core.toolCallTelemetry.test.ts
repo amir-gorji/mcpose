@@ -39,43 +39,50 @@ function makeBackend(): BackendClient {
  * result never reached the client, and there is no `isError` to judge it by.
  */
 describe('tools/call telemetry — a result that is not a tool result', () => {
-  it('reports error when a local tool handler resolves to nothing', async () => {
-    const events: TelemetryEvent[] = [];
-    const noReturn: LocalTool = {
-      tool: {
-        name: 'silent_tool',
-        description: 'returns undefined',
-        inputSchema: { type: 'object', properties: {} },
-      },
-      // A local tool with a missing `return`: the pipeline resolves to undefined.
-      handler: (async () => undefined) as unknown as LocalTool['handler'],
-    };
+  // A missing `return` resolves to undefined; an array is an object the SDK
+  // still rejects as `-32602 Invalid tools/call result` (#282).
+  it.each([
+    ['nothing', undefined],
+    ['an array', []],
+  ])(
+    'reports error when a local tool handler resolves to %s',
+    async (_label, value) => {
+      const events: TelemetryEvent[] = [];
+      const noReturn: LocalTool = {
+        tool: {
+          name: 'silent_tool',
+          description: 'returns no tool result',
+          inputSchema: { type: 'object', properties: {} },
+        },
+        handler: (async () => value) as unknown as LocalTool['handler'],
+      };
 
-    const server = createProxyServer(
-      { crm: makeBackend() },
-      {
-        name: 'test-server',
-        localTools: [noReturn],
-        onTelemetry: (e) => events.push(e),
-      },
-    );
+      const server = createProxyServer(
+        { crm: makeBackend() },
+        {
+          name: 'test-server',
+          localTools: [noReturn],
+          onTelemetry: (e) => events.push(e),
+        },
+      );
 
-    // The SDK rejects the malformed result on the way out, which is correct and
-    // unchanged by this PR. What matters is what telemetry recorded first.
-    await expect(
-      invokeHandler(server, 'tools/call', {
-        name: 'silent_tool',
-        arguments: {},
-      }),
-    ).rejects.toBeDefined();
+      // The SDK rejects the malformed result on the way out, which is correct and
+      // unchanged by this PR. What matters is what telemetry recorded first.
+      await expect(
+        invokeHandler(server, 'tools/call', {
+          name: 'silent_tool',
+          arguments: {},
+        }),
+      ).rejects.toBeDefined();
 
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      type: 'tool_call',
-      tool: 'silent_tool',
-      outcome: 'error',
-    });
-  });
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        type: 'tool_call',
+        tool: 'silent_tool',
+        outcome: 'error',
+      });
+    },
+  );
 
   it('still reports success for a real result and error for an isError one', async () => {
     const events: TelemetryEvent[] = [];

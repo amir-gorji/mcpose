@@ -376,7 +376,8 @@ export function createAuditMiddleware(
         //
         // A result that is not an object is decided here too: a primitive
         // cannot carry `isError`, and a local tool handler that resolves to a
-        // string reaches the client as `-32602 Invalid tools/call result`, so
+        // string, or to an array (#282), reaches the client as `-32602 Invalid
+        // tools/call result`, so
         // recording it as a success would put a clean outcome, and no `error`
         // field, in a signed chain covering a call the client saw fail.
         // `isResultless` in core's telemetry draws the same line, so both
@@ -392,7 +393,8 @@ export function createAuditMiddleware(
           !threw &&
           (result === null ||
             result === undefined ||
-            typeof result !== 'object');
+            typeof result !== 'object' ||
+            Array.isArray(result));
         const inBandError =
           !threw && !noToolResult && isInBandError?.(result as Res) === true;
         const outcome: AuditEvent['outcome'] =

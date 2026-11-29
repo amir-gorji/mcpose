@@ -60,6 +60,8 @@ describe('a pipeline that resolves without a tool result', () => {
     ['null', null],
     ['a string', 'all good'],
     ['the number 0', 0],
+    ['an empty array', []],
+    ['an array of content', [{ type: 'text', text: 'all good' }]],
   ] as const) {
     it(`records the call as an error when the pipeline resolves to ${label}`, async () => {
       const events: AuditEvent[] = [];
@@ -82,25 +84,32 @@ describe('a pipeline that resolves without a tool result', () => {
     });
   }
 
-  it('names the shape a prompt fetch was expected to return', async () => {
-    const events: AuditEvent[] = [];
-    const { promptMiddleware } = createAuditMiddleware(makeOptions(events));
+  it.each([
+    ['nothing', undefined],
+    ['an array', []],
+  ])(
+    'names the shape a prompt fetch resolving to %s was expected to return',
+    async (_label, value) => {
+      const events: AuditEvent[] = [];
+      const { promptMiddleware } = createAuditMiddleware(makeOptions(events));
 
-    await promptMiddleware(
-      { method: 'prompts/get' as const, params: { name: 'greet' } },
-      async () => undefined as never,
-      makeCtx('sess-prompt'),
-    );
+      await promptMiddleware(
+        { method: 'prompts/get' as const, params: { name: 'greet' } },
+        async () => value as never,
+        makeCtx('sess-prompt'),
+      );
 
-    expect(events).toHaveLength(1);
-    const event = events[0]!;
-    expect(event.kind).toBe('prompt');
-    expect(event.outcome).toBe('error');
-    expect(event.error).toEqual({
-      name: 'InvalidToolResult',
-      message: 'Prompt fetch resolved to a value that is not a GetPromptResult',
-    });
-  });
+      expect(events).toHaveLength(1);
+      const event = events[0]!;
+      expect(event.kind).toBe('prompt');
+      expect(event.outcome).toBe('error');
+      expect(event.error).toEqual({
+        name: 'InvalidToolResult',
+        message:
+          'Prompt fetch resolved to a value that is not a GetPromptResult',
+      });
+    },
+  );
 
   it('keeps the chain and the manifest honest across a dropped result', async () => {
     const events: AuditEvent[] = [];
