@@ -376,10 +376,11 @@ export function createAuditMiddleware(
         //
         // A result that is not an object is decided here too: a primitive
         // cannot carry `isError`, and a local tool handler that resolves to a
-        // string, or to an array (#282), reaches the client as `-32602 Invalid
-        // tools/call result`, so
+        // string reaches the client as `-32602 Invalid tools/call result`, so
         // recording it as a success would put a clean outcome, and no `error`
-        // field, in a signed chain covering a call the client saw fail.
+        // field, in a signed chain covering a call the client saw fail. An
+        // array counts too (#282): `typeof [] === 'object'`, but the SDK
+        // schemas reject it as a result all the same.
         // `isResultless` in core's telemetry draws the same line, so both
         // record what the caller observed.
         //
