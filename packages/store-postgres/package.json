@@ -59,11 +59,11 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@types/node": "^26.6.6",
     "@types/pg": "^8.23.1",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitest/coverage-v8": "5.1.2",
     "mcpose": "workspace:*",
     "pg": "^8.23.1",
     "pg-mem": "^3.0.14",
     "typescript": "6.0.3",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
