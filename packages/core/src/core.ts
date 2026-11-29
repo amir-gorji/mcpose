@@ -1232,9 +1232,13 @@ export function createProxyServer(
         // the caller observed (#261). The legacy `{ toolResult }` shape has no
         // `isError` and stays a success; a result-less call (nothing at all,
         // from a local tool with a missing `return` or a middleware that
-        // dropped the result) did not reach the client as a success either.
+        // dropped the result) did not reach the client as a success either,
+        // and nor did an array, which the SDK rejects as a result (#282).
         const isResultless =
-          result === null || result === undefined || typeof result !== 'object';
+          result === null ||
+          result === undefined ||
+          typeof result !== 'object' ||
+          Array.isArray(result);
         emitTelemetry(
           isResultless || isToolResultError(result) ? 'error' : 'success',
         );
