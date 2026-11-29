@@ -1014,6 +1014,19 @@ describe('createAuditMiddleware — in-band tool errors (#171)', () => {
     });
   });
 
+  it.each([
+    ['isError: false', { content: [], isError: false }],
+    ["isError: 'true'", { isError: 'true' }],
+    ['no isError flag', { toolResult: { raw: true } }],
+  ])('records success when the result has %s', async (_label, result) => {
+    const { events, middleware } = record();
+
+    await middleware(makeReq('search'), async () => result as never, makeCtx());
+
+    expect(events[0]!.outcome).toBe('success');
+    expect(events[0]!.error).toBeUndefined();
+  });
+
   it('does not copy the tool text into the unencrypted error detail', async () => {
     const { events, middleware } = record();
 
