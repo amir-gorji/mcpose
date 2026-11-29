@@ -56,9 +56,9 @@
   "devDependencies": {
     "@opentelemetry/api": "^1.10.0",
     "@types/node": "^26.6.6",
-    "@vitest/coverage-v8": "5.1.1",
+    "@vitest/coverage-v8": "5.1.2",
     "mcpose": "workspace:*",
     "typescript": "6.0.3",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
