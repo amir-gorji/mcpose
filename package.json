@@ -16,9 +16,9 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
-    "eslint": "10.15.0",
-    "eslint-config-prettier": "10.1.8",
-    "knip": "6.48.0",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "knip": "6.50.0",
     "prettier": "3.10.1",
     "publint": "0.3.25",
     "turbo": "2.11.13",
