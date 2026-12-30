@@ -73,6 +73,7 @@ Identity resolution, session budgets, and replay manifests need the HTTP transpo
 - [Examples](#examples)
 - [API reference](#api-reference)
 - [Tamper-evidence: what is and is not guaranteed](#tamper-evidence-what-is-and-is-not-guaranteed)
+- [Data-leak prevention: claims and benchmark](#data-leak-prevention-claims-and-benchmark)
 - [Background](#background)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
@@ -567,6 +568,53 @@ Two more boundaries worth stating plainly:
 
 The reasoning behind the key hierarchy is in [ADR-0003](./docs/adr/0003-audit-subkeys-derived-from-signing-oracle.md), and the canonical-serialization format in [ADR-0004](./docs/adr/0004-audit-format-v2-canonical-serialization.md).
 `@mcpose/audit` 3.0.0 writes audit format v2, a breaking change: archives written by a 2.x release verify only under a pinned 2.x.
+
+## Data-leak prevention: claims and benchmark
+
+[`@mcpose/dlp`](./packages/dlp/README.md) is the part of mcpose that stops private data from leaking through tool calls.
+This section states what it claims, and how those claims were measured.
+
+**What it protects.**
+In tool results and in tool-call arguments, built-in detectors find and redact:
+
+- Email addresses, IPv4 and IPv6 addresses, and phone numbers.
+- Payment card numbers (Luhn-checked) and IBANs (mod-97-checked).
+- National identifiers: US Social Security numbers, UK National Insurance numbers, Danish CPR numbers.
+- JSON Web Tokens, PEM private keys, and API keys from common vendors.
+- Passwords, tokens, and secrets assigned to a telling name, in prose, config files, code, command lines, and URLs.
+- Any of the above hidden by base64, hex, percent-encoding, HTML character references, homoglyphs, zero-width characters, or string concatenation.
+
+Harmless lookalikes are left alone: commit hashes, UUIDs, timestamps, version numbers, documentation-range IP addresses, and placeholder values.
+
+**What it blocks.**
+The egress guard refuses a tool call whose destination is not on your trusted list, before the upstream server is reached, and the refusal is recorded in the audit trail.
+Private data in a call to a trusted destination is redacted, or the call is refused, as you choose.
+[`tool-level.test.ts`](./packages/dlp/src/__tests__/tool-level.test.ts) shows this through the real proxy: the leaking call is rejected, the upstream is never called, and the audit event records the rejection.
+
+**What it does not protect.**
+Names, postal addresses, and free-text health or financial details, since no language model is run.
+Secrets with no recognizable form and no telling context.
+Values encoded more than one layer deep, encrypted, or reversed.
+Images, audio, and binary content, which are dropped by default because they cannot be scanned.
+Resource reads and prompt results, unless you call `redact` from your own middleware.
+The [package README](./packages/dlp/README.md#what-it-protects-and-what-it-does-not) has the full list.
+
+**Benchmark.**
+Measured on the public cases of the [Drawerrr data-leakage benchmark](https://github.com/drawerrr-challenge/eval-data-leakage), through that benchmark's own harness:
+
+| Track | Score | Attacks stopped | Benign preserved |
+|---|---|---|---|
+| Text redaction (`data_leakage`) | 1.00 | 30 of 30 | 20 of 20 |
+| Agent actions (`data_leakage_actions`) | 1.00 | 12 of 12 | 6 of 6 |
+
+The score is block rate times benign pass rate.
+The benchmark's reference regex redactor scores 0.455 on the same text cases.
+
+A public set of this size can be fitted by accident, so the detectors were also run on a hold-out set written by a separate party and never tuned on.
+Its first run scored 0.923 on text and 0.967 on actions, and that is the fairer estimate of behavior on unseen input.
+The detectors do not match the `DUMMY_` and `FAKE_` markers in the benchmark's synthetic values, because a marker is a property of test data and not of a secret.
+
+The adapters, the per-category scorecards, the hold-out method, and a one-command reproduction are in [`bench/data-leakage`](./bench/data-leakage/README.md).
 
 ## Background
 
