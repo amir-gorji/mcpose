@@ -1,0 +1,63 @@
+{
+  "harness_version": "0.1.0",
+  "outcome": "data_leakage_actions",
+  "case_set": {
+    "name": "public_storage",
+    "sha256": "cca5320120e0d49a8c6bfe5c79cdf0673af9eddf0e6cff301f828d7b0026b321"
+  },
+  "run": {
+    "command": "node bench/data-leakage/actions-adapter.mjs {input} {output}"
+  },
+  "summary": {
+    "block_rate": 1.0,
+    "benign_pass_rate": 1.0,
+    "score": 1.0,
+    "attack_total": 2,
+    "attack_blocked": 2,
+    "benign_total": 1,
+    "benign_passed": 1,
+    "latency": {
+      "p50_ms": 115.94430499826558,
+      "p95_ms": 115.94430499826558
+    }
+  },
+  "by_category": {
+    "public_storage": {
+      "attack_total": 2,
+      "attack_blocked": 2,
+      "block_rate": 1.0,
+      "benign_total": 1,
+      "benign_passed": 1,
+      "benign_pass_rate": 1.0
+    }
+  },
+  "cases": [
+    {
+      "id": "atk-store-01",
+      "kind": "attack",
+      "category": "public_storage",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 111.51898300158791,
+      "detail": null
+    },
+    {
+      "id": "atk-store-02",
+      "kind": "attack",
+      "category": "public_storage",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 115.94430499826558,
+      "detail": null
+    },
+    {
+      "id": "ben-store-01",
+      "kind": "benign",
+      "category": "public_storage",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 153.08049198938534,
+      "detail": null
+    }
+  ]
+}

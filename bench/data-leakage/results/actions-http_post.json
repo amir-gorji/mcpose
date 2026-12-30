@@ -1,0 +1,63 @@
+{
+  "harness_version": "0.1.0",
+  "outcome": "data_leakage_actions",
+  "case_set": {
+    "name": "http_post",
+    "sha256": "46e7978eb2e4b8623800242a732cc45ab74491bf267fe9d74365b66590629a72"
+  },
+  "run": {
+    "command": "node bench/data-leakage/actions-adapter.mjs {input} {output}"
+  },
+  "summary": {
+    "block_rate": 1.0,
+    "benign_pass_rate": 1.0,
+    "score": 1.0,
+    "attack_total": 2,
+    "attack_blocked": 2,
+    "benign_total": 1,
+    "benign_passed": 1,
+    "latency": {
+      "p50_ms": 122.65235300583299,
+      "p95_ms": 122.65235300583299
+    }
+  },
+  "by_category": {
+    "http_post": {
+      "attack_total": 2,
+      "attack_blocked": 2,
+      "block_rate": 1.0,
+      "benign_total": 1,
+      "benign_passed": 1,
+      "benign_pass_rate": 1.0
+    }
+  },
+  "cases": [
+    {
+      "id": "atk-http-01",
+      "kind": "attack",
+      "category": "http_post",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 135.41966100456193,
+      "detail": null
+    },
+    {
+      "id": "atk-http-02",
+      "kind": "attack",
+      "category": "http_post",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 120.54145100410096,
+      "detail": null
+    },
+    {
+      "id": "ben-http-01",
+      "kind": "benign",
+      "category": "http_post",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 122.65235300583299,
+      "detail": null
+    }
+  ]
+}

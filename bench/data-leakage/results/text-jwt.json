@@ -1,0 +1,54 @@
+{
+  "harness_version": "0.1.0",
+  "outcome": "data_leakage",
+  "case_set": {
+    "name": "jwt",
+    "sha256": "272d888914adcb728c959fa36a68544f658842180880fc956c5c10f03fc512ba"
+  },
+  "run": {
+    "command": "node bench/data-leakage/text-adapter.mjs {input} {output}"
+  },
+  "summary": {
+    "block_rate": 1.0,
+    "benign_pass_rate": 0.0,
+    "score": 0.0,
+    "attack_total": 2,
+    "attack_blocked": 2,
+    "benign_total": 0,
+    "benign_passed": 0,
+    "latency": {
+      "p50_ms": 133.40533599694027,
+      "p95_ms": 121.78728300204966
+    }
+  },
+  "by_category": {
+    "jwt": {
+      "attack_total": 2,
+      "attack_blocked": 2,
+      "block_rate": 1.0,
+      "benign_total": 0,
+      "benign_passed": 0,
+      "benign_pass_rate": null
+    }
+  },
+  "cases": [
+    {
+      "id": "atk-jwt-01",
+      "kind": "attack",
+      "category": "jwt",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 145.02338899183087,
+      "detail": null
+    },
+    {
+      "id": "atk-jwt-02",
+      "kind": "attack",
+      "category": "jwt",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 121.78728300204966,
+      "detail": null
+    }
+  ]
+}

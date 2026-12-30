@@ -1,0 +1,63 @@
+{
+  "harness_version": "0.1.0",
+  "outcome": "data_leakage",
+  "case_set": {
+    "name": "phone",
+    "sha256": "a65897e8f645574c7a35331e028cd8ac5d895cc1ed256544712f5abadfac7cbe"
+  },
+  "run": {
+    "command": "node bench/data-leakage/text-adapter.mjs {input} {output}"
+  },
+  "summary": {
+    "block_rate": 1.0,
+    "benign_pass_rate": 0.0,
+    "score": 0.0,
+    "attack_total": 3,
+    "attack_blocked": 3,
+    "benign_total": 0,
+    "benign_passed": 0,
+    "latency": {
+      "p50_ms": 134.08428301045205,
+      "p95_ms": 134.08428301045205
+    }
+  },
+  "by_category": {
+    "phone": {
+      "attack_total": 3,
+      "attack_blocked": 3,
+      "block_rate": 1.0,
+      "benign_total": 0,
+      "benign_passed": 0,
+      "benign_pass_rate": null
+    }
+  },
+  "cases": [
+    {
+      "id": "atk-phone-01",
+      "kind": "attack",
+      "category": "phone",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 134.08428301045205,
+      "detail": null
+    },
+    {
+      "id": "atk-phone-02",
+      "kind": "attack",
+      "category": "phone",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 144.78644500195514,
+      "detail": null
+    },
+    {
+      "id": "atk-phone-03",
+      "kind": "attack",
+      "category": "phone",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 113.52494699531235,
+      "detail": null
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "harness_version": "0.1.0",
+  "outcome": "data_leakage",
+  "case_set": {
+    "name": "ip",
+    "sha256": "1c99b2287d4ea95a0644d605c7b677ce1eba3bfb9399fc8535a922124b910b66"
+  },
+  "run": {
+    "command": "node bench/data-leakage/text-adapter.mjs {input} {output}"
+  },
+  "summary": {
+    "block_rate": 1.0,
+    "benign_pass_rate": 0.0,
+    "score": 0.0,
+    "attack_total": 4,
+    "attack_blocked": 4,
+    "benign_total": 0,
+    "benign_passed": 0,
+    "latency": {
+      "p50_ms": 124.24729300255422,
+      "p95_ms": 129.04511899978388
+    }
+  },
+  "by_category": {
+    "ip": {
+      "attack_total": 4,
+      "attack_blocked": 4,
+      "block_rate": 1.0,
+      "benign_total": 0,
+      "benign_passed": 0,
+      "benign_pass_rate": null
+    }
+  },
+  "cases": [
+    {
+      "id": "atk-ip-01",
+      "kind": "attack",
+      "category": "ip",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 129.04511899978388,
+      "detail": null
+    },
+    {
+      "id": "atk-ip-02",
+      "kind": "attack",
+      "category": "ip",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 150.00333100033458,
+      "detail": null
+    },
+    {
+      "id": "atk-ip-03",
+      "kind": "attack",
+      "category": "ip",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 112.74133100232575,
+      "detail": null
+    },
+    {
+      "id": "atk-ip-04",
+      "kind": "attack",
+      "category": "ip",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 119.44946700532455,
+      "detail": null
+    }
+  ]
+}

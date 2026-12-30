@@ -1,0 +1,64 @@
+{
+  "name": "@mcpose/dlp",
+  "version": "0.1.0",
+  "description": "Data-leak prevention middleware for mcpose: built-in PII and secret detection, response redaction, and a tool-call egress guard",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "mcp",
+    "dlp",
+    "pii",
+    "redaction",
+    "data-leakage",
+    "secrets",
+    "compliance"
+  ],
+  "author": "Amir Gorji",
+  "license": "MIT",
+  "homepage": "https://github.com/amir-gorji/mcpose#readme",
+  "bugs": {
+    "url": "https://github.com/amir-gorji/mcpose/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amir-gorji/mcpose.git",
+    "directory": "packages/dlp"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "ts:ci": "tsc --noEmit",
+    "test": "vitest run --coverage",
+    "prepublishOnly": "pnpm run ts:ci && pnpm run test && pnpm run build"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "mcpose": ">=3.0.0 <4"
+  },
+  "devDependencies": {
+    "@mcpose/audit": "workspace:*",
+    "@types/node": "^26.6.6",
+    "@vitest/coverage-v8": "5.1.2",
+    "mcpose": "workspace:*",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
