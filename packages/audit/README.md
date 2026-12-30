@@ -8,7 +8,7 @@
 
 **Tamper-evident audit middleware for [mcpose](https://www.npmjs.com/package/mcpose).**
 
-`@mcpose/audit` turns every tool call flowing through an mcpose proxy into a tamper-evident **audit event**: HMAC-chained to its predecessor, hashed, and, for high-sensitivity calls, encrypted at rest.
+`@mcpose/audit` turns every tool call and prompt call flowing through an mcpose proxy into a tamper-evident **audit event**: HMAC-chained to its predecessor, hashed, and, for high-sensitivity calls, encrypted at rest.
 When a **session** closes it emits a signed **replay manifest** with a Merkle root and per-event proofs, so a third party can verify that a single event happened without access to the full log.
 
 ## Table of Contents
@@ -85,7 +85,7 @@ import { startHttpProxy } from 'mcpose';
 //   backend: an mcpose BackendClient (see the `mcpose` docs)
 //   auditLog: your durable sink for audit events
 //   manifestStore: your durable sink for replay manifests
-//   piiMW: an upstream redaction middleware
+//   transformMW: any middleware of yours that changes responses (optional)
 //   extractJwt: your resolveIdentity function
 
 // The signing secret never leaves the process; every subkey derives from it.
@@ -107,8 +107,12 @@ const auditHandle = createAuditMiddleware({
 
 await startHttpProxy(
   backend,
-  // Redaction first, so audit only ever records clean data.
-  { name: 'payments-proxy', toolMiddleware: [piiMW, auditHandle.middleware] },
+  // Audit last, so it records the response or refusal the inner layers produced.
+  {
+    name: 'payments-proxy',
+    toolMiddleware: [transformMW, auditHandle.middleware],
+    promptMiddleware: [auditHandle.promptMiddleware],
+  },
   {
     resolveIdentity: extractJwt,
     // Flush the replay manifest when the session ends.
@@ -119,7 +123,7 @@ await startHttpProxy(
 
 Two wiring details decide whether this actually works:
 
-- **Middleware order.** `ProxyOptions` arrays are in response-processing order, so `[piiMW, auditHandle.middleware]` redacts *before* it audits. Reversing it logs raw PII.
+- **Middleware order.** `ProxyOptions` arrays are in response-processing order, so audit goes last. A middleware placed after it runs outside it: a redaction there leaves raw payloads in the trail, and a policy denial there is never recorded.
 - **`onSessionClosed`.** Without it, no manifest is ever produced, because nothing tells the audit layer a session ended.
 
 **The host owns the close call, and the proxy closes sessions on its own.**
@@ -355,7 +359,7 @@ Wire it alongside the tool middleware:
 
 ```ts
 {
-  toolMiddleware: [piiMW, auditHandle.middleware],
+  toolMiddleware: [transformMW, auditHandle.middleware],
   promptMiddleware: [auditHandle.promptMiddleware],
 }
 ```
@@ -424,7 +428,7 @@ A discriminated union on `sensitivityTier`, sharing one base record.
 | Tier | Stored fields |
 |---|---|
 | `'low'` | `inputRaw`, `outputRaw` (plaintext) |
-| `'medium'` | `inputRaw`, `outputRaw` (plaintext; PII already redacted upstream) |
+| `'medium'` | `inputRaw`, `outputRaw` (plaintext; use `high` if the arguments or the response audit sees may hold data you must not store in the clear) |
 | `'high'` | `inputEncrypted`, `outputEncrypted` (AES-256-GCM, per-event key) |
 
 <details>
