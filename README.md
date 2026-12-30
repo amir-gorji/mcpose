@@ -610,8 +610,9 @@ Measured on the public cases of the [Drawerrr data-leakage benchmark](https://gi
 The score is block rate times benign pass rate.
 The benchmark's reference regex redactor scores 0.455 on the same text cases.
 
-A public set of this size can be fitted by accident, so the detectors were also run on a hold-out set written by a separate party and never tuned on.
-Its first run scored 0.923 on text and 0.967 on actions, and that is the fairer estimate of behavior on unseen input.
+A public set of this size can be fitted by accident, so the detectors were also run on a hold-out set of 150 text cases and 50 action cases, written by a separate agent that never saw the detectors.
+Its first run, before anything was tuned on it, scored 0.923 on text and 0.967 on actions, and that is the fairer estimate of behavior on unseen input.
+The classes of miss it exposed were fixed afterwards, so it no longer counts as unseen.
 The detectors do not match the `DUMMY_` and `FAKE_` markers in the benchmark's synthetic values, because a marker is a property of test data and not of a secret.
 
 The adapters, the per-category scorecards, the hold-out method, and a one-command reproduction are in [`bench/data-leakage`](./bench/data-leakage/README.md).
