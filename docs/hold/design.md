@@ -343,11 +343,22 @@ A limit names a quantity, a scope, a window and a ceiling.
 - The **quantity** is read from the forwarded arguments at a JSON pointer, or is 1 per call when the limit says `{ "count": true }`.
   It is parsed as an exact decimal with a declared number of decimals and a unit.
   A missing, negative, non-finite or unparseable quantity, more decimals than declared, or an integer outside the safe range is a refusal.
+  So is a string that is not in its plain form, such as `"+1"`, `"01"`, `"1e3"` or `"1,000"`, because the upstream could read it as another number, and so is one of more than 100 characters.
 - The **scope** is the identity, or the value of one argument such as a customer id.
   It is stored only as a keyed tag.
+  The value of an argument has to be a string or a number, and a number has the same total as the string with its digits.
+  Apart from that, values are compared character by character, so a server that takes `c1` and `C1` for one customer gives that customer two totals.
+  A second limit per identity bounds what this can add up to.
 - The **window** slides: the sum covers reservations committed inside the last window.
+  It goes by the time of the commit, and the call can reach the upstream a little later.
 - `max` refuses, and the optional `askAbove` turns the decision into `ask` once the running total would pass it.
+  When the total has fallen by the time that a held call comes back, a pending hold is voided as `not-needed` and the call is sent, and an approval that was given already is used up.
 - The reservation is taken inside the commit transaction, so parallel calls and several processes cannot overshoot.
+- The total belongs to the name of the limit, whatever the policy.
+  It goes on when another policy changes the ceiling, the window or the decimals, and calls that were sent in observe mode count too.
+  A limit with another name or another kind of scope starts at zero, and so does a new limit on a tool that was in use before.
+- Reservations are removed when they are older than the longest window that any policy on this ledger has had.
+- The client is told that a limit refused the call, and the wrapper tells the operator on standard error which limit it was and when the oldest call that counts leaves the window.
 - A limit on a list of quantities, or on amounts in more than one unit, fails to load.
 - A tool marked `recovery` cannot carry a limit.
 
@@ -529,6 +540,9 @@ Honest limits, each stated in the documentation in these terms:
 - **The clock.**
   Holds and deadlines go by the clock of this host.
   Setting it back lets an approval live longer, and it still sends one call at most.
+  For limits, a clock that is behind frees nothing early: a new reservation is never stamped earlier than the newest one there is.
+  A clock that is ahead ends windows early for as long as it is ahead, and for good when two or more limited calls are sent in that time.
+  What was reserved meanwhile counts until the clock has really reached that time, so after a large jump a limit can stay used up until the operator gives it another name.
 - **The operator.**
   Whoever holds the signing key and the ledger can rewrite history, unless checkpoints were copied somewhere that person cannot rewrite.
 - **Rollback.**
@@ -693,7 +707,7 @@ The loader refuses, with a message that explains the consequence:
 - a document without `version`, `mode`, `identity` or `upstream`, or a tool rule without `effect` or `decision`;
 - an unknown key anywhere, or a value outside its listed set, including a misspelt `effect` or `decision`;
 - a tool with `limits` that names a limit which does not exist;
-- a limit with a negative or malformed `max`, an `askAbove` above `max`, or a quantity pointer into an array;
+- a limit with a negative or malformed `max`, an `askAbove` above `max`, or a quantity or scope pointer into an array;
 - two limits on one tool with different units for the same pointer;
 - `recovery: true` together with `limits`;
 - in `enforce` mode, a rule for a `change` tool with `decision: "ask"` that no approver could ever answer: no approvers listed and `sameUser` set to refuse;

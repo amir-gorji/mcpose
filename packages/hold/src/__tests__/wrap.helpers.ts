@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -48,6 +49,7 @@ export const SCRIPTED = [
  * the send. The shipped command has no such switch.
  */
 const FAULTY = `
+import { readFileSync } from 'node:fs';
 import { loadKeys } from './dist/keys.js';
 import { openLedger } from './dist/ledger/store.js';
 import { connectUpstream } from './dist/mcp/upstream.js';
@@ -55,6 +57,12 @@ import { runWrapper } from './dist/mcp/wrapper.js';
 import { loadPolicy } from './dist/policy/load.js';
 
 const [stateDir, fault, ...server] = process.argv.slice(2);
+const { CLOCK_FILE } = process.env;
+if (fault === 'wrong-clock') {
+  // The file says how far the clock of this machine is off, in milliseconds.
+  const right = Date.now;
+  Date.now = () => right() + Number(readFileSync(CLOCK_FILE, 'utf8'));
+}
 const diagnose = (text) => process.stderr.write(text + '\\n');
 const die = () => process.kill(process.pid, 'SIGKILL');
 const keys = loadKeys({ stateDir, env: {} });
@@ -97,7 +105,9 @@ type Fault =
   | 'die-before-send'
   | 'close-before-send'
   | 'die-after-answer'
-  | 'pause-after-commit';
+  | 'pause-after-commit'
+  /** Goes by the clock that `setClock` sets. */
+  | 'wrong-clock';
 
 /** Compiles the sources, so that the processes of a test run plain Node.js. */
 function buildCommand(): { root: string; remove: () => void } {
@@ -130,6 +140,7 @@ class Bench {
   readonly effectsFile = join(this.dir, 'effects.jsonl');
   readonly controlFile = join(this.dir, 'control.json');
   readonly logFile = join(this.dir, 'log.jsonl');
+  readonly clockFile = join(this.dir, 'clock');
   readonly keys: Keys;
   readonly env: Record<string, string>;
   readonly #root: string;
@@ -142,6 +153,7 @@ class Bench {
       EFFECTS_FILE: this.effectsFile,
       CONTROL_FILE: this.controlFile,
       LOG_FILE: this.logFile,
+      CLOCK_FILE: this.clockFile,
       LEDGER_FILE: join(this.dir, 'ledger.db'),
     };
     this.keys = newKeys(this.dir);
@@ -232,6 +244,12 @@ class Bench {
     child.stderr.on('data', (text) => (stderr += String(text)));
     const code = await new Promise((resolve) => child.once('close', resolve));
     return { code, stdout, stderr };
+  }
+
+  /** Sets the clock of the wrappers with the fault `wrong-clock`. */
+  setClock(offsetMs: number): void {
+    writeFileSync(`${this.clockFile}.tmp`, String(offsetMs));
+    renameSync(`${this.clockFile}.tmp`, this.clockFile);
   }
 
   setFaults(faults: Faults): void {

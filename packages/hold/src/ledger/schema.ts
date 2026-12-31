@@ -88,6 +88,7 @@ CREATE TABLE reservations (
 ) STRICT;
 CREATE INDEX reservations_by_scope
   ON reservations (limit_id, scope_tag, committed_at);
+CREATE INDEX reservations_by_time ON reservations (committed_at);
 
 PRAGMA user_version = ${SCHEMA_VERSION};
 `;

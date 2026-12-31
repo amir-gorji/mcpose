@@ -422,6 +422,12 @@ describe('the policy loader refuses', () => {
       'would not count',
     ],
     [
+      'a scope in a list',
+      [...credit, 'scope', 'arg'],
+      '/items/0/customer',
+      'would not count',
+    ],
+    [
       'a list of quantities',
       [...credit, 'quantity', 'arg'],
       ['/a', '/b'],

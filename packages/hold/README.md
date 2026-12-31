@@ -98,6 +98,7 @@ That includes a tool that the server adds while the wrapper runs.
 | Rule in the reply and the trail | The call is refused because |
 |---|---|
 | `tools.<name>` or `defaults.undeclared` | The policy says `deny` |
+| `limits.<name>` | The call would pass the limit, or its amount or scope cannot be read (see [Limits](#limits)) |
 | `builtin.unknown-tool` | The server does not list the tool, or lists more than one with this name |
 | `builtin.malformed` | The arguments are not a JSON object, or a call to a `change` tool carries `inputResponses` or `requestState` |
 | `builtin.in-progress` | An identical call to a `change` tool has no outcome yet |
@@ -128,6 +129,40 @@ The wrapper records the hold and waits up to `defaults.holdWait`, 45 seconds by 
   Many clients give up after 60 seconds, and some after 30.
 - A loop can read `_meta["mcpose/hold"]` in the reply: `status`, `holdId`, `retryAfterMs` and `expiresAt`.
 - Expiry goes by the clock of this host.
+
+### Limits
+
+A limit adds up what the calls of its tools ask for, over all wrappers on one state directory and over restarts.
+
+```json
+"tools": {
+  "credit_issue": { "effect": "change", "decision": "allow", "limits": ["credit-per-customer"] }
+},
+"limits": {
+  "credit-per-customer": {
+    "quantity": { "arg": "/amount", "unit": "EUR", "decimals": 2 },
+    "scope": { "arg": "/customer" },
+    "window": "24h",
+    "max": "500.00",
+    "askAbove": "200.00"
+  }
+}
+```
+
+- `quantity` is read from the arguments that are sent, or is `{ "count": true }` to count calls.
+  Amounts are added up exactly.
+  An amount that is missing, negative, has more decimals than declared, or is not a plain number is refused.
+- `scope` is `{ "arg": ... }` for one total per value, or `{ "identity": true }`.
+  Values are compared character by character: when the server takes `c1` and `C1` for one customer, add a second limit per identity.
+- A call that would pass `max` is refused, also when it has an approval.
+  The approval stays until it expires.
+- A call that would pass `askAbove` needs approval.
+- The quantity is reserved in the transaction that records the intent.
+  It is released only when the call provably did not run, so a call with an unknown outcome keeps counting.
+- The total belongs to the name of the limit.
+  It goes on when you change the ceiling or the window, and it includes calls that were sent in observe mode.
+- The wrapper writes to standard error which limit refused a call, and when the oldest call that counts leaves the window.
+- Windows go by the clock of this host: a clock that is behind frees nothing early, and one that is ahead does.
 
 ## A server over HTTP
 

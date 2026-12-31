@@ -19,6 +19,8 @@ export interface Hold {
   readonly actionId: string;
   readonly state: 'pending' | 'approved';
   readonly authorizationDigest: string;
+  /** The rule that asked. */
+  readonly ruleId: string;
   /** Milliseconds since the epoch. */
   readonly expiresAt: number;
 }
@@ -40,7 +42,7 @@ export function findHold(
   const { current, definitionDigest, identity, tool } = call;
   const rows = tx.all(
     `SELECT h.hold_id, h.action_id, h.state, h.authorization_digest,
-            h.expires_at, a.mode, a.policy_digest, a.definition_digest
+            h.rule_id, h.expires_at, a.mode, a.policy_digest, a.definition_digest
        FROM holds h JOIN actions a ON a.action_id = h.action_id
       WHERE h.state IN ('pending', 'approved')
         AND a.upstream = ? AND a.tool = ? AND a.iss = ? AND a.sub = ?
@@ -74,6 +76,7 @@ export function findHold(
         actionId,
         state: row['state'] as Hold['state'],
         authorizationDigest: digest,
+        ruleId: row['rule_id'] as string,
         expiresAt,
       };
     }
@@ -105,10 +108,7 @@ export function openHold(
 
   const holdId = randomHoldId();
   const expires = now + parseDuration(defaultsOf(policy).approvalTtl)!;
-  const reason =
-    rule === undefined
-      ? 'the policy does not name this tool, and its default says ask'
-      : 'the rule for this tool says ask';
+  const reason = call.reasons.join('; ');
   const fields = onCall(call, actionId);
   const summary = renderSummary({
     ...fields,
@@ -185,6 +185,7 @@ export function openHold(
     actionId,
     state: 'pending',
     authorizationDigest: digest,
+    ruleId: ruling.ruleId,
     expiresAt: expires,
   };
 }

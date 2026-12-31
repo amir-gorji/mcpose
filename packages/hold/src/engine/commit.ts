@@ -1,13 +1,14 @@
 import type { LedgerTransaction } from '../ledger/store.js';
 import { activeDigest } from '../policy/activate.js';
 import type { LoadedPolicy } from '../policy/current.js';
-import type { Ruling } from '../policy/evaluate.js';
+import { combine, type Ruling } from '../policy/evaluate.js';
 import { defaultsOf, parseDuration } from '../policy/schema.js';
 import {
   authorizationDigest,
   type CallIdentity,
   STOP_EPOCH,
 } from './digests.js';
+import { type Reservation, reserve } from './limits.js';
 
 /** One call, with everything that its decision rests on. */
 export interface DecidedCall {
@@ -18,6 +19,8 @@ export interface DecidedCall {
   readonly arguments: unknown;
   readonly effect: 'read' | 'change';
   readonly ruling: Ruling;
+  /** What an approver is told, from every source that says `ask`. */
+  readonly reasons: readonly string[];
   readonly definitionDigest: string;
   /** The upstream's own words about the tool, from that same definition. */
   readonly description: string | undefined;
@@ -30,17 +33,52 @@ export interface Refusal {
   /** A code of ADR-0026. */
   readonly reason:
     | 'policy'
+    | 'limit'
     | 'malformed'
     | 'unknown-tool'
     | 'in-progress'
     | 'low-space'
     | 'too-many-pending'
     | 'unshowable';
+  /** For a limit, what the client is told about it. */
+  readonly forClient?: string;
+  /** What the operator is told, with the way to clear it. */
+  readonly forOperator?: string;
+}
+
+/** What a source besides the policy's own rule says about a call. */
+export type Opinion =
+  | {
+      readonly decision: 'ask';
+      readonly ruleId: string;
+      readonly reason: string;
+    }
+  | {
+      readonly decision: 'deny';
+      readonly ruleId: string;
+      readonly refusal: Refusal;
+    };
+
+/** The call with a decision that no opinion is stricter than. */
+export function weighedWith(
+  call: DecidedCall,
+  opinions: readonly Opinion[],
+): DecidedCall {
+  return {
+    ...call,
+    ruling: opinions
+      .map(({ decision, ruleId }): Ruling => ({ decision, ruleId }))
+      .reduce(combine, call.ruling),
+    reasons: [
+      ...call.reasons,
+      ...opinions.flatMap((o) => (o.decision === 'ask' ? [o.reason] : [])),
+    ],
+  };
 }
 
 /** The refusal by a rule that this package has and no policy can turn off. */
 export const builtin = (
-  reason: Exclude<Refusal['reason'], 'policy'>,
+  reason: Exclude<Refusal['reason'], 'policy' | 'limit'>,
 ): Refusal => ({ ruleId: `builtin.${reason}`, reason });
 
 /**
@@ -128,10 +166,12 @@ export function commit(
     writer,
     now,
     approval,
+    reservations,
   }: {
     readonly writer: string;
     readonly now: number;
     readonly approval: Approval | undefined;
+    readonly reservations: readonly Reservation[];
   },
 ): number {
   const { current, definitionDigest, effect, ruling, tool } = call;
@@ -160,10 +200,14 @@ export function commit(
         }),
     }),
     ...(approval && { holdId: approval.holdId }),
+    ...(reservations.length > 0 && {
+      limitIds: reservations.map(({ limitId }) => limitId).sort(),
+    }),
     deadline: new Date(deadline).toISOString(),
     writer,
     argumentsCommitment: tx.putPayload(actionId, 'arguments', call.arguments),
   });
+  reserve(tx, current.policy, actionId, reservations, now);
   if (approval) {
     const used =
       tx.run(

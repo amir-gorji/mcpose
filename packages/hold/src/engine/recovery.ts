@@ -59,7 +59,7 @@ export function settleOverdue(
 export function voidHold(
   tx: LedgerTransaction,
   hold: ReturnType<LedgerTransaction['all']>[number],
-  cause: 'expired' | 'policy-changed' | 'definition-changed',
+  cause: 'expired' | 'policy-changed' | 'definition-changed' | 'not-needed',
   now: number,
 ): void {
   const holdId = hold['hold_id'] as string;

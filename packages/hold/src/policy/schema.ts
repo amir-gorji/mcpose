@@ -1,3 +1,4 @@
+import { parseDecimal } from '../engine/decimal.js';
 import { isObject } from '../json.js';
 import { formatPointer, parsePointer } from '../pointer.js';
 import { quote } from '../text.js';
@@ -37,7 +38,7 @@ interface ToolRule extends Noted {
   readonly onReportedError?: 'unknown' | 'no-effect';
 }
 
-interface Limit extends Noted {
+export interface Limit extends Noted {
   readonly quantity: Noted &
     (
       | { readonly count: true }
@@ -345,24 +346,25 @@ function pointer(consequence: string): Check {
   };
 }
 
-const quantityPointer: Check = (path, value) => {
-  const consequence = 'The limit would have no quantity to add up.';
-  pointer(consequence)(path, value);
-  if (parsePointer(value as string)!.some((key) => /^(?:\d+|-)$/.test(key))) {
-    fail(
-      path,
-      `is ${show(value)}, which points into a list`,
-      'The other entries of the list would not count, so a call could pass the limit.',
-    );
-  }
-};
+const limitPointer =
+  (consequence: string): Check =>
+  (path, value) => {
+    pointer(consequence)(path, value);
+    if (parsePointer(value as string)!.some((key) => /^(?:\d+|-)$/.test(key))) {
+      fail(
+        path,
+        `is ${show(value)}, which points into a list`,
+        'The other entries of the list would not count, so a call could pass the limit.',
+      );
+    }
+  };
 
 const countOnly = shape({
   count: [oneOf([true], 'The limit would count nothing.'), ''],
 });
 const amount = shape({
   arg: [
-    quantityPointer,
+    limitPointer('The limit would have no quantity to add up.'),
     'The limit would have no quantity to add up. Use { "count": true } to count calls.',
   ],
   unit: [
@@ -387,7 +389,7 @@ const scopeOfIdentity = shape({
 });
 const scopeOfArgument = shape({
   arg: [
-    pointer('The limit would have no scope.'),
+    limitPointer('The limit would have no scope.'),
     'The limit would have no scope. Use { "identity": true } for one total per identity.',
   ],
 });
@@ -630,7 +632,10 @@ export function validatePolicy(document: unknown): Policy {
   return policy;
 }
 
-function named<T extends object>(from: Entries<T> | undefined): [string, T][] {
+/** Every entry with its name. A note is not one. */
+export function entriesOf<T extends object>(
+  from: Entries<T> | undefined,
+): [string, T][] {
   return Object.entries(from ?? {}).filter(
     (entry): entry is [string, T] => typeof entry[1] === 'object',
   );
@@ -657,27 +662,27 @@ function canApproveChange(policy: Policy): boolean {
   return (
     policy.mode === 'observe' ||
     policy.approval?.sameUser === SAME_USER_OPT_IN ||
-    named(policy.approvers).length > 0
+    entriesOf(policy.approvers).length > 0
   );
 }
 
 function checkLimits(policy: Policy): void {
   const used = new Set(
-    named(policy.tools).flatMap(([, rule]) => rule.limits ?? []),
+    entriesOf(policy.tools).flatMap(([, rule]) => rule.limits ?? []),
   );
-  for (const [name, { quantity, max, askAbove }] of named(policy.limits)) {
+  for (const [name, { quantity, max, askAbove }] of entriesOf(policy.limits)) {
     const path = ['limits', name];
     const decimals = 'count' in quantity ? 0 : quantity.decimals;
     const scaled = (key: string, value: string): bigint => {
-      const [whole, fraction = ''] = value.split('.');
-      if (fraction.length > decimals) {
+      const parsed = parseDecimal(value, decimals);
+      if (parsed === undefined) {
         fail(
           [...path, key],
           `is ${show(value)}, with more decimals than the quantity has (${decimals})`,
           'The total could not be compared with it exactly.',
         );
       }
-      return BigInt(whole + fraction.padEnd(decimals, '0'));
+      return parsed;
     };
     const ceiling = scaled('max', max);
     if (askAbove !== undefined && scaled('askAbove', askAbove) > ceiling) {
@@ -702,7 +707,7 @@ function checkLimits(policy: Policy): void {
 
 function checkApprovers(policy: Policy): void {
   const byToken = new Map<string, string>();
-  for (const [name, { tokenSha256 }] of named(policy.approvers)) {
+  for (const [name, { tokenSha256 }] of entriesOf(policy.approvers)) {
     const path = ['approvers', name];
     if (name === policy.identity) {
       fail(
@@ -724,7 +729,7 @@ function checkApprovers(policy: Policy): void {
 }
 
 function checkTools(policy: Policy): void {
-  for (const [name, rule] of named(policy.tools)) {
+  for (const [name, rule] of entriesOf(policy.tools)) {
     const path = ['tools', name];
     const { effect, decision, approvers = [], limits = [] } = rule;
 
