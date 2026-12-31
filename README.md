@@ -533,7 +533,7 @@ Each package's README is the canonical reference for its own exports, and each i
 | Package | Reference covers |
 |---|---|
 | [`mcpose`](./packages/core/README.md#api-surface) | `createBackendClient`, `startProxy`, `startHttpProxy`, `createProxyServer`, `compose`, `markPassThroughObserver`, `rejectionMcpError`, `createProxyContext`, `createInMemoryEventStore`, `hasToolContent`, `mapToolResult`, `dispatcherAwareBlock`, and the `ProxyContext` / `Identity` / `Backends` / `ProxyOptions` / `HttpProxyOptions` / `LocalTool` / `HiddenToolPredicate` / `RejectionReason` types, plus the `ToolMiddleware` / `ResourceMiddleware` / `PromptMiddleware` / `ListToolsMiddleware` middleware types. |
-| [`@mcpose/audit`](./packages/audit/README.md#api-surface) | `createAuditMiddleware` (returning `middleware`, `promptMiddleware`, and `closeSession`), `createSensitivityResolver`, `createDefaultSigningKeyProvider`, `createInMemorySubjectKeyStore`, `verifyAuditChain`, `verifyManifestSignature`, the Merkle helpers, the canonical serializers, and the `AuditEvent` / `ReplayManifest` / `AuditOptions` / `SubjectKeyStore` schemas, plus erasable mode. |
+| [`@mcpose/audit`](./packages/audit/README.md#api-surface) | `createAuditMiddleware` (returning `middleware`, `promptMiddleware`, and `closeSession`), `createSensitivityResolver`, `createDefaultSigningKeyProvider`, `createInMemorySubjectKeyStore`, `verifyAuditChain`, `verifyManifestSignature`, `verifyEventPayloads`, the Merkle helpers, the canonical serializers, and the `AuditEvent` / `ReplayManifest` / `AuditOptions` / `SubjectKeyStore` schemas, plus erasable mode. |
 | [`@mcpose/policy`](./packages/policy/README.md#api-surface) | `createPolicyMiddleware` (returning `middleware`, `promptMiddleware`, and `evictSession`), and the `PolicyOptions` / `PolicyRule` / `SensitivityRule` types, plus the recommended composition order relative to `@mcpose/audit`. |
 | [`@mcpose/consent`](./packages/consent/README.md#api-surface) | `createConsentMiddleware` (returning `middleware` and `promptMiddleware`), the `ConsentOptions` / `ResolveConsentFn` types, every way the gate fails closed, and how it pairs with erasable audit mode. |
 | [`@mcpose/dlp`](./packages/dlp/README.md#api-surface) | `detect`, `redact`, `redactValue`, `createRedactionMiddleware`, and `createEgressGuard`, with the list of what is and is not protected, the destination matching rules, and the composition order relative to `@mcpose/audit`. |
@@ -551,7 +551,8 @@ Vocabulary used across all of these is defined once in [`CONTEXT.md`](./CONTEXT.
 The value of an audit trail is what it can prove to someone who does not trust you, so the boundaries matter more than the feature list.
 
 **With the signing secret**, `verifyAuditChain(events, signingKey)` recomputes every chain hash and `verifyManifestSignature(manifest, signingKey)` checks the manifest signature.
-Together these detect insertion, deletion, reordering, and modification anywhere in the trail.
+Together these detect insertion, deletion, reordering, and modification of any field the chain covers, which is every field except the payload bodies.
+`verifyEventPayloads(events, { signingKey, keyStore })` then checks each stored body against the hashes that the chain covers.
 The signature covers the canonical serialization of the *entire* manifest, not just the Merkle root, so no field is silently swappable.
 
 **Without the signing secret**, the assertions in `@mcpose/testing` prove internal consistency only.
@@ -562,6 +563,8 @@ Tail truncation also leaves a valid prefix, so `assertAuditChainIntegrity` alone
 Two more boundaries worth stating plainly:
 
 - The chain binds payloads through `inputHash` / `outputHash`, so the raw and encrypted bodies themselves are not in the preimage.
+  A changed body leaves the chain valid; `verifyEventPayloads` reports it as a mismatch, but only the chain proves that the hashes it compares with are the recorded ones.
+  An erasable event whose subject key was destroyed is reported as not checkable.
   The `sensitivityTier` is covered, so relabelling a high event as low is chain-detectable (ADR-0015).
 - Chaining requires a session id.
   Over stdio there is no session, so every event carries position 0 and no manifest is produced.

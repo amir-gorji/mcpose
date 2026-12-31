@@ -1,4 +1,3 @@
-import { createCipheriv, randomBytes, createHmac } from 'node:crypto';
 import type {
   AuditEvent,
   AuditMiddlewareHandle,
@@ -11,9 +10,15 @@ import {
   chainPreimageFields,
   computeChainHash,
   computeMerkleRootAndProofs,
-  sha256hex,
-  stableStringify,
 } from './chain.js';
+import {
+  DOMAIN_ENC,
+  deriveEventKey,
+  deriveHashSubkey,
+  encryptPayload,
+  payloadHash,
+  serializePayload,
+} from './payload.js';
 import { markPassThroughObserver } from 'mcpose';
 import type {
   Identity,
@@ -37,15 +42,7 @@ interface AuditableRequest {
 // domain-separated Merkle, per-position event keys, AEAD-bound ciphertexts.
 // See ADR-0003 and ADR-0004.
 const DOMAIN_CHAIN = Buffer.from('mcpose/v2/chain');
-const DOMAIN_ENC = Buffer.from('mcpose/v2/enc');
 const DOMAIN_MANIFEST = 'mcpose/v2/manifest';
-const DOMAIN_EVENT_KEY = 'mcpose/v2/eventkey\0';
-const DOMAIN_AAD = 'mcpose/v2/aad\0';
-// Erasable mode only (ADR-0018): keys the payload hashes so that destroying a
-// subject key destroys confirmability along with decryptability. A new label
-// for a new mechanism is additive within v2 — no existing label changes, and
-// no default-mode event is derived under it.
-const DOMAIN_HASH_KEY = 'mcpose/v2/hashkey';
 
 interface SessionState {
   events: AuditEvent[];
@@ -82,55 +79,6 @@ interface SealedSession {
   signature?: string;
   /** The in-progress sign-and-deliver attempt, shared by concurrent retries. */
   attempt?: Promise<ReplayManifest>;
-}
-
-function aesEncrypt(plaintext: string, key: Buffer, aad: string): string {
-  if (key.length !== 32) {
-    throw new RangeError(
-      `aesEncrypt: expected a 32-byte key, got ${key.length}`,
-    );
-  }
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(Buffer.from(aad));
-  const encrypted = Buffer.concat([
-    cipher.update(plaintext, 'utf8'),
-    cipher.final(),
-  ]);
-  const tag = cipher.getAuthTag();
-  return Buffer.concat([iv, tag, encrypted]).toString('base64');
-}
-
-/**
- * Per-event AES key. Bound to session + position + event id so no two
- * events can share a key even if a host reuses a ProxyContext (and with it
- * a requestId) across calls.
- */
-function deriveEventKey(
-  encRoot: Buffer,
-  sessionId: string | undefined,
-  position: number,
-  eventId: string,
-): Buffer {
-  return createHmac('sha256', encRoot)
-    .update(`${DOMAIN_EVENT_KEY}${sessionId ?? ''}\0${position}\0${eventId}`)
-    .digest();
-}
-
-/**
- * Payload hash for one event.
- *
- * Default mode: plain `sha256`, unchanged and unkeyed, so a replay verifier
- * needs no key custody. Erasable mode: `HMAC-SHA256` under a subkey of the
- * subject key, so an adversary holding a candidate payload cannot confirm it
- * against an erased event's hash (ADR-0018). Both hash the same
- * `stableStringify` bytes, so only the key changes.
- */
-function payloadHash(value: unknown, hashSubkey: Buffer | undefined): string {
-  const serialized = stableStringify(value);
-  return hashSubkey === undefined
-    ? sha256hex(serialized)
-    : createHmac('sha256', hashSubkey).update(serialized).digest('hex');
 }
 
 function anonymousIdentity(): Identity {
@@ -762,13 +710,9 @@ function buildEvent(p: BuildParams): AuditEvent {
   const error = withheld ? withheldError(withheld.name) : p.error;
   const output = withheld ? { thrownError: withheld } : p.result;
 
-  // Erasable mode: one subkey off the subject key keys both payload hashes.
-  // Derived per event rather than held anywhere, so it dies with the subject
-  // key it came from (ADR-0018).
-  const hashSubkey =
-    p.subjectKey === undefined
-      ? undefined
-      : createHmac('sha256', p.subjectKey).update(DOMAIN_HASH_KEY).digest();
+  const hashSubkey = deriveHashSubkey(p.subjectKey);
+  const serializedInput = serializePayload(p.args);
+  const serializedOutput = serializePayload(output);
 
   const withoutChainHash = {
     id: p.ctx.requestId,
@@ -793,8 +737,8 @@ function buildEvent(p: BuildParams): AuditEvent {
       ? { rejectionReason: p.rejectionReason }
       : {}),
     ...(error !== undefined ? { error } : {}),
-    inputHash: payloadHash(p.args, hashSubkey),
-    outputHash: payloadHash(output ?? null, hashSubkey),
+    inputHash: payloadHash(serializedInput, hashSubkey),
+    outputHash: payloadHash(serializedOutput, hashSubkey),
     replayManifestPosition: p.position,
   };
 
@@ -827,15 +771,12 @@ function buildEvent(p: BuildParams): AuditEvent {
   return {
     ...base,
     sensitivityTier: 'high',
-    inputEncrypted: aesEncrypt(
-      stableStringify(p.args),
+    inputEncrypted: encryptPayload(serializedInput, eventKey, base.id, 'input'),
+    outputEncrypted: encryptPayload(
+      serializedOutput,
       eventKey,
-      `${DOMAIN_AAD}${base.id}\0input`,
-    ),
-    outputEncrypted: aesEncrypt(
-      stableStringify(output ?? null),
-      eventKey,
-      `${DOMAIN_AAD}${base.id}\0output`,
+      base.id,
+      'output',
     ),
   };
 }

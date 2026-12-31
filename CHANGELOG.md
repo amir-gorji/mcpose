@@ -9,6 +9,9 @@
   - `createRedactionMiddleware`: redacts every payload channel of a tool result, and drops content it cannot scan unless told to keep it.
   - `createEgressGuard`: refuses a tool call whose destination is not on a trusted list, and redacts or refuses private data in the arguments of the calls it allows. A refusal is a `POLICY_DENIED` rejection with a `dlp:` rule id on `ctx.policy`, which `@mcpose/audit` records.
   - `bench/data-leakage`: adapters and committed scorecards for the public Drawerrr data-leakage benchmark.
+- **`@mcpose/audit`**: `verifyEventPayloads(events, { signingKey, keyStore? })` recomputes the payload hashes from the stored bodies, decrypting high-tier ones, and returns `match`, `mismatch` with the sides, or `not-checkable` with the reason for each event.
+  `verifyAuditChain` covers the hashes and not the bodies, so it accepts a trail whose stored body was changed.
+  The audit format is unchanged (#339).
 
 ### Changed
 

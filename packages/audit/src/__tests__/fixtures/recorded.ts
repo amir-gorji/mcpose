@@ -46,7 +46,7 @@ export const recordedSigningKey =
   createDefaultSigningKeyProvider('test-secret');
 
 /** The subject keys the erasable recording was made with. */
-const recordedKeyStore: SubjectKeyStore = {
+export const recordedKeyStore: SubjectKeyStore = {
   getOrCreate: async (subject) =>
     createHash('sha256').update(`recorded subject ${subject}`).digest(),
   destroy: async () => ({ destroyedAt: fixture.now }),
