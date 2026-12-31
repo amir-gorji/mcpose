@@ -67,7 +67,12 @@ const newEngine = (more: Partial<EngineOptions> = {}) => {
   return new Engine({
     policy,
     reload: () => more.policy ?? policy,
-    tools: { has: () => true, definitionDigest: digestOf },
+    tools: {
+      has: () => true,
+      definitionDigest: digestOf,
+      description: () => undefined,
+      listTools: () => Promise.resolve([]),
+    },
     ledger,
     keys,
     packageVersion: '0.0.0',

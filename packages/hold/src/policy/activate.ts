@@ -1,4 +1,4 @@
-import { settleOverdue } from '../engine/recovery.js';
+import { settleOverdue, voidHold } from '../engine/recovery.js';
 import { randomId } from '../ids.js';
 import type { Ledger } from '../ledger/store.js';
 import { policyDigest } from './load.js';
@@ -36,21 +36,7 @@ export function activatePolicy(
         WHERE h.state = 'pending' ORDER BY h.opened_at, h.hold_id`,
     );
     for (const hold of pending) {
-      const actionId = hold['action_id'] as string;
-      const holdId = hold['hold_id'] as string;
-      tx.append({
-        kind: 'void',
-        mode: hold['mode'] as Policy['mode'],
-        actionId,
-        holdId,
-        cause: 'policy-changed',
-      });
-      tx.run("UPDATE holds SET state = 'voided' WHERE hold_id = ?", holdId);
-      tx.run(
-        "UPDATE actions SET state = 'voided', settled_at = ? WHERE action_id = ?",
-        Date.parse(at),
-        actionId,
-      );
+      voidHold(tx, hold, 'policy-changed', Date.parse(at));
     }
     return { digest, voided: pending.length };
   });

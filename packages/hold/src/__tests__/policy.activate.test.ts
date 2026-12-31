@@ -73,7 +73,7 @@ const openHold = (id: string, state: string, mode = 'enforce') =>
       tx.run(
         `INSERT INTO holds (hold_id, action_id, state, authorization_digest,
            rule_id, reason, opened_at, expires_at)
-         VALUES (?, ?, ?, 'z', 'tools.t', 'r', 0, 1)`,
+         VALUES (?, ?, ?, 'z', 'tools.t', 'r', 0, 9000000000000000)`,
         `H-${id}`,
         `a-${id}`,
         state,

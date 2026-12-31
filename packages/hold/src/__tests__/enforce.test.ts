@@ -77,6 +77,8 @@ const newEngine = (more: Partial<EngineOptions> = {}) =>
     tools: {
       has: (tool) => definitions.has(tool),
       definitionDigest: (tool) => definitions.get(tool) ?? digestOf(''),
+      description: () => undefined,
+      listTools: () => Promise.resolve([]),
     },
     ledger,
     keys,

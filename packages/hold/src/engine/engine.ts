@@ -12,8 +12,10 @@ import {
 import { CurrentPolicy } from '../policy/current.js';
 import { evaluate } from '../policy/evaluate.js';
 import {
+  defaultsOf,
   entryOf,
   MAX_NAME_LENGTH,
+  parseDuration,
   type Policy,
   PolicyError,
 } from '../policy/schema.js';
@@ -30,6 +32,7 @@ import {
   upstreamTimeoutOf,
 } from './commit.js';
 import { intentKey } from './digests.js';
+import { findHold, type Hold, openHold } from './hold.js';
 import { classify, type Outcome } from './outcome.js';
 import { recordLateAnswer, settleOverdue } from './recovery.js';
 
@@ -48,6 +51,10 @@ interface ToolList {
   has(tool: string): boolean;
   /** The digest of the tool as the upstream last listed it. */
   definitionDigest(tool: string): string;
+  /** What the upstream says about the tool, in that same list. */
+  description(tool: string): string | undefined;
+  /** Asks the upstream for its tools again. */
+  listTools(signal: AbortSignal): Promise<unknown>;
 }
 
 /** A tool result, as the client may see it. */
@@ -99,6 +106,14 @@ export type Send = (options: {
 export type Reply =
   { readonly result: ToolResult } | { readonly error: RpcError };
 
+/** The client's side of a call that may have to wait. */
+export interface Waiting {
+  /** Aborted when the client does not wait for the reply any more. */
+  readonly signal?: AbortSignal;
+  /** Called at intervals while the call is held. */
+  readonly onHeld?: (() => void) | undefined;
+}
+
 export interface EngineOptions {
   readonly policy: Policy;
   /** Reads the policy file again, after another policy was activated. */
@@ -122,6 +137,13 @@ export interface EngineOptions {
 
 /** How long after its commit a call may still be sent. */
 const DISPATCH_MS = 2_000;
+/** How often a held call looks for an answer. */
+const POLL_MS = 100;
+const HELD_NOTE_MS = 10_000;
+/** How long the upstream has to list its tools before an approval is used. */
+const LIST_TIMEOUT_MS = 10_000;
+/** What a held client is told to wait before it calls again. */
+const RETRY_AFTER_MS = 5_000;
 /** A call is decided again once when what it rests on changed meanwhile. */
 const DECISIONS = 2;
 /** Each attempt has already waited for the lock of the ledger. */
@@ -190,8 +212,15 @@ export class Engine {
     }
   }
 
-  /** Takes one call from proposal to reply. It does not throw. */
-  async call(proposal: Proposal, send: Send): Promise<Reply> {
+  /**
+   * Takes one call from proposal to reply. It does not throw. Nothing is sent
+   * for a client that has gone: its hold stays, for the next identical call.
+   */
+  async call(
+    proposal: Proposal,
+    send: Send,
+    { signal, onHeld }: Waiting = {},
+  ): Promise<Reply> {
     // The trail holds the name in clear, and a verifier limits the length of a
     // record, so a name of any length could make the whole trail unreadable.
     if (proposal.tool.length > MAX_NAME_LENGTH) {
@@ -216,24 +245,94 @@ export class Engine {
         isLate: isLate ?? (() => false),
       });
 
-    for (let i = 0; i < DECISIONS; i++) {
+    let outdated = 0;
+    let held: Held | undefined;
+    /** Until when this request waits for an answer, over all its holds. */
+    let waitUntil: number | undefined;
+    while (outdated < DECISIONS) {
       let call: DecidedCall;
       let step: Step;
       try {
+        // No wait lies between here and the commit, or between that and the
+        // send, so the client is there for both.
+        if (signal?.aborted) {
+          return held ? heldReply(held) : notSent('the client has gone');
+        }
         call = this.#decide(proposal, args);
-        step = this.#admit(call, this.#objection(proposal, call));
+        waitUntil ??= this.#monotonic() + holdWaitOf(call);
+        step = this.#admit(call, this.#objection(proposal, call), {
+          held,
+          waitingUntil: this.#now() + waitUntil - this.#monotonic(),
+        });
+        if (step === 'outdated') {
+          outdated++;
+          continue;
+        }
+        if (typeof step === 'object' && 'held' in step) {
+          held = step.held;
+          if (held.hold.state === 'approved') {
+            await this.#listAgain(signal);
+            held = { ...held, listed: true };
+          } else if (this.#monotonic() < waitUntil) {
+            await this.#wait(held.hold, waitUntil, signal, onHeld);
+          } else {
+            return heldReply(held);
+          }
+          continue;
+        }
       } catch (error) {
         return notSent(this.#explain(error));
       }
-      if (step === 'outdated') continue;
       if (step === 'read') {
         return this.#read(call, () => sendIt(call));
       }
-      return 'refusal' in step
-        ? refusedReply(step.refusal)
-        : this.#send(call, step, (isLate) => sendIt(call, isLate));
+      if ('refusal' in step) return refusedReply(step.refusal);
+      if ('ended' in step) return endedReply(step.ended, held!.hold.holdId);
+      const reply = await this.#send(call, step, (isLate) =>
+        sendIt(call, isLate),
+      );
+      return held?.joined ? joinedReply(reply, held.hold.holdId) : reply;
     }
     return notSent('the rules for it changed while it was decided');
+  }
+
+  /** Waits until the hold has an answer or an end, or the time is up. */
+  async #wait(
+    { holdId, expiresAt }: Hold,
+    until: number,
+    signal: AbortSignal | undefined,
+    onHeld: (() => void) | undefined,
+  ): Promise<void> {
+    let nextNote = this.#monotonic() + HELD_NOTE_MS;
+    while (!signal?.aborted && this.#now() < expiresAt) {
+      const left = until - this.#monotonic();
+      if (left <= 0) return;
+      await pause(Math.min(left, POLL_MS));
+      const row = this.#options.ledger.get(
+        'SELECT state FROM holds WHERE hold_id = ?',
+        holdId,
+      );
+      if (row?.['state'] !== 'pending') return;
+      if (this.#monotonic() >= nextNote) {
+        nextNote += HELD_NOTE_MS;
+        onHeld?.();
+      }
+    }
+  }
+
+  /**
+   * The approver was shown one definition of the tool. The upstream may have
+   * changed it without a word, so it is asked again before the approval counts.
+   */
+  async #listAgain(signal: AbortSignal | undefined): Promise<void> {
+    const timeout = AbortSignal.timeout(LIST_TIMEOUT_MS);
+    try {
+      await this.#options.tools.listTools(
+        signal ? AbortSignal.any([signal, timeout]) : timeout,
+      );
+    } catch (error) {
+      throw new NotListed(String(error), { cause: error });
+    }
   }
 
   /** Looks at the policy and the tool as they are now. */
@@ -250,6 +349,7 @@ export class Engine {
       effect: rule?.effect ?? 'change',
       ruling: evaluate(policy, { tool }),
       definitionDigest: this.#options.tools.definitionDigest(tool),
+      description: this.#options.tools.description(tool),
       intentKey: intentKey(this.#intentSubkey, {
         upstream: policy.upstream,
         tool,
@@ -271,19 +371,22 @@ export class Engine {
       return builtin('malformed');
     }
     if (!this.#options.tools.has(tool)) return builtin('unknown-tool');
-    // There are no holds yet, so nobody can be asked.
-    if (ruling.decision !== 'allow') {
+    if (ruling.decision === 'deny') {
       return { ruleId: ruling.ruleId, reason: 'policy' };
     }
     return undefined;
   }
 
   /**
-   * Checks every gate and commits the call, or records why not, in one
-   * transaction. An allowed read has no intent, and passes.
+   * Checks every gate and commits the call, holds it, or records why not, in
+   * one transaction. An allowed read has no intent, and passes.
    */
-  #admit(call: DecidedCall, objection: Refusal | undefined): Step {
-    const { mode } = call.current.policy;
+  #admit(
+    call: DecidedCall,
+    objection: Refusal | undefined,
+    { held, waitingUntil }: { held: Held | undefined; waitingUntil: number },
+  ): Step {
+    const enforced = call.current.policy.mode === 'enforce';
     if (
       objection === undefined &&
       call.effect === 'read' &&
@@ -292,10 +395,6 @@ export class Engine {
       return 'read';
     }
     const actionId = randomId('a');
-    const refusing = (tx: LedgerTransaction, refusal: Refusal) => {
-      refuse(tx, call, actionId, refusal);
-      return { refusal };
-    };
     try {
       return this.#transaction((tx) => {
         assertUnchanged(
@@ -303,27 +402,49 @@ export class Engine {
           call,
           this.#options.tools.definitionDigest(call.tool),
         );
-        if (objection) return refusing(tx, objection);
-        if (
-          mode === 'enforce' &&
-          call.effect === 'change' &&
-          isInFlight(tx, call)
-        ) {
-          return refusing(tx, builtin('in-progress'));
+        const now = this.#now();
+        const { writer } = this;
+        const hold = enforced ? findHold(tx, call, now) : undefined;
+        const refusing = (refusal: Refusal) => {
+          const tried = hold?.state === 'approved' ? hold.holdId : undefined;
+          refuse(tx, call, actionId, refusal, tried);
+          return { refusal };
+        };
+        if (objection) return refusing(objection);
+        if (enforced && call.effect === 'change' && isInFlight(tx, call)) {
+          return refusing(builtin('in-progress'));
+        }
+
+        let approval: Hold | undefined;
+        if (enforced && call.ruling.decision === 'ask') {
+          const ended = held && !hold ? endOf(tx, held.hold.holdId) : undefined;
+          if (ended) return { ended };
+          const open = hold ?? openHold(tx, call, actionId, { writer, now });
+          if (!('holdId' in open)) return refusing(open);
+          if (open.state === 'pending') {
+            tx.run(
+              'UPDATE holds SET waiting_until = ? WHERE hold_id = ?',
+              Math.trunc(waitingUntil),
+              open.holdId,
+            );
+          }
+          if (open.state === 'pending' || held?.listed !== true) {
+            const mine = held?.hold.holdId === open.holdId;
+            const joined = mine ? held.joined : hold !== undefined;
+            return { held: { hold: open, joined, listed: false } };
+          }
+          approval = open;
         }
         // Read before the commit, so that a pause during it counts too, and
         // after the wait for the ledger, which can be long.
         const committedAt = this.#monotonic();
         try {
-          const now = this.#now();
-          const { writer } = this;
-          const deadline = commit(tx, call, actionId, { writer, now });
-          return { actionId, committedAt, deadline };
+          const id = approval?.actionId ?? actionId;
+          const deadline = commit(tx, call, id, { writer, now, approval });
+          return { actionId: id, committedAt, deadline };
         } catch (error) {
-          if (!(error instanceof LedgerLowSpace) || mode === 'observe') {
-            throw error;
-          }
-          return refusing(tx, builtin('low-space'));
+          if (!(error instanceof LedgerLowSpace) || !enforced) throw error;
+          return refusing(builtin('low-space'));
         }
       });
     } catch (error) {
@@ -467,6 +588,10 @@ export class Engine {
       diagnose(error.message);
       return 'the rules for it cannot be read';
     }
+    if (error instanceof NotListed) {
+      diagnose(`the server's tools could not be listed: ${error.message}`);
+      return 'the server did not list its tools';
+    }
     const harmless =
       error instanceof LedgerBusy || error instanceof LedgerLowSpace;
     if (!harmless) stop(error as Error);
@@ -512,9 +637,40 @@ interface Committed {
   readonly deadline: number;
 }
 
+/** The hold that a request waits for. */
+interface Held {
+  readonly hold: Hold;
+  /** Whether it was open before this request came. */
+  readonly joined: boolean;
+  /** Whether the tools were listed again since the hold was approved. */
+  readonly listed: boolean;
+}
+
+/** How a hold ended that this request waited for. */
+type Ended = 'declined' | 'expired' | 'consumed';
+
+function endOf(tx: LedgerTransaction, holdId: string): Ended | undefined {
+  const state = tx.get('SELECT state FROM holds WHERE hold_id = ?', holdId)?.[
+    'state'
+  ];
+  // After a void the call is a new proposal, under what holds now.
+  return state === 'voided' ? undefined : (state as Ended);
+}
+
+const holdWaitOf = ({ current }: DecidedCall): number =>
+  parseDuration(defaultsOf(current.policy).holdWait)!;
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The upstream did not say which tools it has. */
+class NotListed extends Error {}
+
 /** What became of a call that was decided. */
 type Step =
   | { readonly refusal: Refusal }
+  | { readonly held: Held }
+  | { readonly ended: Ended }
   | Committed
   | 'read'
   /** It has to be decided again. */
@@ -600,6 +756,9 @@ const REFUSED: Record<Exclude<Refusal['reason'], 'policy'>, string> = {
   'unknown-tool': 'the server does not list this tool',
   'in-progress': 'an identical call has no result yet',
   'low-space': 'it could not be recorded',
+  'too-many-pending': 'too many calls wait for approval already',
+  unshowable:
+    'it needs approval, and its arguments are too large to be shown in full',
 };
 
 function refusedReply({ ruleId, reason }: Refusal): Reply {
@@ -608,4 +767,54 @@ function refusedReply({ ruleId, reason }: Refusal): Reply {
       ? `This call was refused by policy (rule ${ruleId}). It has not run.`
       : `This call was refused (rule ${ruleId}): ${REFUSED[reason]}. This call has not run.`,
   );
+}
+
+/** In backticks, because the import scan takes a quoted name for a module. */
+const HOLD_META = `mcpose/hold`;
+
+/** The words of the design document. They name no way to approve. */
+function heldReply({ hold, joined }: Held): Reply {
+  const { holdId, expiresAt } = hold;
+  const text = `This call is held for approval by a person and has not run (hold ${holdId}). Call the same tool again later with exactly the same arguments to continue. Changing the arguments starts a new request.`;
+  return {
+    result: {
+      ...errorResult(joined ? `${text} ${joinedText(holdId)}` : text),
+      _meta: {
+        [HOLD_META]: {
+          status: 'pending',
+          holdId,
+          retryAfterMs: RETRY_AFTER_MS,
+          expiresAt: new Date(expiresAt).toISOString(),
+        },
+      },
+    },
+  };
+}
+
+function endedReply(ended: Ended, holdId: string): Reply {
+  switch (ended) {
+    case 'declined':
+      return toolError(
+        `This call was declined by an approver (hold ${holdId}). It has not run.`,
+      );
+    case 'expired':
+      return toolError(
+        `The hold of this call has expired (hold ${holdId}). It has not run. Calling again starts a new request.`,
+      );
+    case 'consumed':
+      return toolError(
+        `The approval for this call was used by an identical call (hold ${holdId}). This call has not run. Calling again starts a new request.`,
+      );
+  }
+}
+
+const joinedText = (holdId: string) =>
+  `This call joined hold ${holdId}, which was open already.`;
+
+/** A JSON-RPC error is the server's own, and stays as it is. */
+function joinedReply(reply: Reply, holdId: string): Reply {
+  if ('error' in reply) return reply;
+  const { result } = reply;
+  const note = { type: 'text', text: joinedText(holdId) };
+  return { result: { ...result, content: [...(result.content ?? []), note] } };
 }

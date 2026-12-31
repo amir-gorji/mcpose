@@ -1,7 +1,7 @@
 {
   "name": "@mcpose/hold",
   "version": "0.0.0",
-  "description": "Experimental: a wrapper for one MCP server that enforces a policy on tool calls and records them in a tamper-evident trail. It does not hold a call yet",
+  "description": "Experimental: a wrapper for one MCP server that enforces a policy on tool calls, holds the ones that need approval and records them in a tamper-evident trail",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

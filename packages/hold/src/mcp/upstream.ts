@@ -45,11 +45,13 @@ export interface Upstream {
   /** Resolves when the connection ends, whoever ended it. */
   readonly closed: Promise<void>;
   /** Every tool, as the server lists them now. */
-  listTools(): Promise<Tool[]>;
+  listTools(signal?: AbortSignal): Promise<Tool[]>;
   /** Whether the server had the tool when it last listed them. */
   has(tool: string): boolean;
   /** The digest of a tool as the server last listed it. */
   definitionDigest(tool: string): string;
+  /** What the server says about a tool, in that same list. Untrusted. */
+  description(tool: string): string | undefined;
   /** Sends one tool call, once. Does not throw. */
   call(
     params: {
@@ -114,13 +116,16 @@ export async function connectUpstream(
     };
   });
 
-  const digests = new Map<string, string>();
-  const listTools = async (): Promise<Tool[]> => {
+  const listed = new Map<string, { digest: string; tool: Tool }>();
+  const listTools = async (signal?: AbortSignal): Promise<Tool[]> => {
     const { tools } = await client.listTools(undefined, {
       cacheMode: 'refresh',
+      ...(signal && { signal }),
     });
-    digests.clear();
-    for (const tool of tools) digests.set(tool.name, digestOf(tool));
+    listed.clear();
+    for (const tool of tools) {
+      listed.set(tool.name, { digest: digestOf(tool), tool });
+    }
     return tools;
   };
 
@@ -129,8 +134,10 @@ export async function connectUpstream(
     instructions: undefined,
     closed,
     listTools,
-    has: (tool) => digests.has(tool),
-    definitionDigest: (tool) => digests.get(tool) ?? digestOf({ name: tool }),
+    has: (tool) => listed.has(tool),
+    definitionDigest: (tool) =>
+      listed.get(tool)?.digest ?? digestOf({ name: tool }),
+    description: (tool) => listed.get(tool)?.tool.description,
     async call(params, { timeoutMs, signal, onProgress, isLate }) {
       if (!connected) return { seen: 'not-written' };
       if (signal?.aborted) return { seen: 'cancelled' };

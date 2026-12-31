@@ -1,9 +1,9 @@
 # @mcpose/hold
 
-**Experimental. It records tool calls, and it can refuse the ones that a policy closes. It does not hold a call yet.**
+**Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval. No command can approve a call yet.**
 
 This package is unfinished: the `mcpose-hold` command can wrap one MCP server, record its tool calls and enforce a policy on them, check and activate a policy, export a trail and verify one.
-A tool that needs a person's approval is refused until holds are built.
+Until the approval commands are built, every held call expires without being sent.
 
 ## What it will do
 
@@ -71,17 +71,37 @@ That includes a tool that the server adds while the wrapper runs.
 
 | Rule in the reply and the trail | The call is refused because |
 |---|---|
-| `tools.<name>` or `defaults.undeclared` | The policy says `deny`, or `ask`, which nobody can answer yet |
+| `tools.<name>` or `defaults.undeclared` | The policy says `deny` |
 | `builtin.unknown-tool` | The server does not list the tool |
 | `builtin.malformed` | The arguments are not a JSON object, or a call to a `change` tool carries `inputResponses` or `requestState` |
 | `builtin.in-progress` | An identical call to a `change` tool has no outcome yet |
 | `builtin.low-space` | Free space is below 64 MiB |
+| `builtin.too-many-pending` | The identity has `approval.pendingPerIdentity` pending holds already, and the tool is not marked `recovery` |
+| `builtin.unshowable` | The call needs approval, and its arguments are too large to be shown to an approver in full |
 
 - Each refusal is one record with the rule, the digest of the policy and a commitment to the arguments.
 - The policy and the tool's definition are checked again in the transaction that records the intent, and a call whose policy or tool changed is decided again.
 - Another policy applies to running wrappers from the moment it is activated.
   When `policy.json` is not the active policy at that point, no call is sent until it is.
 - What is sent is the value that was decided and recorded, with its keys in sorted order.
+
+### Calls that need approval
+
+A call to a tool whose decision is `ask` is held.
+The wrapper records the hold and waits up to `defaults.holdWait`, 45 seconds by default, for an answer.
+
+- When an approver says yes in time, the call is sent and the client gets the real result.
+- When nobody has answered by then, the client gets an error that says the call is held and has not run.
+  Calling the same tool again with the same arguments joins that hold.
+- **Nothing is sent without a client request that carries the arguments.**
+  An approval that arrives later is used by the next identical call, and without one it expires after `defaults.approvalTtl`, 15 minutes by default.
+- **One approval sends one call at most**, and only that exact call: another argument, another policy or a changed definition of the tool needs a new approval.
+  The server is asked for its tools again before an approval is used.
+- A client that cancels, times out or disconnects does not end the hold.
+- Set `holdWait` below the tool timeout of your client.
+  Many clients give up after 60 seconds, and some after 30.
+- A loop can read `_meta["mcpose/hold"]` in the reply: `status`, `holdId`, `retryAfterMs` and `expiresAt`.
+- Expiry goes by the clock of this host.
 
 ## Policy
 

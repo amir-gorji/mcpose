@@ -82,7 +82,7 @@ export interface Policy extends Noted {
   };
 }
 
-const SAME_USER_OPT_IN = 'allow-agent-may-approve-itself';
+export const SAME_USER_OPT_IN = 'allow-agent-may-approve-itself';
 
 /** The entry with exactly this name, if the policy has one. */
 export function entryOf<T extends object>(
@@ -108,6 +108,10 @@ export function defaultsOf(policy: Policy) {
 }
 
 const UNIT_MS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/** How many holds of one identity may wait for an answer at once. */
+export const pendingCapOf = (policy: Policy): number =>
+  policy.approval?.pendingPerIdentity ?? 5;
 
 /** Milliseconds for `45s`, `15m`, `24h` or `7d`, or undefined. */
 export function parseDuration(text: string): number | undefined {

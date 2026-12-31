@@ -19,10 +19,11 @@ import {
   readEffects,
   writeFaults,
 } from '../../evidence/upstream/files.js';
+import { answerHold } from '../approval/answer.js';
 import type { Keys } from '../keys.js';
 import { createLedger, type Ledger, openLedger } from '../ledger/store.js';
 import { activatePolicy } from '../policy/activate.js';
-import { parsePolicy } from '../policy/load.js';
+import { loadPolicy, parsePolicy } from '../policy/load.js';
 import type { Policy } from '../policy/schema.js';
 import { type TrailReport, verifyTrail } from '../verify.js';
 import { compileSources, newKeys } from './ledger.helpers.js';
@@ -231,6 +232,18 @@ class Bench {
       .split('\n')
       .slice(0, -1)
       .map((line) => JSON.parse(line) as Logged);
+  }
+
+  /** Answers a hold as an approver of the active policy does. */
+  answer(
+    holdId: string,
+    decision: 'approve' | 'deny' = 'approve',
+  ): ReturnType<typeof answerHold> {
+    const approver = { channel: 'separate-principal', id: 'dana' } as const;
+    const policy = loadPolicy(this.dir);
+    return this.withLedger((ledger) =>
+      answerHold(ledger, policy, { holdId, decision, approver }),
+    );
   }
 
   withLedger<T>(use: (ledger: Ledger) => T): T {

@@ -3,7 +3,7 @@ import { version } from './index.js';
 
 const HELP = `Usage: mcpose-hold <command> [options]
 
-Experimental. Calls can be recorded and refused, and not held yet.
+Experimental. Calls can be recorded, refused and held. No command approves yet.
 
 Commands:
   wrap -- <server command>

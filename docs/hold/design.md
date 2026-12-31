@@ -170,7 +170,7 @@ The **policy digest** is SHA-256 over the canonical form of the validated policy
 2. The wrapper waits up to `holdWait` (default 45 seconds) for a decision, sending a progress notification at intervals when the request carries a progress token.
 3. If an approver says yes in time, the wrapper commits, sends, and returns the real result.
 4. If not, the client receives a tool result with `isError: true`:
-   "This call is held for approval by a person and has not run (hold H-7F3K-Q2). Call the same tool again later with exactly the same arguments to continue. Changing the arguments starts a new request."
+   "This call is held for approval by a person and has not run (hold H-7F3K-Q2MB-9XTD). Call the same tool again later with exactly the same arguments to continue. Changing the arguments starts a new request."
    The result also carries `_meta["mcpose/hold"] = { status: "pending", holdId, retryAfterMs, expiresAt }` for loops that want to handle it in code.
 5. A later call by the same identity with identical arguments joins the pending or approved hold and waits again if it is still pending.
    The reply to a joined call says that it joined hold H.
@@ -182,8 +182,13 @@ The **policy digest** is SHA-256 over the canonical form of the validated policy
 8. A declined, expired or voided hold is terminal.
    A hold is voided when the policy digest or the tool definition digest changes.
    Activating a policy voids the pending holds at once, and an approved hold is voided when a call next tries to use it.
+   A call whose hold is voided is decided again as a new proposal, so it can open a new hold in the same request.
+9. When two requests wait on one hold, the approval sends one of them.
+   The other is told that an identical call is in progress, or that the approval was used, and it has not run.
+10. If the upstream does not list its tools within 10 seconds, the call is not sent and the approval stays unused.
 
-Ids are shortened in the examples of this document: a real hold id carries at least 60 random bits.
+A hold id has 60 random bits: 12 characters from an alphabet of 32 without `I`, `L`, `O` and `U`.
+Action ids are shortened in the examples of this document.
 The held reply never names the command, the endpoint or any other part of the approval mechanism.
 
 ### Who may approve, and through which channel
@@ -191,6 +196,8 @@ The held reply never names the command, the endpoint or any other part of the ap
 Approvers are listed in the policy file by id, each with the SHA-256 of a random token that `approver add` prints once.
 A tool's rule may restrict which approvers count.
 An approver id equal to the wrapper's own identity fails to load.
+When a rule names its approvers, an operating-system user is none of them, so the same-user channel cannot approve that tool even with the opt-in.
+A refusal over the same-user channel always counts, because it opens nothing.
 
 | Channel | How | Recorded as | Allowed for `change` tools |
 |---|---|---|---|
@@ -217,7 +224,7 @@ The summary is included only when `notify.includeSummary` is true, because it co
 The summary is rendered by the wrapper from the stored arguments, in a fixed layout.
 
 ```
-HOLD H-7F3K-Q2                         expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+HOLD H-7F3K-Q2MB-9XTD                  expires 15 min after opening, at 2027-01-18T10:16:00.000Z
 tool        volume_delete              upstream    infra
 identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask
@@ -506,6 +513,9 @@ Honest limits, each stated in the documentation in these terms:
   When the agent can run commands as the user that owns the state directory, it can read the keys, write the ledger and run the approve command.
   On such a machine an approval guards against a misled model, not a hostile program.
   Run the wrapper under its own user to get a real boundary: the client's stdio command can be `sudo -u holduser mcpose-hold wrap ...`.
+- **The clock.**
+  Holds and deadlines go by the clock of this host.
+  Setting it back lets an approval live longer, and it still sends one call at most.
 - **The operator.**
   Whoever holds the signing key and the ledger can rewrite history, unless checkpoints were copied somewhere that person cannot rewrite.
 - **Rollback.**
@@ -551,11 +561,11 @@ Exit codes: 0 success, 1 verification or command failure, 2 usage or configurati
 
 ```
 $ mcpose-hold holds --url http://127.0.0.1:7465 --token-file ~/.dana-token
-HOLD        TOOL           IDENTITY          OPENED   EXPIRES  STATE
-H-7F3K-Q2   volume_delete  local/ops-agent   10:01    10:16    pending (client waiting)
+HOLD               TOOL           IDENTITY          OPENED   EXPIRES  STATE
+H-7F3K-Q2MB-9XTD   volume_delete  local/ops-agent   10:01    10:16    pending (client waiting)
 
-$ mcpose-hold approve H-7F3K-Q2 --url http://127.0.0.1:7465 --token-file ~/.dana-token
-HOLD H-7F3K-Q2                         expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+$ mcpose-hold approve H-7F3K-Q2MB-9XTD --url http://127.0.0.1:7465 --token-file ~/.dana-token
+HOLD H-7F3K-Q2MB-9XTD                  expires 15 min after opening, at 2027-01-18T10:16:00.000Z
 tool        volume_delete              upstream    infra
 identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask

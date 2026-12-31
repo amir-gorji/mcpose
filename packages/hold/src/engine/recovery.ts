@@ -5,7 +5,7 @@ import type { Policy } from '../policy/schema.js';
  * Settles every call whose owner had to be done with it by now. The owner was
  * killed or paused, and the call may have been sent, so the outcome is
  * `unknown`. Nobody settles a call before its deadline: until then its owner
- * can still be waiting for the answer.
+ * can still be waiting for the answer. It also ends every hold that expired.
  *
  * Runs at the start of every transaction that writes. `own` names the call
  * that the transaction itself is about to settle, with what it saw.
@@ -16,6 +16,15 @@ export function settleOverdue(
   writer: string,
   own?: string,
 ): void {
+  const expired = tx.all(
+    `SELECT h.hold_id, h.action_id, a.mode
+       FROM holds h JOIN actions a ON a.action_id = h.action_id
+      WHERE h.state IN ('pending', 'approved') AND h.expires_at <= ?
+      ORDER BY h.expires_at, h.hold_id`,
+    now,
+  );
+  for (const hold of expired) voidHold(tx, hold, 'expired', now);
+
   const overdue = tx.all(
     `SELECT action_id, mode FROM actions
       WHERE state = 'committed' AND deadline < ? AND action_id IS NOT ?
@@ -41,6 +50,35 @@ export function settleOverdue(
       actionId,
     );
   }
+}
+
+/**
+ * Ends a hold that no call used, and with it the action that it held. `hold`
+ * is a row with `hold_id` and `action_id` of the hold and `mode` of the action.
+ */
+export function voidHold(
+  tx: LedgerTransaction,
+  hold: ReturnType<LedgerTransaction['all']>[number],
+  cause: 'expired' | 'policy-changed' | 'definition-changed',
+  now: number,
+): void {
+  const holdId = hold['hold_id'] as string;
+  const actionId = hold['action_id'] as string;
+  const state = cause === 'expired' ? 'expired' : 'voided';
+  tx.append({
+    kind: 'void',
+    mode: hold['mode'] as Policy['mode'],
+    actionId,
+    holdId,
+    cause,
+  });
+  tx.run('UPDATE holds SET state = ? WHERE hold_id = ?', state, holdId);
+  tx.run(
+    'UPDATE actions SET state = ?, settled_at = ? WHERE action_id = ?',
+    state,
+    now,
+    actionId,
+  );
 }
 
 /** What the owner of a call saw after somebody else had settled it. */

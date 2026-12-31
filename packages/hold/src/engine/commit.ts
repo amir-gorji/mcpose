@@ -19,6 +19,8 @@ export interface DecidedCall {
   readonly effect: 'read' | 'change';
   readonly ruling: Ruling;
   readonly definitionDigest: string;
+  /** The upstream's own words about the tool, from that same definition. */
+  readonly description: string | undefined;
   readonly intentKey: string;
 }
 
@@ -27,7 +29,13 @@ export interface Refusal {
   readonly ruleId: string;
   /** A code of ADR-0026. */
   readonly reason:
-    'policy' | 'malformed' | 'unknown-tool' | 'in-progress' | 'low-space';
+    | 'policy'
+    | 'malformed'
+    | 'unknown-tool'
+    | 'in-progress'
+    | 'low-space'
+    | 'too-many-pending'
+    | 'unshowable';
 }
 
 /** The refusal by a rule that this package has and no policy can turn off. */
@@ -79,11 +87,13 @@ export function onCall(call: DecidedCall, actionId: string) {
   return { mode, actionId, identity, upstream, tool };
 }
 
+/** `holdId` names the approved hold that the call tried to use, if any. */
 export function refuse(
   tx: LedgerTransaction,
   call: DecidedCall,
   actionId: string,
   { ruleId, reason }: Refusal,
+  holdId: string | undefined,
 ): void {
   tx.append({
     kind: 'refusal',
@@ -92,12 +102,21 @@ export function refuse(
     reason,
     policyDigest: call.current.digest,
     argumentsCommitment: tx.putPayload(actionId, 'arguments', call.arguments),
+    ...(holdId !== undefined && { holdId }),
   });
 }
 
+/** An approved hold as far as its use is concerned. */
+interface Approval {
+  readonly holdId: string;
+  readonly actionId: string;
+  readonly authorizationDigest: string;
+}
+
 /**
- * Records that the call is about to be sent. Every gate must have been checked
- * in this same transaction. Returns the time by which it has to be settled.
+ * Records that the call is about to be sent, and uses up the approval if it
+ * needs one. Every gate must have been checked in this same transaction.
+ * Returns the time by which the call has to be settled.
  *
  * @throws LedgerLowSpace, after which a refusal can still be recorded.
  */
@@ -105,7 +124,15 @@ export function commit(
   tx: LedgerTransaction,
   call: DecidedCall,
   actionId: string,
-  { writer, now }: { readonly writer: string; readonly now: number },
+  {
+    writer,
+    now,
+    approval,
+  }: {
+    readonly writer: string;
+    readonly now: number;
+    readonly approval: Approval | undefined;
+  },
 ): number {
   const { current, definitionDigest, effect, ruling, tool } = call;
   const { mode } = current.policy;
@@ -123,17 +150,37 @@ export function commit(
     stopEpoch: STOP_EPOCH,
     // Observe mode authorizes nothing.
     ...(mode === 'enforce' && {
-      authorizationDigest: authorizationDigest(tx.actionKey(actionId), {
-        ...fields,
-        arguments: call.arguments,
-        definitionDigest,
-        policyDigest: current.digest,
-      }),
+      authorizationDigest:
+        approval?.authorizationDigest ??
+        authorizationDigest(tx.actionKey(actionId), {
+          ...fields,
+          arguments: call.arguments,
+          definitionDigest,
+          policyDigest: current.digest,
+        }),
     }),
+    ...(approval && { holdId: approval.holdId }),
     deadline: new Date(deadline).toISOString(),
     writer,
     argumentsCommitment: tx.putPayload(actionId, 'arguments', call.arguments),
   });
+  if (approval) {
+    const used =
+      tx.run(
+        "UPDATE holds SET state = 'consumed' WHERE hold_id = ? AND state = 'approved'",
+        approval.holdId,
+      ) +
+      tx.run(
+        `UPDATE actions SET state = 'committed', writer = ?, committed_at = ?,
+           deadline = ? WHERE action_id = ? AND state = 'held'`,
+        writer,
+        now,
+        deadline,
+        actionId,
+      );
+    if (used !== 2) throw new Error('the approval was used already');
+    return deadline;
+  }
   tx.run(
     `INSERT INTO actions (action_id, state, mode, effect, upstream, tool, iss,
        sub, intent_key, policy_digest, definition_digest, writer, created_at,
