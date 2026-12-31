@@ -8,8 +8,8 @@
 
 **Tamper-evident audit middleware for [mcpose](https://www.npmjs.com/package/mcpose).**
 
-`@mcpose/audit` turns every tool call and prompt call flowing through an mcpose proxy into a tamper-evident **audit event**: HMAC-chained to its predecessor, hashed, and, for high-sensitivity calls, encrypted at rest.
-When a **session** closes it emits a signed **replay manifest** with a Merkle root and per-event proofs, so a third party can verify that a single event happened without access to the full log.
+`@mcpose/audit` records each tool call and prompt call that returns or is refused as a tamper-evident **audit event**: HMAC-chained to its predecessor, hashed, and, for high-sensitivity calls, encrypted at rest.
+When an HTTP **session** closes it emits a signed **replay manifest** with a Merkle root and per-event proofs, so a holder of the signing secret can verify a single event without the full log.
 
 ## Table of Contents
 
@@ -37,14 +37,14 @@ When a **session** closes it emits a signed **replay manifest** with a Merkle ro
 
 ## When to reach for it
 
-You operate an MCP server in a regulated environment and need to prove, after the fact, exactly which tool calls happened, by whom, and in what order, with cryptographic evidence that the record has not been altered, inserted into, or truncated.
+You operate an MCP server in a regulated environment and need to show, after the fact, which tool calls were recorded, by whom, and in what order, with cryptographic evidence that the record was not altered.
 
 If what you actually need is observability (latency, error rates, call volume), reach for mcpose core's `onTelemetry` hook and your existing log pipeline instead.
 This package exists for the harder problem: a record that stays credible when someone disputes it.
 
 ## Features
 
-- **HMAC-chained audit events.** Every event is cryptographically linked to its predecessor over a canonical serialization, so a secret-holder can detect insertion, deletion, or reordering with `verifyAuditChain`.
+- **HMAC-chained audit events.** Every event is cryptographically linked to its predecessor over a canonical serialization, so a holder of the secret can detect a changed covered field, and an event that is missing before the last one, out of place, or renumbered, with `verifyAuditChain`.
 - **Signed ReplayManifest.** The signature covers the *entire* manifest (session, identity, timestamps, event count, Merkle root, and every proof), not just the root, so no field is silently swappable.
 - **A rejection is a local decision.** An error from the upstream is recorded as `outcome: 'error'`, even when its data carries a `rejectionReason`, so an upstream cannot write a refusal into the trail ([ADR-0024](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0024-rejections-are-local-decisions.md)).
   Core sets the mark this relies on, so it needs a `mcpose` release that includes ADR-0024; with an older one, a reason in upstream error data is still recorded as a rejection.
@@ -112,11 +112,15 @@ await startHttpProxy(
   // Audit last, so it records the response or refusal the inner layers produced.
   {
     name: 'payments-proxy',
+    allowedTools: ['get_balance', 'search_trades', 'transfer_funds'],
     toolMiddleware: [transformMW, auditHandle.middleware],
     promptMiddleware: [auditHandle.promptMiddleware],
   },
   {
     resolveIdentity: extractJwt,
+    // On every later request: the token is still valid and names the same caller.
+    validateSession: async (req, { identity }) =>
+      (await extractJwt(req)).sub === identity?.sub,
     // Flush the replay manifest when the session ends.
     onSessionClosed: (sessionId) => auditHandle.closeSession(sessionId),
   },
@@ -158,7 +162,8 @@ This is intentional, not a gap to work around.
 
 ## Security model
 
-The append-only HMAC chain makes insertion, deletion, and reordering detectable **by a holder of the signing secret**.
+The append-only HMAC chain makes a changed covered field, and an event that is missing before the last one, out of place, or renumbered, detectable **by a holder of the signing secret**.
+The same secret signs and verifies, so whoever can verify a trail can also write one.
 The signed manifest anchors the whole session, and high-tier payloads are encrypted at rest with AAD binding each ciphertext to its own event and direction.
 
 ### What the chain covers
@@ -180,6 +185,8 @@ An independently written verifier must track the current field set: one pinned t
 
 Stating the boundaries precisely is the point of an audit trail, so:
 
+- **A call that has not returned leaves no event.** The event is built and written after the call returns or is refused, so a process that stops during a call leaves no record of it.
+- **A failing sink does not fail the call.** The failure goes to `onAuditError` and the call completes. The event stays in the chain and counts in the manifest, so the stored trail then has a gap that verification reports.
 - **`error` is plaintext at every tier.** At the low and medium tiers it holds the name and message of what the call threw. At the high tier an upstream message could repeat the data the tier protects, so the event records a fixed message, keeps the name only when it is a plain identifier, and stores what was thrown as `{ thrownError: { name, message } }` in `outputEncrypted`. Events written before this rule keep their original text.
 - **Payloads are bound only by hash.** `inputHash` / `outputHash` commit to the payload; the raw and encrypted bodies themselves are not in the preimage, so `verifyAuditChain` accepts a trail whose stored body was changed. [`verifyEventPayloads`](#verification) compares each body with its hashes.
 - **The keyless assertions in `@mcpose/testing` do not prove authenticity.** They prove internal consistency, catching reordering, renumbering, duplication, head or middle deletion, and a swapped Merkle root. A forger who rewrites every event and regenerates the root and proofs produces a document they accept, and does not need the signing secret to do it, because the forger supplies the hashes. See [that package's README](https://www.npmjs.com/package/@mcpose/testing) for the per-assertion limits.
@@ -489,7 +496,8 @@ A missing `ctx.identity` degrades to an anonymous identity rather than failing t
 ### `ReplayManifest`
 
 Produced at session close, covering every audit event with a Merkle root and individual proofs, signed by the `SigningKeyProvider`.
-Any third party can verify a single event without access to the full log.
+With the signing secret, a verifier can check a single event against the manifest without access to the full log.
+Without it, a proof shows only that the event belongs under that Merkle root, not who signed the root.
 
 <details>
 <summary>Show the <code>ReplayManifest</code> interface</summary>

@@ -6,8 +6,10 @@ import type { BackendClient } from './backendClient.js';
 
 /**
  * Separates a backend key from the upstream name in mesh mode:
- * `<backendKey>__<name>`. A key may not contain it, so the first occurrence
- * always splits the two, even when the upstream name contains one itself.
+ * `<backendKey>__<name>`. A key that forms such a name may not contain it or
+ * end in an underscore, which would put three in a row and move the split.
+ * So the first occurrence always splits the two, even when the upstream name
+ * starts with an underscore or contains a separator itself.
  */
 const BACKEND_NAMESPACE_SEPARATOR = '__';
 
@@ -50,8 +52,14 @@ const isBackendClient = (backends: Backends): backends is BackendClient =>
  * Normalizes the `backends` argument to an ordered entry list. The 1:1 form
  * yields a single entry with an empty key and `mesh: false`.
  *
- * @throws On an empty record, an empty backend key, or a key containing the
- * namespace separator — each would make an exposed name ambiguous, and
+ * A key that ends in an underscore stays valid for a backend with resources
+ * only: a URI is split at a slash, which no key contains. The capabilities of
+ * a backend that is not connected yet are unknown, so its key is checked when
+ * the first proxy server is built from it, which also needs the connection.
+ *
+ * @throws On an empty record, an empty backend key, a key containing the
+ * namespace separator, or a key ending in an underscore whose backend offers
+ * tools or prompts — each would make an exposed name ambiguous, and
  * guessing which upstream a caller meant is the failure mesh routing exists
  * to prevent.
  */
@@ -73,7 +81,7 @@ export function normalizeBackends(backends: Backends): {
       'mcpose: backends record is empty — pass at least one named backend, or a single BackendClient for a 1:1 proxy.',
     );
   }
-  for (const { key } of entries) {
+  for (const { key, client } of entries) {
     if (key === '') {
       throw new Error('mcpose: backend key must not be empty');
     }
@@ -86,6 +94,14 @@ export function normalizeBackends(backends: Backends): {
       throw new Error(
         `mcpose: backend key "${key}" must be an identifier (letters, digits, ".", "_" and "-", starting with a letter or digit) — it names the backend inside tool names and resource URIs`,
       );
+    }
+    if (key.endsWith('_')) {
+      const { tools, prompts } = client.getServerCapabilities() ?? {};
+      if (tools !== undefined || prompts !== undefined) {
+        throw new Error(
+          `mcpose: backend key "${key}" must not end in "_" — its tools and prompts would be exposed as "${key}${BACKEND_NAMESPACE_SEPARATOR}<name>", which splits at the first "${BACKEND_NAMESPACE_SEPARATOR}" and so does not lead back to this backend`,
+        );
+      }
     }
   }
 

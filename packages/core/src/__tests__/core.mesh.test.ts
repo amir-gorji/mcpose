@@ -159,6 +159,56 @@ describe('createProxyServer() — backend key validation', () => {
     ).toThrow(/must not contain "__"/);
   });
 
+  it.each([
+    ['tools', { tools: {} }],
+    ['prompts', { prompts: {} }],
+    ['tools and resources', { tools: {}, resources: {} }],
+  ])(
+    'throws on a trailing underscore for a backend with %s',
+    (_label, capabilities) => {
+      const crm = makeMeshBackend(['lookup']);
+      const backends = { crm, crm_: makeMeshBackend([], { capabilities }) };
+      const message = /backend key "crm_" must not end in "_".*"crm___<name>"/;
+
+      expect(() =>
+        createProxyServer(backends, { name: 'test-server' }),
+      ).toThrow(message);
+      expect(() =>
+        startHttpProxy(backends, { name: 'test-server' }, { port: 0 }),
+      ).toThrow(message);
+    },
+  );
+
+  it('keeps a trailing underscore for a backend with resources only', async () => {
+    const server = createProxyServer(
+      {
+        docs: makeMeshBackend(['search']),
+        docs_: makeMeshBackend([], {
+          capabilities: { resources: {} },
+          resources: ['file:///a__b'],
+        }),
+      },
+      { name: 'test-server' },
+    );
+
+    expect(
+      await invokeHandler(server, 'resources/read', {
+        uri: 'mcpose://docs_/file:///a__b',
+      }),
+    ).toMatchObject({ contents: [{ text: 'file:///a__b' }] });
+  });
+
+  it('throws on a key that starts with an underscore', () => {
+    for (const key of ['_', '_crm']) {
+      expect(() =>
+        createProxyServer(
+          { [key]: makeMeshBackend(['lookup']) },
+          { name: 'test-server' },
+        ),
+      ).toThrow(/must be an identifier.*starting with a letter or digit/);
+    }
+  });
+
   it('names the offending backend when one is not connected', () => {
     const disconnected = makeMeshBackend([]);
     vi.mocked(disconnected.getServerCapabilities).mockReturnValue(undefined);

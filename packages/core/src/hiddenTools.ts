@@ -3,6 +3,7 @@
  * bypass a name-only blocklist cannot see (a meta-tool that takes the real
  * tool name as an argument). See ADR-0006.
  */
+import { toOptionalNameSet } from './listOption.js';
 
 /**
  * Decides whether a tool is hidden.
@@ -61,6 +62,8 @@ export function resolveArgPath(
  * cannot be resolved. The dispatcher itself stays listed in `tools/list`
  * and callable with a permitted target.
  *
+ * @throws When `tools` or `dispatchers` is not a list of non-empty names.
+ *
  * @example
  * hiddenTools: dispatcherAwareBlock({
  *   tools: ['update_issue', 'delete_issue'],
@@ -71,8 +74,18 @@ export function resolveArgPath(
 export function dispatcherAwareBlock(
   options: DispatcherAwareBlockOptions,
 ): HiddenToolPredicate {
-  const blocked = new Set(options.tools);
-  const dispatchers = new Set(options.dispatchers);
+  const blocked = toOptionalNameSet(
+    'dispatcherAwareBlock tools',
+    options.tools,
+    'tool',
+    'the tools it names could stay visible',
+  );
+  const dispatchers = toOptionalNameSet(
+    'dispatcherAwareBlock dispatchers',
+    options.dispatchers,
+    'tool',
+    'calls through them could go unchecked',
+  );
 
   return (name, args) => {
     if (blocked.has(name)) return true;
