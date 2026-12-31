@@ -97,7 +97,7 @@ That includes a tool that the server adds while the wrapper runs.
 | Rule in the reply and the trail | The call is refused because |
 |---|---|
 | `tools.<name>` or `defaults.undeclared` | The policy says `deny` |
-| `builtin.unknown-tool` | The server does not list the tool |
+| `builtin.unknown-tool` | The server does not list the tool, or lists more than one with this name |
 | `builtin.malformed` | The arguments are not a JSON object, or a call to a `change` tool carries `inputResponses` or `requestState` |
 | `builtin.in-progress` | An identical call to a `change` tool has no outcome yet |
 | `builtin.low-space` | Free space is below 64 MiB |

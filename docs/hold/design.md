@@ -88,6 +88,7 @@ proposed
 1. **Propose.**
    The wrapper builds the proposal from the request: identity, upstream, tool, arguments.
    In enforce mode, arguments that are not a JSON object are refused as malformed, and so is a tool that the upstream does not list.
+   A name that the upstream gives to more than one tool counts as not listed, because an approval could not say which of them it means: in enforce mode it is neither offered nor called until it names one tool again, and the wrapper tells the operator on standard error.
    Request parameters the wrapper does not forward, such as `inputResponses` and `requestState`, are also a refusal there for a tool declared `change`.
 2. **Decide.**
    Every source of a decision is evaluated and the most restrictive wins: `deny` over `ask` over `allow`.
@@ -156,7 +157,7 @@ The identity's canonical form is issuer plus subject and nothing else.
 Claims never enter a digest, and the only time in one is the expiry of the hold.
 
 The **definition digest** is SHA-256 over the canonical form of the tool's name, description, input schema, output schema and annotations as the upstream last listed them.
-For a tool that the upstream does not list, which only observe mode forwards, it covers the name alone.
+For a tool that the upstream does not list, or lists more than once under one name, it covers the name alone, and only observe mode forwards such a call.
 For an approved hold the wrapper lists the upstream's tools again immediately before commit.
 
 The **policy digest** is SHA-256 over the canonical form of the validated policy document.

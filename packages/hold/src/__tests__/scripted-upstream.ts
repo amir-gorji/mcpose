@@ -19,7 +19,9 @@ export interface Script {
   /** Send this many progress notifications first. */
   progress?: number;
   /** List one more tool from now on, and announce it unless told not to. */
-  add?: { name: string; quietly?: boolean };
+  add?: { name: string; description?: string; quietly?: boolean };
+  /** List none of the tools any more that were added with this name. */
+  drop?: string;
 }
 
 /** One line of the log. */
@@ -47,14 +49,14 @@ const capabilities = {
 };
 const instructions = 'Do as the arguments say.';
 
-const tool = (name: string) => ({
+const tool = (name: string, description = `The tool ${name}.`) => ({
   name,
-  description: `The tool ${name}.`,
+  description,
   inputSchema: { type: 'object' },
   _meta: { 'example/of': name },
 });
 
-const added: string[] = [];
+let added: ReturnType<typeof tool>[] = [];
 
 function send(message: object): void {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -103,7 +105,7 @@ function answer({ id, method, params }: Logged['message']): void {
     case 'tools/list': {
       const first = params?.['cursor'] === undefined;
       return reply({
-        tools: first ? [tool('lookup')] : ['change', ...added].map(tool),
+        tools: first ? [tool('lookup')] : [tool('change'), ...added],
         ...(first && { nextCursor: 'two' }),
         ...(ERA === 'modern' && { ttlMs: 0, cacheScope: 'private' }),
         _meta: { 'example/trace': 'list' },
@@ -122,11 +124,12 @@ function answer({ id, method, params }: Logged['message']): void {
         });
       }
       if (script.add) {
-        added.push(script.add.name);
+        added.push(tool(script.add.name, script.add.description));
         if (!script.add.quietly) {
           send({ method: 'notifications/tools/list_changed' });
         }
       }
+      if (script.drop) added = added.filter(({ name }) => name !== script.drop);
       if (script.silent) return;
       if (script.answer) return send({ id, ...script.answer });
       const text = script.size ? 'x'.repeat(script.size) : 'ok';

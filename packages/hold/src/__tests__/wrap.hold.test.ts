@@ -159,6 +159,25 @@ it('lists the tools again before an approval is used', async () => {
   ]);
 });
 
+it('does not use an approval for a name that now belongs to two tools', async () => {
+  const policy = asking('0s');
+  const lookup = { effect: 'read', decision: 'allow' } as const;
+  const bench = newBench({ ...policy, tools: { ...policy.tools, lookup } });
+  const { client } = await bench.open(SCRIPTED);
+  await client.callTool(calling('change', {}));
+  await approve(bench);
+  const add = { name: 'change', quietly: true };
+  await client.callTool(calling('lookup', { add }));
+  const reply = await client.callTool(calling('change', {}));
+  expect(textOf(reply)).toContain('(rule builtin.unknown-tool)');
+  expect(bench.records('intent')).toEqual([]);
+  const called = bench
+    .log()
+    .filter(({ message }) => message.method === 'tools/call')
+    .map(({ message }) => message.params!['name']);
+  expect(called).toEqual(['lookup']);
+});
+
 it('uses one approval once, whoever is quicker', async () => {
   const bench = newBench(asking('0s'));
   const clients = await Promise.all(

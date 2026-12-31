@@ -84,6 +84,56 @@ describe('a tool that the upstream adds while the wrapper runs', () => {
   });
 });
 
+describe('a name that the upstream gives to two tools', () => {
+  const called = (bench: ReturnType<typeof newBench>) =>
+    bench
+      .log()
+      .filter(({ message }) => message.method === 'tools/call')
+      .map(({ message }) => message.params!['name']);
+
+  it.each([
+    ['another definition', { description: 'Something else.' }],
+    ['the same definition', {}],
+  ])('is neither offered nor called (%s)', async (_, more) => {
+    const bench = newBench(SCRIPT_RULES);
+    const { client, stderr } = await bench.open(SCRIPTED);
+    expect(await names(client)).toEqual(['lookup', 'change']);
+    const add = { name: 'change', quietly: true, ...more };
+    await client.callTool(calling('lookup', { add }));
+
+    expect(await names(client)).toEqual(['lookup']);
+    expect(await names(client)).toEqual(['lookup']);
+    const refused = await client.callTool(calling('change', {}));
+    expect(textOf(refused)).toContain('(rule builtin.unknown-tool)');
+    expect(textOf(refused)).toContain('more than one with this name');
+    expect(called(bench)).toEqual(['lookup']);
+    expect(bench.records('intent')).toEqual([]);
+    // Said once, and not with every list.
+    expect(
+      stderr().match(/more than one tool with the name "change"/g),
+    ).toEqual([expect.any(String)]);
+
+    // It is open again once it means one tool.
+    await client.callTool(calling('lookup', { drop: 'change' }));
+    expect(await names(client)).toEqual(['lookup', 'change']);
+    // The tool that stays is the one that the policy was written for.
+    const sent = await client.callTool(calling('change', {}));
+    expect(sent.isError).toBeFalsy();
+    expect(called(bench)).toEqual(['lookup', 'lookup', 'change']);
+  });
+
+  it('is still passed on in observe mode', async () => {
+    const bench = newBench({ mode: 'observe', tools: SCRIPT_RULES.tools! });
+    const { client, stderr } = await bench.open(SCRIPTED);
+    const add = { name: 'change', quietly: true };
+    await client.callTool(calling('lookup', { add }));
+    expect(await names(client)).toEqual(['lookup', 'change', 'change']);
+    expect(stderr()).toContain('more than one tool with the name "change"');
+    await client.callTool(calling('change', {}));
+    expect(called(bench)).toEqual(['lookup', 'change']);
+  });
+});
+
 it('goes by a policy that is activated while it runs', async () => {
   const bench = newBench(RULES);
   const { client } = await bench.open();

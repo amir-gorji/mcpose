@@ -47,7 +47,10 @@ export interface Proposal {
 
 /** What the engine asks about the tools of the upstream. */
 interface ToolList {
-  /** Whether the upstream had the tool when it last listed them. */
+  /**
+   * Whether the upstream had the tool when it last listed them, and only one
+   * with that name.
+   */
   has(tool: string): boolean;
   /** The digest of the tool as the upstream last listed it. */
   definitionDigest(tool: string): string;
@@ -194,7 +197,7 @@ export class Engine {
 
   /**
    * The tools that the client may know of. In enforce mode a closed tool is
-   * not among them.
+   * not among them, and neither are two tools with one name.
    *
    * @throws Error with a message that the client may see.
    */
@@ -204,7 +207,8 @@ export class Engine {
       return tools.filter(
         ({ name }) =>
           policy.mode === 'observe' ||
-          evaluate(policy, { tool: name }).decision !== 'deny',
+          (this.#options.tools.has(name) &&
+            evaluate(policy, { tool: name }).decision !== 'deny'),
       );
     } catch (error) {
       this.#explain(error);
@@ -753,7 +757,8 @@ const notSent = (why: string): Reply =>
 const REFUSED: Record<Exclude<Refusal['reason'], 'policy'>, string> = {
   malformed:
     'its arguments are not a JSON object, or it has parameters that are not supported',
-  'unknown-tool': 'the server does not list this tool',
+  'unknown-tool':
+    'the server does not list this tool, or lists more than one with this name',
   'in-progress': 'an identical call has no result yet',
   'low-space': 'it could not be recorded',
   'too-many-pending': 'too many calls wait for approval already',

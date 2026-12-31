@@ -13,6 +13,7 @@ import { sha256Hex } from '../digest.js';
 import type { Observation } from '../engine/engine.js';
 import { version } from '../index.js';
 import { LONGEST_TIMER_MS } from '../policy/schema.js';
+import { quote } from '../text.js';
 
 /**
  * The server that is wrapped could not be started, or it is gone. The wrapper
@@ -47,7 +48,10 @@ export interface Upstream {
   readonly closed: Promise<void>;
   /** Every tool, as the server lists them now. */
   listTools(signal?: AbortSignal): Promise<Tool[]>;
-  /** Whether the server had the tool when it last listed them. */
+  /**
+   * Whether the server had the tool when it last listed them. A name that it
+   * gave to more than one tool does not count: nobody can tell which is meant.
+   */
   has(tool: string): boolean;
   /** The digest of a tool as the server last listed it. */
   definitionDigest(tool: string): string;
@@ -217,6 +221,7 @@ export async function connect(
   };
 
   const listed = new Map<string, { digest: string; tool: Tool }>();
+  let ambiguous = new Set<string>();
   const listTools = async (signal?: AbortSignal): Promise<Tool[]> => {
     signal?.throwIfAborted();
     let used = client;
@@ -237,9 +242,19 @@ export async function connect(
     });
     heardAt = performance.now();
     listed.clear();
+    const repeated = new Set<string>();
     for (const tool of tools) {
+      if (listed.has(tool.name)) repeated.add(tool.name);
       listed.set(tool.name, { digest: digestOf(tool), tool });
     }
+    for (const name of repeated) {
+      listed.delete(name);
+      if (ambiguous.has(name)) continue;
+      diagnose(
+        `the server lists more than one tool with the name ${quote(name.slice(0, 80))}. In enforce mode it is neither offered nor called while that is so.`,
+      );
+    }
+    ambiguous = repeated;
     return tools;
   };
 
