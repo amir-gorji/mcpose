@@ -43,6 +43,21 @@ No command creates or reads keys yet; this is the layout that the commands will 
 - **Windows:** file modes are not supported in 0.x, so this check is skipped there.
   Protect the state directory with its access control list.
 
+## Ledger
+
+No command creates or reads a ledger yet; this is the layout that the commands will use.
+
+| File in the state directory | Content | Mode |
+|---|---|---|
+| `ledger.db` | The SQLite database with the trail, the payloads and the state of limits and holds | 0600 |
+| `checkpoints.jsonl` | One line per commit that added records | 0600 |
+
+- Arguments and results are stored in clear in `ledger.db`, so protect the file and its copies.
+  The trail itself holds only commitments to them.
+- Keep both files on a local disk: network filesystems are not supported.
+- SQLite keeps recent commits in `ledger.db-wal` while a process has the ledger open.
+  A copy of `ledger.db` alone can therefore miss the newest records.
+
 ## License
 
 MIT
