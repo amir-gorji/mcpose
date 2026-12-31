@@ -3,6 +3,7 @@
  * tool that is allowed exists for the client. See ADR-0027.
  */
 import { resolveArgPath, type HiddenToolPredicate } from './hiddenTools.js';
+import { toNameSet } from './listOption.js';
 
 /**
  * Decides whether a tool is allowed. The signature is the one of
@@ -48,32 +49,23 @@ export interface ToolAllowlist {
 }
 
 /**
- * Checks a list of tool names, and copies it. Everything refused here would
+ * Checks and copies a list of allowed names. Everything refused here would
  * match no tool, so the author would get a proxy that is closed where they
  * meant it to be open, and nothing that says so.
  */
-function toNameSet(
+function toAllowedNames(
   option: string,
   names: ReadonlyArray<string>,
 ): ReadonlySet<string> {
-  if (!Array.isArray(names)) {
-    throw new Error(
-      `mcpose: ${option} must be an array of tool names, got ${JSON.stringify(names)}, so no tool would be allowed`,
-    );
-  }
-  for (const name of names as ReadonlyArray<unknown>) {
-    if (typeof name !== 'string' || name.trim() === '') {
-      throw new Error(
-        `mcpose: ${option} contains ${JSON.stringify(name)}, which would match no tool — every entry must be a non-empty tool name`,
-      );
-    }
+  const allowed = toNameSet(option, names, 'tool', 'no tool would be allowed');
+  for (const name of allowed) {
     if (name.includes('*')) {
       throw new Error(
         `mcpose: ${option} contains ${JSON.stringify(name)}, which would match no tool — names are compared exactly and "*" is not a wildcard. Pass a predicate to allow a group, e.g. (name) => name.startsWith('crm__')`,
       );
     }
   }
-  return new Set(names);
+  return allowed;
 }
 
 /**
@@ -97,8 +89,8 @@ function toNameSet(
 export function dispatcherAwareAllow(
   options: DispatcherAwareAllowOptions,
 ): AllowedToolPredicate {
-  const tools = toNameSet('dispatcherAwareAllow tools', options.tools);
-  const dispatchers = toNameSet(
+  const tools = toAllowedNames('dispatcherAwareAllow tools', options.tools);
+  const dispatchers = toAllowedNames(
     'dispatcherAwareAllow dispatchers',
     options.dispatchers,
   );
@@ -178,7 +170,7 @@ export function createToolAllowlist(
     };
   }
 
-  const names = toNameSet('allowedTools', allowedTools);
+  const names = toAllowedNames('allowedTools', allowedTools);
   const reported = new Set<string>();
 
   return {

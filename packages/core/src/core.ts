@@ -35,6 +35,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { pipe, isPassThroughObserver, type Middleware } from './middleware.js';
 import type { HiddenToolPredicate } from './hiddenTools.js';
+import { toOptionalNameSet } from './listOption.js';
 import {
   createToolAllowlist,
   type AllowedToolPredicate,
@@ -509,6 +510,10 @@ export interface ProxyOptions {
    * (e.g. {@link dispatcherAwareBlock}) to close that bypass: it receives
    * `undefined` args during list filtering and always an object at call
    * time. See ADR-0006.
+   *
+   * @throws At construction, on a value that is neither an array of non-empty
+   * strings nor a function. `hiddenResources`, `passThroughTools`, and
+   * `passThroughResources` are checked in the same way.
    */
   hiddenTools?: ReadonlyArray<string> | HiddenToolPredicate;
 
@@ -912,11 +917,50 @@ function surfaceBackends(
 
 /** Normalizes the `hiddenTools` option to its predicate form. */
 function toHiddenToolPredicate(
-  hiddenTools: ReadonlyArray<string> | HiddenToolPredicate | undefined,
+  hiddenTools: ProxyOptions['hiddenTools'],
 ): HiddenToolPredicate {
   if (typeof hiddenTools === 'function') return hiddenTools;
-  const hiddenToolSet = new Set(hiddenTools ?? []);
+  const hiddenToolSet = toOptionalNameSet(
+    'hiddenTools',
+    hiddenTools,
+    'tool',
+    'the tools it names could stay visible',
+  );
   return (name) => hiddenToolSet.has(name);
+}
+
+/**
+ * Checks and reads the options that hide tools and resources or pass them
+ * through.
+ *
+ * @throws On a value that is not a list of non-empty strings.
+ */
+function readListOptions(options: ProxyOptions) {
+  return {
+    isBlockedTool: toHiddenToolPredicate(options.hiddenTools),
+    hiddenResources: new Set(
+      [
+        ...toOptionalNameSet(
+          'hiddenResources',
+          options.hiddenResources,
+          'resource',
+          'the resources it names could stay visible',
+        ),
+      ].map(normalizeResourceUri),
+    ),
+    passThroughTools: toOptionalNameSet(
+      'passThroughTools',
+      options.passThroughTools,
+      'tool',
+      'the tools it names would not pass through',
+    ),
+    passThroughResources: toOptionalNameSet(
+      'passThroughResources',
+      options.passThroughResources,
+      'resource',
+      'the resources it names would not pass through',
+    ),
+  };
 }
 
 /** The answer to a call for a tool that does not exist for the client. */
@@ -1099,7 +1143,12 @@ function buildProxyServer(
   const listToolsPipeline = pipe(options.listToolsMiddleware ?? []);
 
   const watchList = allowlist?.watchLists();
-  const isBlockedTool = toHiddenToolPredicate(options.hiddenTools);
+  const {
+    isBlockedTool,
+    hiddenResources,
+    passThroughTools,
+    passThroughResources,
+  } = readListOptions(options);
   // From here on, a tool that is not allowed is a hidden tool.
   const isHiddenTool: HiddenToolPredicate = (name, args) =>
     allowlist?.allows(name, args) === false || isBlockedTool(name, args);
@@ -1129,14 +1178,8 @@ function buildProxyServer(
       throw markUpstreamError(err);
     }
   };
-  const passThroughToolSet = new Set(options.passThroughTools ?? []);
-  const hiddenResourceSet = new Set(
-    (options.hiddenResources ?? []).map(normalizeResourceUri),
-  );
   const isHiddenResource = (uri: string): boolean =>
-    hiddenResourceSet.size > 0 &&
-    hiddenResourceSet.has(normalizeResourceUri(uri));
-  const passThroughResourceSet = new Set(options.passThroughResources ?? []);
+    hiddenResources.size > 0 && hiddenResources.has(normalizeResourceUri(uri));
 
   // Stamped onto every ProxyContext so middleware and the audit trail can
   // attribute events to this proxy instance (#85, ADR-0012). Frozen because
@@ -1312,7 +1355,7 @@ function buildProxyServer(
       // applies to a local tool (it has no upstream response to forward).
       const localTool = isHidden ? undefined : localToolMap.get(name);
       const pipeline =
-        !isHidden && localTool === undefined && passThroughToolSet.has(name)
+        !isHidden && localTool === undefined && passThroughTools.has(name)
           ? passThroughToolPipeline
           : toolPipeline;
       // The return type is annotated on the binding rather than on the arrow:
@@ -1472,7 +1515,7 @@ function buildProxyServer(
                 requestOptions,
               ),
             );
-        if (!hiddenResourceSet.size) return result;
+        if (!hiddenResources.size) return result;
         return {
           ...result,
           resources: result.resources.filter((r) => !isHiddenResource(r.uri)),
@@ -1531,7 +1574,7 @@ function buildProxyServer(
       };
 
       // Hidden beats pass-through.
-      if (!isHidden && passThroughResourceSet.has(uri)) {
+      if (!isHidden && passThroughResources.has(uri)) {
         // A pass-through resource runs no pipeline at all, so as with
         // `resources/list` the rejection is thrown here.
         return readUpstream(req.params);
@@ -1768,14 +1811,15 @@ export function startHttpProxy(
   httpOptions: HttpProxyOptions = {},
 ): Promise<http.Server> {
   // Sessions build their proxy server lazily, so surface configuration
-  // errors (a blank name, a misread allowlist, duplicate local tool names,
-  // invalid backend keys) at startup, not on first initialize.
+  // errors (a blank name, a misread allowlist or other list option, duplicate
+  // local tool names, invalid backend keys) at startup, not on first initialize.
   const reportError = createErrorReporter(
     httpOptions.onError ?? options.onError,
   );
   // Shared by every session, so a problem is reported once per proxy.
   const allowlist = createToolAllowlist(options, reportError);
   assertProxyName(options.name);
+  readListOptions(options);
   buildLocalToolMap(options.localTools);
   normalizeBackends(backends);
 

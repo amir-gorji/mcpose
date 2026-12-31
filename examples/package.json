@@ -5,12 +5,14 @@
   "description": "Runnable examples for mcpose",
   "scripts": {
     "ts:ci": "tsc --noEmit",
+    "first-run": "pnpm --filter 'mcpose-examples^...' build && tsx first-run.ts",
     "pii-redaction-audit": "tsx pii-redaction-audit.ts",
     "governance-proxy": "tsx governance-proxy.ts",
     "oauth-upstream-client": "tsx oauth-upstream-client.ts"
   },
   "dependencies": {
     "@mcpose/audit": "workspace:*",
+    "@mcpose/policy": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "mcpose": "workspace:*"
   },
