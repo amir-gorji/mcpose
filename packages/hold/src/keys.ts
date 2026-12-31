@@ -160,6 +160,11 @@ export function loadSecret(path: string): Uint8Array {
   return readSecret({ path, name: 'the secret file' });
 }
 
+/** Reads a file with something secret in it, under the rules for key files. */
+export function readPrivateFile(path: string, name: string): Buffer {
+  return readKeyFile({ path, name }, true);
+}
+
 /** The 32-byte subkey of the secret for one use. */
 export function subkeyOf(secret: Uint8Array, name: string): Buffer {
   return createHmac('sha256', secret).update(subkeyLabel(name)).digest();
@@ -241,7 +246,7 @@ function readKeyFile({ path, name }: Source, isPrivate: boolean): Buffer {
     ) {
       const mode = (stat.mode & 0o777).toString(8).padStart(4, '0');
       throw new KeyError(
-        `${path} has mode ${mode}, which gives group or others access to a private key file. Run: chmod 600 '${path}'`,
+        `${path} has mode ${mode}, which gives group or others access to a private file. Run: chmod 600 '${path}'`,
       );
     }
     return readFileSync(fd);

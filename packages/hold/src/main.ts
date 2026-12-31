@@ -11,14 +11,19 @@ const HELP = `Usage: mcpose-hold <command> [options]
 Experimental. Calls can be recorded, and nothing is enforced yet.
 
 Commands:
-  init -- <server command>
+  init (-- <server command> | --url <url>)
                    Set up a state directory for an MCP server
     --identity <name>        The name that records give to the agent
     --upstream <name>        The name that records give to the server
     --state <dir>            The state directory
-  wrap -- <server command>
-                   Run an MCP server and record its tool calls
+  wrap (-- <server command> | --url <url>)
+                   Stand in front of an MCP server and record its tool calls
     --state <dir>            The state directory
+  init and wrap, for a server that runs already
+    --url <url>                    Its address, https or on this machine
+    --header-env <header>=<VAR>    Send a header, read from the environment
+    --header-file <header>=<file>  Send a header, read from a private file
+    --allow-insecure-upstream      Accept plain http to another machine
   policy activate  Validate policy.json and make it the active policy
     --check                  Only validate it
     --state <dir>            The state directory

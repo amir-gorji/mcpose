@@ -153,10 +153,12 @@ class Bench {
   ): { command: string; args: string[]; env: Record<string, string> } {
     const own = fault
       ? [join(this.#root, 'faulty.js'), this.dir, fault]
-      : [join(this.#root, 'dist/cli.js'), 'wrap', '--state', this.dir, '--'];
+      : [join(this.#root, 'dist/cli.js'), 'wrap', '--state', this.dir];
+    // Options in place of a command name a server that runs already.
+    const isCommand = !upstream[0]?.startsWith('--');
     return {
       command: process.execPath,
-      args: [...own, ...upstream],
+      args: [...own, ...(isCommand && !fault ? ['--'] : []), ...upstream],
       env: this.env,
     };
   }

@@ -1,15 +1,9 @@
 import { statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
-import {
-  type Command,
-  parseCommandLine,
-  splitAtServer,
-  UsageError,
-} from '../command.js';
+import { type Command, parseCommandLine, splitAtServer } from '../command.js';
 import { syncDirectory, writeDurably } from '../directory.js';
 import { createKeys, loadKeys } from '../keys.js';
 import { createLedger } from '../ledger/store.js';
-import { connectUpstream } from '../mcp/upstream.js';
 import { nextSteps, ownCommand } from '../next-steps.js';
 import { operator } from '../operator.js';
 import { activatePolicy } from '../policy/activate.js';
@@ -17,28 +11,32 @@ import { draftPolicy } from '../policy/draft.js';
 import { parsePolicy } from '../policy/load.js';
 import { assertNotSetUp, stateDirectory } from '../state-dir.js';
 import { quote } from '../text.js';
+import {
+  chooseServer,
+  connectServer,
+  SERVER_OPTIONS,
+} from './server-options.js';
 
 /**
- * `init [--state <dir>] [--identity <name>] [--upstream <name>] -- <server
- * command>`. The server is asked for its tools first, so when it does not
+ * `init [--state <dir>] [--identity <name>] [--upstream <name>] (-- <server
+ * command> | --url <url>)`. The server is asked for its tools first, so when it does not
  * start, nothing was created and the same command can be run again.
  */
 export const initCommand: Command = async (args, output, env) => {
-  const { own, server } = splitAtServer(args);
+  const { own, server: command } = splitAtServer(args);
   const { values, positionals } = parseCommandLine(own, {
     state: { type: 'string' },
     identity: { type: 'string', default: 'agent' },
     upstream: { type: 'string' },
+    ...SERVER_OPTIONS,
   });
-  if (server.length === 0 || positionals.length > 0) {
-    throw new UsageError('init takes the command of the server after --');
-  }
+  const server = chooseServer('init', { values, positionals, command, env });
   const stateDir = stateDirectory(values.state, env);
   assertNotSetUp(stateDir);
 
   const diagnose = (text: string) =>
     void output.stderr(`mcpose-hold: ${text}\n`);
-  const connection = await connectUpstream(server, env, diagnose);
+  const connection = await connectServer(server, env, diagnose);
   const tools = await connection.listTools().finally(() => connection.close());
 
   const upstream = values.upstream ?? nameFor(connection.server?.name);
@@ -68,7 +66,16 @@ export const initCommand: Command = async (args, output, env) => {
       isDefaultState: values.state === undefined,
       upstream,
       toolCount: tools.length,
-      server: ['--', ...server.map(fromAnywhere)],
+      server:
+        'http' in server
+          ? server.args
+          : ['--', ...server.command.map(fromAnywhere)],
+      environment:
+        'http' in server
+          ? server.variables.length === 0
+            ? ''
+            : ` It also needs an "env" with ${server.variables.join(' and ')}.`
+          : ' Variables that the server needs go into an "env" there.',
       own: ownCommand(process.argv[1] ?? '', env),
     }),
   );

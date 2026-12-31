@@ -28,6 +28,7 @@ Versions 0.x are experimental: anything may change between releases, the format 
 
 ```bash
 mcpose-hold init -- <server command>
+mcpose-hold init --url <address of a server that runs already>
 ```
 
 `init` starts the server once, asks it for its tools, and creates the state directory with keys, a ledger and a draft policy that is active at once.
@@ -55,6 +56,7 @@ mcpose-hold wrap -- <server command>
 ```
 
 The wrapper starts the server as a child process and passes on its tools, and it records every tool call.
+For a server that runs already, see [A server over HTTP](#a-server-over-http).
 Clients of both SDK majors and of the older and newer protocol revisions work.
 
 - **Every call is let through.**
@@ -73,15 +75,55 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
 - A wrapper that was killed leaves an intent without an outcome.
   Once its deadline has passed, which is `defaults.upstreamTimeout` plus 5 seconds after the intent, the next wrapper or policy activation on the same ledger records it as `unknown`.
   Until then no other process touches it, so several wrappers can share one state directory.
-- When the server's process ends, the wrapper ends too, so the client can start both again.
+- When the process of a server that the wrapper started ends, the wrapper ends too, so the client can start both again.
 - Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
   `_meta` is removed from requests and results, and progress notifications still arrive.
-- A message may have up to 10 MiB, the limit of the SDK.
+- Over stdio a message may have up to 10 MiB, the limit of the SDK.
   A larger answer ends the connection to the server.
 
 The policy must be the active one, and `wrap` exits with code 2 when it is not.
-The server is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.
+A server command is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.
 It gets the same environment as the wrapper, without the `MCPOSE_HOLD_*` variables.
+
+## A server over HTTP
+
+```bash
+API_AUTH="Bearer <token>" mcpose-hold wrap --url https://mcp.example.com/mcp --header-env Authorization=API_AUTH
+mcpose-hold wrap --url https://mcp.example.com/mcp --header-file Authorization=/run/secrets/api-auth
+```
+
+`init` takes the same options.
+The server has to speak streamable HTTP, in a protocol revision up to 2025-11-25 or in 2026-07-28.
+
+**The wrapper governs only the calls that go through it.**
+An agent process that holds the credential of the server, and can make requests of its own, has a path around the wrapper.
+Give the credential to the wrapper only, and run the wrapper as another user when the agent can run commands or read files.
+
+- `--header-env <header>=<variable>` reads the value from an environment variable, and `--header-file <header>=<file>` from a file with mode 0600 or 0400.
+  Both can be repeated.
+  The value is the whole header, so a bearer token starts with `Bearer `.
+- A value is never taken from the command line, which other processes can read.
+  A user name, a password or a token in the `--url` would be there too: the first two are refused, and nothing can tell that a part of the address is a token.
+- The value is read once, at the start, and it is in no record, payload or message.
+  When the server repeats it, or a part of 8 characters or more between spaces, the wrapper puts `[credential removed]` in its place.
+  It does not recognise the value in another encoding.
+- Plain `http:` is accepted only to `localhost`, `127.0.0.0/8` and `[::1]`.
+  `--allow-insecure-upstream` accepts it elsewhere, and then anyone on the way can read the credential and change the calls.
+- A redirect is not followed, not even on the same host.
+  Give the final address.
+- The records name the server as the policy does, and not by its address.
+- OAuth is not supported.
+
+What a lost connection means for a call:
+
+- When no connection could be opened, the call was not sent, and it is recorded as `failed`.
+  When the connection was lost later, or the server answered with an HTTP error, it is `unknown`.
+- The wrapper goes on when the server is away, and uses it again when it is back.
+- A server can end a session at any time.
+  After 5 seconds of silence the wrapper asks for a sign of life before it sends a call, and opens a new session when the old one is gone.
+  A call that still meets an ended session is recorded as `unknown` and is not sent again.
+- A server that sends nothing at all for 5 minutes loses the connection, whatever `defaults.upstreamTimeout` says.
+  That is a limit of the HTTP client in Node.js.
 
 ## Policy
 

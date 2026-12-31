@@ -38,6 +38,8 @@ export function nextSteps(options: {
   readonly toolCount: number;
   /** What follows `wrap --state <dir>` in the client's configuration. */
   readonly server: readonly string[];
+  /** A sentence about environment variables in that configuration. */
+  readonly environment: string;
   readonly own: OwnCommand;
 }): string {
   const { stateDir, isDefaultState, upstream, toolCount, server, own } =
@@ -53,7 +55,7 @@ export function nextSteps(options: {
 The server offers ${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}. Every call is let through and recorded for now.
 
 1. Put this in the configuration of your MCP client, in place of the entry
-   for the server. Variables that the server needs go into an "env" there.
+   for the server.${options.environment}
 
 {
   "mcpServers": {

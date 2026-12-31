@@ -300,6 +300,11 @@ The process that committed an intent writes its outcome before the deadline, bec
   There is no automatic retry.
 - A crash after the upstream answered but before the outcome was written looks the same, which is the conservative reading.
 - No process settles another process's intent before its deadline, so two wrappers on one ledger cannot contradict each other.
+- Over HTTP, a connection that could not be opened means `failed`, and one that was lost after the request, or an HTTP error, means `unknown`.
+  The wrapper goes on, because the upstream can come back.
+- An upstream over HTTP can end its session at any time.
+  The wrapper checks a session that was silent for 5 seconds before it sends a call, and opens a new one when it is gone.
+  A call that met an ended session is `unknown` and is not sent again: an HTTP status can come from anything on the way, so it is no proof that nothing ran.
 - When the upstream's process ends, the wrapper settles the calls in flight, answers them and ends too.
   Its client then sees what it would see without the wrapper, and can start both again.
 - A process that was paused past its deadline and then receives an answer appends a `late-answer` record.
@@ -533,7 +538,7 @@ Honest limits, each stated in the documentation in these terms:
 | Command | Purpose |
 |---|---|
 | `init [-- <cmd> / --url <u>]` | Create the state directory and keys, list the upstream's tools, and write a draft policy in observe mode |
-| `wrap [-- <cmd> / --url <u>]` | Run the wrapper as a stdio MCP server |
+| `wrap [-- <cmd> / --url <u>]` | Run the wrapper as a stdio MCP server; with `--url`, `--header-env` and `--header-file` name where a credential is read |
 | `policy activate [--check]` | Validate the policy file and make it the active one |
 | `approver add <id>` | Create an approver token, print it once, and store its hash |
 | `approvals serve` | Run the approval endpoint |
