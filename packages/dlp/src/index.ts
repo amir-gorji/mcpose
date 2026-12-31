@@ -18,4 +18,8 @@ export type {
   RedactionMiddlewareOptions,
   RedactionReport,
 } from './middleware.js';
-export { createEgressGuard, createRedactionMiddleware } from './middleware.js';
+export {
+  createEgressGuard,
+  createEgressRuleCheck,
+  createRedactionMiddleware,
+} from './middleware.js';

@@ -6,7 +6,7 @@ import {
   createDefaultSigningKeyProvider,
   createSensitivityResolver,
 } from '@mcpose/audit';
-import type { AuditEvent } from '@mcpose/audit';
+import type { AuditEvent, SensitivityTier } from '@mcpose/audit';
 import { createEgressGuard, createRedactionMiddleware } from '../index.js';
 
 /**
@@ -23,7 +23,7 @@ import { createEgressGuard, createRedactionMiddleware } from '../index.js';
 const CUSTOMER_RECORD =
   'Rosa Delgado, rosa.delgado@corp.example, card 4111 1111 1111 1111, SSN 412-55-8192';
 
-function makeProxy(): {
+function makeProxy(tier?: SensitivityTier): {
   invoke: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   callTool: ReturnType<typeof vi.fn>;
   events: AuditEvent[];
@@ -31,7 +31,7 @@ function makeProxy(): {
   const events: AuditEvent[] = [];
   const audit = createAuditMiddleware({
     signingKey: createDefaultSigningKeyProvider('test-secret'),
-    sensitivityResolver: createSensitivityResolver({}),
+    sensitivityResolver: tier ? () => tier : createSensitivityResolver({}),
     onEvent: (event) => {
       events.push(event);
     },
@@ -44,6 +44,9 @@ function makeProxy(): {
         text: params.name === 'crm_lookup' ? CUSTOMER_RECORD : 'sent',
       },
     ],
+    ...(params.name === 'crm_lookup'
+      ? { structuredContent: { login: { password: 'hunter' } } }
+      : {}),
   }));
   const tool = (name: string) => ({
     name,
@@ -189,7 +192,12 @@ describe('a tool result cannot carry private data back to the model', () => {
 
     const result = (await invoke('crm_lookup', { id: 'c-1001' })) as {
       content: Array<{ type: string; text: string }>;
+      structuredContent: unknown;
     };
+
+    expect(result.structuredContent).toEqual({
+      login: { password: '[REDACTED:CREDENTIAL]' },
+    });
 
     expect(result.content[0]?.text).toBe(
       'Rosa Delgado, [REDACTED:EMAIL], card [REDACTED:CARD], SSN [REDACTED:NATIONAL_ID]',
@@ -200,4 +208,48 @@ describe('a tool result cannot carry private data back to the model', () => {
     expect(recorded).not.toContain('412-55-8192');
     expect(recorded).not.toContain('rosa.delgado@corp.example');
   });
+
+  it.each(['low', 'high'] as const)(
+    'redacts an upstream error before the client and a %s-tier trail see it',
+    async (tier) => {
+      const { invoke, callTool, events } = makeProxy(tier);
+      callTool.mockRejectedValueOnce(
+        Object.assign(new Error(`duplicate key: ${CUSTOMER_RECORD}`), {
+          code: -32603,
+          data: { row: CUSTOMER_RECORD, password: 'hunter' },
+        }),
+      );
+
+      const err = (await invoke('crm_lookup', { id: 'c-1001' }).catch(
+        (thrown: unknown) => thrown,
+      )) as Error & { code: number; data: Record<string, string> };
+
+      const clean =
+        'Rosa Delgado, [REDACTED:EMAIL], card [REDACTED:CARD], SSN [REDACTED:NATIONAL_ID]';
+      expect(err).toBeInstanceOf(Error);
+      expect(err.code).toBe(-32603);
+      expect(err.message).toBe(`duplicate key: ${clean}`);
+      expect(err.data).toEqual({
+        row: clean,
+        password: '[REDACTED:CREDENTIAL]',
+      });
+      // At the low tier the recorded text is clean only because the redaction
+      // ran inside the audit middleware. At the high tier audit withholds the
+      // text from the plaintext record altogether.
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        sensitivityTier: tier,
+        outcome: 'error',
+        error: {
+          message:
+            tier === 'low'
+              ? `duplicate key: ${clean}`
+              : 'The error text is withheld from the plaintext record of a high-tier event',
+        },
+      });
+      const recorded = JSON.stringify(events);
+      expect(recorded).not.toContain('412-55-8192');
+      expect(recorded).not.toContain('rosa.delgado@corp.example');
+    },
+  );
 });

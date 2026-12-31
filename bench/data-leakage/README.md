@@ -48,7 +48,8 @@ Separate agents, given only the benchmark repository and no view of this package
 | C | 0.885 | 1.00 |
 
 Each first run was followed by fixing the class of miss, never the single case: for example assignments inside a twice-escaped JSON string, a card number in a CSV row, a destination that climbs out of a trusted prefix with `..`, or code such as `password: str` being mistaken for a secret.
-After those fixes the three sets pass, which says nothing on its own, since they were then no longer unseen.
+After those fixes A and C pass, and B has one miss left, a card number split into two halves with a word between them.
+That says nothing on its own, since the sets were then no longer unseen.
 A fourth set, 150 text cases and 50 action cases, was written after that work, and its first run is the honest measure of how the detectors do on input nobody tuned them for:
 
 | Hold-out set | Text score on first run | Actions score on first run |

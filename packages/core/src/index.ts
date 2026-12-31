@@ -41,6 +41,12 @@ export type {
 } from './hiddenTools.js';
 export { dispatcherAwareBlock } from './hiddenTools.js';
 
+export type {
+  AllowedToolPredicate,
+  DispatcherAwareAllowOptions,
+} from './allowedTools.js';
+export { dispatcherAwareAllow } from './allowedTools.js';
+
 export type { SanitizeToolDescriptionsOptions } from './sanitizeCatalog.js';
 export { sanitizeToolDescriptions } from './sanitizeCatalog.js';
 

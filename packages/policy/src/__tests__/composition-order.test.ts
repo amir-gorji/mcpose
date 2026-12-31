@@ -118,6 +118,29 @@ describe('documented composition order — toolMiddleware', () => {
     expect(callTool).not.toHaveBeenCalled();
   });
 
+  it('names the refusing rule in the audit event', async () => {
+    const events: AuditEvent[] = [];
+    const audit = makeAudit(events);
+    const policy = createPolicyMiddleware({
+      rules: [
+        ...options.rules,
+        { id: 'no-wires', effect: 'deny', roles: '*', tools: ['wire_funds'] },
+      ],
+    });
+    const server = createProxyServer(makeBackend().backend, {
+      name: 'test-server',
+      toolMiddleware: [policy.middleware, audit.middleware],
+    });
+
+    await expect(
+      invokeHandler(server, 'tools/call', {
+        name: 'wire_funds',
+        arguments: {},
+      }),
+    ).rejects.toMatchObject({ data: { rejectionReason: 'POLICY_DENIED' } });
+    expect(events).toMatchObject([{ outcome: 'rejected', ruleId: 'no-wires' }]);
+  });
+
   it('loses the record when audit is wrapped inside policy instead of outside', async () => {
     const events: AuditEvent[] = [];
     const audit = makeAudit(events);

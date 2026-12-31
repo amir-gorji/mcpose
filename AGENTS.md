@@ -4,8 +4,9 @@ Canonical rules for any agent or human working in this repository.
 
 ## Orientation
 
-mcpose is a pnpm 11 + Turborepo monorepo publishing nine ESM-only packages: `packages/core` (`mcpose`, the proxy pipeline), `packages/audit` (`@mcpose/audit`, the tamper-evident audit chain), `packages/policy` (`@mcpose/policy`, the deny-by-default RBAC engine), `packages/consent` (`@mcpose/consent`, the fail-closed GDPR/CCPA consent gate), `packages/dlp` (`@mcpose/dlp`, built-in PII and secret detection, tool-result redaction, and the tool-call egress guard), `packages/testing` (`@mcpose/testing`, compliance assertions), `packages/otel` (`@mcpose/otel`, the OpenTelemetry span adapter for `onTelemetry`), and `packages/store-redis` plus `packages/store-postgres` (`@mcpose/store-redis` and `@mcpose/store-postgres`, persistent `EventStore` and `SessionRegistry` adapters, so SSE reconnect replay survives a restart).
+mcpose is a pnpm 11 + Turborepo monorepo publishing ten ESM-only packages: `packages/core` (`mcpose`, the proxy pipeline), `packages/audit` (`@mcpose/audit`, the tamper-evident audit chain), `packages/policy` (`@mcpose/policy`, the deny-by-default RBAC engine), `packages/consent` (`@mcpose/consent`, the fail-closed GDPR/CCPA consent gate), `packages/dlp` (`@mcpose/dlp`, built-in PII and secret detection, tool-result redaction, and the tool-call egress guard), `packages/testing` (`@mcpose/testing`, compliance assertions), `packages/otel` (`@mcpose/otel`, the OpenTelemetry span adapter for `onTelemetry`), `packages/store-redis` plus `packages/store-postgres` (`@mcpose/store-redis` and `@mcpose/store-postgres`, persistent `EventStore` and `SessionRegistry` adapters, so SSE reconnect replay survives a restart), and `packages/hold` (`@mcpose/hold`, experimental: a wrapper that will hold changing calls for approval, and enforces nothing yet).
 `examples/` is a private workspace that is type-checked but never published.
+`packages/hold/evidence/` holds the test tools that judge `@mcpose/hold` from the outside; it is type-checked, linted, and tested with the package, never published, and must not import from `packages/hold/src`.
 `bench/data-leakage/` holds the adapters and committed scorecards for an external data-leakage benchmark; its [README](./bench/data-leakage/README.md) says how to re-run it after changing a detector.
 Read [`CONTEXT.md`](./CONTEXT.md) for the domain vocabulary before naming anything, [`README.md`](./README.md) for what the product does, and [`docs/adr/`](./docs/adr) for the decisions that must not drift silently.
 [`CONTRIBUTING.md`](./CONTRIBUTING.md) covers documentation style and PR expectations.
@@ -17,6 +18,11 @@ Node.js 20 or newer, pnpm 11 (the workspace pins `pnpm@11.0.8`).
 ```bash
 pnpm install
 ```
+
+`packages/hold` is the one exception to the Node.js floor: it needs Node.js 22.13 or newer, because it will use the built-in `node:sqlite` module.
+On an older Node.js its `test` script (`packages/hold/scripts/test.mjs`) prints a one-line skip notice and exits 0, so `pnpm test` still tests every other package there.
+Its build, type check, lint, and publish checks run on every supported Node.js version.
+Run the gates on Node.js 22.13 or newer before you push a change to it.
 
 `pnpm install` also runs `prepare`, which points `core.hooksPath` at `.githooks/`.
 If the git hooks are not firing, run `pnpm install` again.

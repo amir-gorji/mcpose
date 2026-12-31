@@ -122,11 +122,33 @@ export interface AuditEventBase {
   tool: string;
   duration_ms: number;
   outcome: 'success' | 'rejected' | 'error';
-  /** Present when outcome is 'rejected' (from the MCP error's data field). */
+  /**
+   * Present when outcome is 'rejected': the reason in the data of an error
+   * raised inside this proxy. An upstream's reason is not one (ADR-0024).
+   */
   rejectionReason?: RejectionReason;
   /**
-   * Present when outcome is 'error': what the upstream call threw, or a fixed
-   * message when the call failed without throwing -- `{ name: 'ToolError' }`
+   * The rule named by the policy decision stamped on the context
+   * (`ProxyContext.policy.ruleId`), whether it allowed or refused the call.
+   * On a rejected event it is the refusing rule when `rejectionReason` is
+   * `POLICY_DENIED`; with any other reason, a later layer refused a call that
+   * this rule had allowed.
+   *
+   * Optional and covered by the chain under the ADR-0012 omission rule: absent
+   * when no decision was stamped or the decision names no rule, so events
+   * recorded before the field existed keep their preimage.
+   */
+  ruleId?: string;
+  /**
+   * Present when outcome is 'error'. Never encrypted, at any tier.
+   *
+   * What the call threw, at the low and medium tiers. At the high tier the
+   * message is a fixed text, and the name is kept only when it is a plain
+   * identifier (letters, digits and underscore, at most 64 characters) and is
+   * `Error` otherwise; the thrown name and message are in `outputEncrypted`,
+   * as `{ thrownError: { name, message } }`.
+   *
+   * A fixed message when the call failed without throwing -- `{ name: 'ToolError' }`
    * for a tool result that carried `isError: true` in-band, and
    * `{ name: 'InvalidToolResult' }` when the call resolved to a value that is
    * not the shape its `kind` expects.

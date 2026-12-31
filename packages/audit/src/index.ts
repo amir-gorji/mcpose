@@ -27,5 +27,13 @@ export {
   canonicalJson,
   stableStringify,
 } from './chain.js';
-export type { ChainVerification } from './verify.js';
-export { verifyAuditChain, verifyManifestSignature } from './verify.js';
+export type {
+  ChainVerification,
+  PayloadVerification,
+  VerifyEventPayloadsOptions,
+} from './verify.js';
+export {
+  verifyAuditChain,
+  verifyEventPayloads,
+  verifyManifestSignature,
+} from './verify.js';

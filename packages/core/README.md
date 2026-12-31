@@ -28,6 +28,7 @@ This is the core package, and the other controls plug into it:
 - [Quick start](#quick-start)
 - [Serving over HTTP/SSE](#serving-over-httpsse)
   - [Surviving a restart](#surviving-a-restart)
+- [Protocol revisions](#protocol-revisions)
 - [Core concepts](#core-concepts)
 - [API surface](#api-surface)
   - [Backend config (`BackendConfig`)](#backend-config-backendconfig)
@@ -57,7 +58,7 @@ mcpose earns its keep when the concern is cross-cutting, the server is not yours
 - **Composable middleware pipeline** with a predictable onion model: each layer runs before *and* after the layers inside it.
 - **Per-session identity resolution**: resolve a caller once, then read the same `Identity` from every request in the session.
 - **Delegation chains**: read the chain of agents that handed the request off, reject a malformed or looping one, and forward it to the upstream.
-- **Tool and resource governance**: hide tools and resources, serve local tools from the proxy, sanitize the tool catalog, and strip correlation `_meta` in both directions.
+- **Tool and resource governance**: allow only the tools you list, hide tools and resources, serve local tools from the proxy, sanitize the tool catalog, and strip correlation `_meta` in both directions.
 - **Mesh mode**: put many upstreams behind one endpoint and one pipeline, with namespaced names.
 - **Dual transport**: stdio (lightweight, process-local) or HTTP/SSE with mTLS, session limits, and SSE reconnect replay.
 - **ESM-first**: native ESM with first-class TypeScript types, and no runtime dependencies beyond the MCP SDK.
@@ -116,6 +117,9 @@ const server = await startHttpProxy(
   {
     port: 3000,
     resolveIdentity: extractJwt, // stamped on every ProxyContext in the session
+    // On every later request: the token is still valid and names the same caller.
+    validateSession: async (req, { identity }) =>
+      (await extractJwt(req)).sub === identity?.sub,
     onSessionClosed: (sessionId) => {/* flush audit manifest, etc. */},
   },
 );
@@ -132,6 +136,7 @@ Behavior worth knowing before you deploy it:
 - **Sessions can be re-validated per request.** `validateSession(req, { sessionId, identity })` runs on every routed request; return `false` or throw for a 401.
   A throw is reported through `onError` first, so a broken validator shows up as an error rather than as a wave of 401s: the same is true of `onRequest` and `resolveIdentity`.
   Use it to bind a session to its original credential, so a leaked `mcp-session-id` alone cannot take a session over.
+  Setting `resolveIdentity` without it reports a startup warning through `onError`: the session id alone then carries the identity until the session ends, even after the credential is revoked.
 - **Credential headers never reach middleware.** `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, and `x-api-key` are stripped from `ProxyContext.headers`, and with that from anything middleware logs.
   `resolveIdentity` reads the raw `http.IncomingMessage`, so it still sees them.
 - **`onSessionClosed` fires on every session-end path**: client DELETE, TTL expiry, and server shutdown, so audit manifests flush in all three cases.
@@ -174,6 +179,27 @@ Two things a registry does not do.
 It does not carry the audit chain: `@mcpose/audit` keeps its per-session state in memory, so the shutting-down instance seals its manifest and the resuming instance starts a new chain under the same session id.
 And it does not make a fleet without sticky routing safe from double work: two instances can both hold a live copy of one session, and both will fire `onSessionClosed` for it.
 
+## Protocol revisions
+
+MCP revision [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) removes protocol sessions, the `initialize` handshake, and SSE resumption.
+mcpose 3.x does not speak it.
+The tests named below are in [`startHttpProxy.protocolRevision.test.ts`](https://github.com/amir-gorji/mcpose/blob/main/packages/core/src/__tests__/startHttpProxy.protocolRevision.test.ts), and the reasons are in [ADR-0028](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0028-protocol-revisions-of-the-3x-line.md).
+
+- **3.x speaks the revisions that the first major of the official SDK serves, up to 2025-11-25.**
+  The installed `@modelcontextprotocol/sdk` sets the limit: 2025-11-25 needs 1.24.1 or newer, and older releases in the peer range stop at 2025-06-18.
+  Tests: `serves nothing newer than 2025-11-25` and `serves a client that asks for <revision>`.
+- **A client that can negotiate down works.**
+  A client on the second SDK major connects in its default mode and in its automatic negotiation mode, and gets 2025-11-25.
+  Tests: `serves a second-major client in its default mode, on one session` and `serves a second-major client in its automatic negotiation mode, on one session`.
+- **A client that speaks only 2026-07-28 cannot connect.**
+  The SDK refuses it with a 400.
+  Tests: `refuses a client that speaks only 2026-07-28`, `refuses a 2026-07-28 request that has no session`, and `refuses a 2026-07-28 request on an open session, naming the revisions it serves`.
+- **An upstream that serves only 2026-07-28 cannot be proxied**, because `createBackendClient` opens every upstream with `initialize` (ADR-0028).
+- **Sessions, call budgets, audit chains, and replay manifests stay keyed on the HTTP session for the life of 3.x** (ADR-0028).
+- **3.x receives fixes** (ADR-0028).
+- **The move to the second SDK major is not decided.**
+  Whether and how the engine moves is decided after users have tried the experimental `@mcpose/hold` package (ADR-0028).
+
 ## Core concepts
 
 - **Middleware**: a single function `(req, next, ctx) => Promise<result>`.
@@ -200,11 +226,12 @@ And it does not make a fleet without sticky routing safe from double work: two i
 | `createProxyContext(overrides?)` | Construct a `ProxyContext`. Useful in tests. |
 | `createInMemoryEventStore()` | Default SSE reconnect event store; swap for a `PersistentEventStore`. |
 | `hasToolContent(result)` | Type guard narrowing `CompatibilityCallToolResult` to `CallToolResult`. |
-| `mapToolResult(result, handlers)` | Map every payload channel of a tool result (text blocks, non-text blocks, `structuredContent`) through required handlers, so a redaction cannot silently miss one. |
+| `mapToolResult(result, handlers)` | Map every payload channel of a tool result (text blocks, non-text blocks, `structuredContent`) through required handlers. Unknown result keys, `_meta`, and the legacy `toolResult` shape pass through unmapped, and it never sees a thrown error. |
+| `dispatcherAwareAllow(options)` | `AllowedToolPredicate` allowing listed tools both directly and through dispatcher (meta) tools. Fail-closed. |
 | `dispatcherAwareBlock(options)` | `HiddenToolPredicate` blocking hidden tools both directly and through dispatcher (meta) tools. Fail-closed. |
 | `sanitizeToolDescriptions(options?)` | `ListToolsMiddleware` stripping URLs and configured patterns from tool and schema descriptions, because the catalog is an egress channel into model context. |
 
-**Key types:** `Middleware<Req, Res>`, `ToolMiddleware`, `ResourceMiddleware`, `PromptMiddleware`, `ListToolsMiddleware`, `ToolResultHandlers`, `ProxyContext`, `ProxyIdentity`, `Identity`, `BackendConfig`, `Backends`, `ProxyOptions`, `HttpProxyOptions`, `LocalTool`, `HiddenToolPredicate`, `DispatcherAwareBlockOptions`, `SanitizeToolDescriptionsOptions`, `RejectionReason`, `TelemetryEvent`, `ToolCallTelemetryEvent`, `BackendDegradedTelemetryEvent`, `PersistentEventStore`.
+**Key types:** `Middleware<Req, Res>`, `ToolMiddleware`, `ResourceMiddleware`, `PromptMiddleware`, `ListToolsMiddleware`, `ToolResultHandlers`, `ProxyContext`, `ProxyIdentity`, `Identity`, `BackendConfig`, `Backends`, `ProxyOptions`, `HttpProxyOptions`, `LocalTool`, `AllowedToolPredicate`, `DispatcherAwareAllowOptions`, `HiddenToolPredicate`, `DispatcherAwareBlockOptions`, `SanitizeToolDescriptionsOptions`, `RejectionReason`, `TelemetryEvent`, `ToolCallTelemetryEvent`, `BackendDegradedTelemetryEvent`, `PersistentEventStore`.
 
 `PersistentEventStore` is an alias of the SDK's `EventStore` type, so any SDK-compatible store plugs in directly.
 
@@ -266,7 +293,7 @@ An empty record or an invalid key throws at `createProxyServer` (and at `startHt
 |---|---|
 | Routing | By the `<backendKey>__` prefix, resolved at the innermost `next`, so middleware can re-route deliberately. |
 | Un-namespaced or unknown prefix | Rejected with `MethodNotFound` (`InvalidRequest` for a resource) and `BACKEND_UNROUTABLE`, thrown inside the pipeline so audit records it. There is no "resolve it if only one backend has that name" fallback. |
-| Configuration | Global and matched against the **namespaced** name. `hiddenTools: ['crm__delete_account']` hides one tool on one upstream; a `HiddenToolPredicate` can hide a whole backend with `name.startsWith('crm__')`. |
+| Configuration | Global and matched against the **namespaced** name. `allowedTools: ['crm__lookup']` allows one tool on one upstream, `hiddenTools: ['crm__delete_account']` hides one tool on one upstream; a `HiddenToolPredicate` can hide a whole backend with `name.startsWith('crm__')`. |
 | One backend down | `tools/list`, `prompts/list`, and `resources/list` return the live backends' entries and report a `backend_degraded` telemetry event naming the key. A call routed to a down backend fails only that call. |
 | Audit | One session and one pipeline span the mesh. Backend attribution comes from the namespaced `tool` field plus `ProxyContext.proxy`. |
 | Local tools | Not namespaced, because they belong to the proxy. A local tool named `crm__lookup` shadows the upstream tool exposed under that name. |
@@ -294,12 +321,14 @@ interface ProxyOptions {
   listToolsMiddleware?:  ReadonlyArray<ListToolsMiddleware>;
   passThroughTools?:     ReadonlyArray<string>;
   passThroughResources?: ReadonlyArray<string>;
+  allowedTools?:         ReadonlyArray<string> | AllowedToolPredicate;  // Left out: every tool is open
   hiddenTools?:          ReadonlyArray<string> | HiddenToolPredicate;
   hiddenResources?:      ReadonlyArray<string>;
   localTools?:           ReadonlyArray<LocalTool>;
   stripRequestMeta?:     boolean;  // Default: true
   stripResultMeta?:      boolean;  // Default: true
   onTelemetry?:          (event: TelemetryEvent) => unknown;
+  onError?:              (err: unknown) => unknown;  // Default: console.error
 }
 
 interface LocalTool {
@@ -314,8 +343,27 @@ interface LocalTool {
   `name` is required and an empty or whitespace-only one throws at `createProxyServer` (and at `startHttpProxy`, before the first session).
   It is also recorded as provenance on every `ProxyContext`, audit event, and `ReplayManifest` ([ADR-0012](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0012-proxy-identity-recorded-as-provenance.md)), so a default would record a whole fleet under one name and give a trail attribution in appearance only.
   `version` keeps its default of the mcpose library version; set your own when you ship a proxy.
+- `allowedTools` names the only tools that exist for the client.
+  Any other tool is left out of `tools/list` and rejected with `TOOL_HIDDEN`, and so is a tool that the upstream adds later; `[]` allows nothing.
+  Prefer it to `hiddenTools` for a new proxy: the next major is closed by default, and this is how to run that way today.
+  - Names are the exposed ones (`crm__lookup` in a mesh, the plain name for a local tool) and are compared exactly.
+    For a group, pass an `AllowedToolPredicate`, which has the signature of `HiddenToolPredicate`; only `true` allows, and a predicate that throws refuses the tool.
+  - When `hiddenTools` is set too, a tool must be allowed and not hidden.
+  - A plain list allows a listed dispatcher (meta-tool) with every target it can reach.
+    `dispatcherAwareAllow({ tools, dispatchers, argPath })` also checks the target, and refuses one it cannot read.
+    The target is compared as the argument spells it, which in a mesh is the upstream's own name.
+  - The check runs again on what middleware passes to the innermost `next`, so a call can only be re-routed to an allowed tool.
+    To let middleware reach a tool that the client must not call, put it in both options.
+  - A bare string, a name with `*` in it, an empty name, and an explicit `undefined` throw at `createProxyServer` (and at `startHttpProxy`, before the first session).
+  - An allowed name that matches no listed tool is reported once through `onError`, after a client has read a complete list.
+
+  See [ADR-0027](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0027-allowed-tools-and-a-closed-default.md).
 - `hiddenTools` / `hiddenResources` reject calls with a structured [`RejectionReason`](#rejection-reasons) in the MCP error `data` field.
   The rejection is thrown *inside* the pipeline, so observing middleware such as audit records it; the upstream is never called.
+- `hiddenResources` compares URIs after RFC 3986 normalization, in `resources/list` and `resources/read` alike: the case of the scheme and host, percent-encoding, and dot segments make no difference.
+  In a mesh, the whole exposed URI is normalized, and with it the upstream URI it carries.
+  A read that is not hidden is forwarded exactly as the client sent it.
+  The proxy cannot know how an upstream interprets a URI, such as a symlink, an alias, or a path that ignores case, so a resource that must stay private should also be protected at the upstream.
 - `hiddenTools` also accepts a `HiddenToolPredicate` (`(name, args) => boolean`), because a name array cannot see through a dispatcher (meta-tool) that takes the real tool name as an argument.
   The predicate receives `undefined` args during list filtering and always an object at call time, so it can keep the dispatcher listed while failing closed on a malformed call.
   `dispatcherAwareBlock({ tools, dispatchers, argPath })` implements the common case and blocks whenever the target name is missing or is not a string.
@@ -331,7 +379,7 @@ interface LocalTool {
   A tool that is both hidden and pass-through stays hidden.
 - `localTools` are tools the proxy implements itself.
   They appear in `tools/list` (first page only, so pagination does not duplicate them), route to their handler instead of the upstream, and still run through the full `toolMiddleware` pipeline, so audit and redaction apply to them.
-  Precedence: `hiddenTools` beats a local tool, a local tool beats (and shadows) an upstream tool of the same name, and `passThroughTools` does not apply to local tools.
+  Precedence: `allowedTools` and `hiddenTools` beat a local tool, a local tool beats (and shadows) an upstream tool of the same name, and `passThroughTools` does not apply to local tools.
   The proxy advertises the `tools` capability when `localTools` is non-empty even if the upstream has none, and a duplicate local tool name throws at `createProxyServer`.
   A handler runs with the proxy's own credentials, so attribute any outbound calls it makes via `outboundDelegationChain(context)`, and bound a call with `AbortSignal.any([ctx.signal, AbortSignal.timeout(ms)].filter((s) => s !== undefined))` inside the handler.
   See [ADR-0007](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0007-local-tools-run-the-full-pipeline.md) and [ADR-0011](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0011-proxy-originated-call-attribution.md).
@@ -349,6 +397,8 @@ interface LocalTool {
   Both variants carry an optional `proxy: ProxyIdentity`, the same frozen `{ name, version }` stamped on `ProxyContext` (ADR-0012), so a fleet of proxies feeding one telemetry sink can attribute events to an instance.
   A sink that throws, or whose returned promise rejects, is logged but never fails the call; the sink is not awaited, so a slow one does not delay it either.
   [`@mcpose/otel`](https://github.com/amir-gorji/mcpose/blob/main/packages/otel/README.md) maps both variants onto OpenTelemetry spans if you do not want to write the sink yourself.
+- `onError` receives problems with this configuration that show only while the proxy runs, which today are the ones `allowedTools` reports.
+  It defaults to `console.error`, and `HttpProxyOptions.onError` takes its place under `startHttpProxy` when it is set.
 
 ### HTTP options (`HttpProxyOptions`)
 
@@ -361,7 +411,7 @@ interface HttpProxyOptions {
   host?: string;         // Default: '127.0.0.1' (loopback); non-loopback is a deliberate opt-in
   path?: string;         // Default: '/mcp'
   onRequest?: (req: http.IncomingMessage, res: http.ServerResponse) => boolean | Promise<boolean>;
-  onError?: (err: unknown) => unknown;
+  onError?: (err: unknown) => unknown; // Default: ProxyOptions.onError, then console.error
   maxBodyBytes?: number; // Default: 4 MB (4,194,304); excess returns 413; Infinity opts out
   maxSessions?: number;  // Default: 1000; excess requests return 503; Infinity opts out
   sessionTtlMs?: number; // Default: 30 minutes (1,800,000); max finite 2,147,483,647; Infinity opts out
@@ -531,6 +581,12 @@ The top-level error code is unchanged, so clients that only inspect the code are
 
 Use `rejectionMcpError(reason, code, message)` to reject from your own middleware in the same structured shape the proxy uses.
 A `data.rejectionReason` outside the union is not a rejection: `onTelemetry` and the audit middleware both report that call as an ordinary `error`.
+
+A rejection is a decision of this proxy, so an error that arrives from a backend is reported as an `error` too, whatever its data says.
+The client still receives the backend's `rejectionReason`, which makes it a hint for the client and not evidence of a local refusal.
+With chained mcpose proxies, a refusal is `rejected` at the proxy that made it and `error` at every proxy in front of it.
+A local tool handler that calls another server should use `createBackendClient`, which marks that server's errors the same way.
+See [ADR-0024](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0024-rejections-are-local-decisions.md).
 
 <details>
 <summary>Show the <code>RejectionReason</code> union</summary>

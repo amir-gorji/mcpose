@@ -134,6 +134,10 @@ const auditHandle = createAuditMiddleware({
 //    `resolveIdentity` runs once when an HTTP session is established.
 //    The resolved `Identity` is stamped on every `ProxyContext` in that
 //    session.  Errors abort the session with HTTP 401.
+//
+//    `validateSession` runs on every later request of the session.  It
+//    resolves the credential again and compares the caller, so a session id
+//    alone is not enough, and a revoked credential stops working.
 // ---------------------------------------------------------------------------
 
 async function resolveIdentity(_req: http.IncomingMessage): Promise<Identity> {
@@ -147,6 +151,13 @@ async function resolveIdentity(_req: http.IncomingMessage): Promise<Identity> {
     resolvedAt: new Date().toISOString(),
     source: 'jwt',
   };
+}
+
+async function validateSession(
+  req: http.IncomingMessage,
+  session: { identity?: Identity },
+): Promise<boolean> {
+  return (await resolveIdentity(req)).sub === session.identity?.sub;
 }
 
 // ---------------------------------------------------------------------------
@@ -172,6 +183,7 @@ async function main() {
     {
       port: 3000,
       resolveIdentity,
+      validateSession,
       // Flush the replay manifest when the session ends.  The proxy awaits
       // the returned promise and routes a rejection to `onError`.
       onSessionClosed: (sessionId) => auditHandle.closeSession(sessionId),

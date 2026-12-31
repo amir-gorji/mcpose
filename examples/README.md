@@ -20,7 +20,7 @@ pnpm --filter mcpose-examples governance-proxy
 
 | Example | Type | What it shows | Prerequisites |
 |---|---|---|---|
-| [`governance-proxy.ts`](./governance-proxy.ts) | Feature demo | `hiddenTools`, `passThroughTools`, and `onTelemetry`. Covers all three routing paths in one file, because they are conceptually one feature. | None. Fully self-contained. |
+| [`governance-proxy.ts`](./governance-proxy.ts) | Feature demo | `allowedTools`, `hiddenTools`, `passThroughTools`, and `onTelemetry`. Covers all three routing paths in one file, because they are conceptually one feature. | None. Fully self-contained. |
 | [`pii-redaction-audit.ts`](./pii-redaction-audit.ts) | Middleware recipe | A middleware you write yourself (here, PII redaction) composed with audit over HTTP/SSE, with per-session identity resolution. | An upstream MCP server, an audit secret, an identity resolver, and durable sinks. |
 | [`oauth-upstream-client.ts`](./oauth-upstream-client.ts) | Integration recipe | Connecting to an OAuth-protected upstream via `BackendConfig.authProvider`: dynamic client registration, PKCE, browser authorization, and persisted tokens with automatic refresh. | An OAuth-capable upstream MCP server. |
 

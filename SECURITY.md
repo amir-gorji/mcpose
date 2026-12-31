@@ -27,7 +27,7 @@ Please include as much of the following as you can:
 - A description of the issue and its impact.
 - The exact version (or commit) you tested against.
 - Steps to reproduce, or a proof of concept.
-- Any affected package: `mcpose`, `@mcpose/audit`, `@mcpose/testing`, `@mcpose/policy`, `@mcpose/consent`, `@mcpose/dlp`, `@mcpose/otel`, `@mcpose/store-redis`, or `@mcpose/store-postgres`.
+- Any affected package: `mcpose`, `@mcpose/audit`, `@mcpose/testing`, `@mcpose/policy`, `@mcpose/consent`, `@mcpose/dlp`, `@mcpose/otel`, `@mcpose/store-redis`, `@mcpose/store-postgres`, or `@mcpose/hold`.
 
 We will acknowledge your report within **3 business days** and aim to send an initial assessment within **7 days**.
 We will coordinate a fix and disclosure timeline with you before publishing any details.
@@ -42,8 +42,10 @@ In scope:
 - The deny-by-default policy engine (`@mcpose/policy`).
 - The fail-closed consent gate (`@mcpose/consent`).
 - The detectors, result redaction, and egress guard (`@mcpose/dlp`), including a way to bypass the guard's destination matching or a value of a documented kind that the detectors miss.
+  The [package README](./packages/dlp/README.md#what-it-protects-and-what-it-does-not) lists the limits that are already known.
 - The OpenTelemetry span adapter (`@mcpose/otel`).
 - The Redis and Postgres event stores and session registries (`@mcpose/store-redis`, `@mcpose/store-postgres`).
+- The approval hold (`@mcpose/hold`). Its 0.x versions are experimental, and it enforces nothing yet.
 
 Out of scope:
 
@@ -69,11 +71,18 @@ Two invariants are load-bearing and must never silently break:
 
 A report that demonstrates either invariant is bypassed is high severity.
 
+## Allow tools rather than block them
+
+Without `allowedTools`, every tool that is not hidden is offered and forwarded, including one that the upstream adds after you reviewed its catalog.
+Set `allowedTools` to the tools you reviewed: any other is absent from `tools/list` and refused with `TOOL_HIDDEN`, and the next major works that way by default ([ADR-0027](./docs/adr/0027-allowed-tools-and-a-closed-default.md)).
+It matches names, not behavior, so an upstream that changes what an allowed tool does is outside its reach.
+
 ## Hidden tools and dispatcher (meta) tools
 
 A name-only `hiddenTools` array cannot see through a dispatcher: an upstream meta-tool that takes the real tool name as an argument, such as `execute_sentry_tool({ name, arguments })`.
 Hiding `update_issue` by name does nothing against `execute_sentry_tool({ name: 'update_issue' })`.
 If your upstream exposes a dispatcher, pass a `HiddenToolPredicate`; `dispatcherAwareBlock` covers the common case and fails closed on malformed target arguments ([ADR-0006](./docs/adr/0006-hidden-tools-accept-a-predicate.md)).
+The same holds for `allowedTools`: a list that names the dispatcher allows every target behind it, and `dispatcherAwareAllow` checks the target.
 
 ## The tool catalog is an egress channel
 
@@ -90,6 +99,7 @@ See [ADR-0010](./docs/adr/0010-tool-catalog-egress-sanitizer.md).
 - For a loopback bind, DNS-rebinding protection is on by default, and `allowedHosts` / `allowedOrigins` are derived from the effective bind address and the real listening port, so the `Host` and `Origin` checks actually enforce something.
 - An explicit `allowedHosts` or `allowedOrigins` is used verbatim and never merged with the derived list.
 - The proxy resolves a client identity only when you configure `resolveIdentity` (and optionally `validateSession`); binding a non-loopback address without `resolveIdentity` reports a startup warning through `onError`, because everything that can route to the host can then call the upstream with the proxy's credentials.
+- `resolveIdentity` runs once per session. Without `validateSession`, the session id alone carries that identity until the session ends, even after the credential is revoked, so `startHttpProxy` reports a startup warning through `onError`. Pass `validateSession` to check each request against the credential.
 - Enabling `enableDnsRebindingProtection` on a non-loopback bind without explicit `allowedHosts` / `allowedOrigins` also warns through `onError`: no list is derived there, and the SDK transport validates nothing against an empty list.
 - The proxy holds the upstream credential (static header or OAuth session); it never forwards the client's credential upstream.
 

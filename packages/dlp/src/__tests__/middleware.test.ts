@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createProxyContext } from 'mcpose';
 import type { ProxyContext } from 'mcpose';
-import { createEgressGuard, createRedactionMiddleware } from '../index.js';
+import {
+  createEgressGuard,
+  createEgressRuleCheck,
+  createRedactionMiddleware,
+} from '../index.js';
 import type {
   EgressDecision,
   EgressGuardOptions,
@@ -91,9 +95,255 @@ describe('createRedactionMiddleware', () => {
     ).toThrow(/neither 'drop' nor 'keep'/);
   });
 
-  it('returns a legacy toolResult shape untouched', async () => {
-    const legacy = { toolResult: 'alice@corp.example' } as unknown as Result;
-    expect(await run(legacy)).toBe(legacy);
+  it('redacts a legacy toolResult, whatever its shape', async () => {
+    const legacy = (toolResult: unknown) => ({ toolResult }) as Result;
+    expect(await run(legacy('alice@corp.example'))).toEqual({
+      toolResult: '[REDACTED:EMAIL]',
+    });
+    expect(await run(legacy({ rows: [{ password: 'hunter' }], n: 1 }))).toEqual(
+      {
+        toolResult: { rows: [{ password: '[REDACTED:CREDENTIAL]' }], n: 1 },
+      },
+    );
+    const clean = legacy('ok');
+    expect(await run(clean)).toBe(clean);
+  });
+
+  it('redacts result keys it does not know, and result-level _meta', async () => {
+    const onRedaction = vi.fn();
+    const out = await run(
+      {
+        content: [{ type: 'text', text: 'ok' }],
+        isError: true,
+        debug: { sql: "email = 'alice@corp.example'" },
+        _meta: { trace: 'alice@corp.example', progressToken: 'p-10293847' },
+      },
+      { onRedaction },
+    );
+    expect(out).toEqual({
+      content: [{ type: 'text', text: 'ok' }],
+      isError: true,
+      debug: { sql: "email = '[REDACTED:EMAIL]'" },
+      _meta: { trace: '[REDACTED:EMAIL]', progressToken: 'p-10293847' },
+    });
+    expect(onRedaction).toHaveBeenCalledWith({
+      tool: 'lookup',
+      findings: 2,
+      dropped: 0,
+    });
+  });
+
+  it('redacts block-level _meta and annotations on every kept block', async () => {
+    const _meta = { owner: 'alice@corp.example' };
+    const clean = { owner: '[REDACTED:EMAIL]' };
+    const out = await run(
+      {
+        content: [
+          { type: 'text', text: 'ok', _meta },
+          {
+            type: 'resource',
+            resource: { uri: 'file:///a.txt', text: 'ok', _meta },
+            _meta,
+          },
+          { type: 'image', data: 'AAAA', mimeType: 'image/png', _meta },
+          {
+            type: 'resource',
+            resource: { uri: 'file:///a.bin', blob: 'AAAA', _meta },
+          },
+        ],
+      },
+      { nonText: 'keep' },
+    );
+    expect(out.content).toEqual([
+      { type: 'text', text: 'ok', _meta: clean },
+      {
+        type: 'resource',
+        resource: { uri: 'file:///a.txt', text: 'ok', _meta: clean },
+        _meta: clean,
+      },
+      { type: 'image', data: 'AAAA', mimeType: 'image/png', _meta: clean },
+      {
+        type: 'resource',
+        resource: { uri: 'file:///a.bin', blob: 'AAAA', _meta: clean },
+      },
+    ]);
+  });
+
+  it('redacts the uri of an embedded resource and keeps its content', async () => {
+    const out = await run({
+      content: [
+        {
+          type: 'resource',
+          resource: { uri: 'crm://people/412-55-8192', text: 'active' },
+        },
+      ],
+    });
+    expect(out.content).toEqual([
+      {
+        type: 'resource',
+        resource: {
+          uri: 'crm://people/[REDACTED:NATIONAL_ID]',
+          text: 'active',
+        },
+      },
+    ]);
+  });
+
+  it('drops a kept resource link whose uri carries private data', async () => {
+    const link = (uri: string) => ({
+      type: 'resource_link' as const,
+      uri,
+      name: 'record of alice@corp.example',
+    });
+    const reports: RedactionReport[] = [];
+    const out = await run(
+      { content: [link('crm://people/412-55-8192'), link('crm://people/7')] },
+      { nonText: 'keep', onRedaction: (report) => reports.push(report) },
+    );
+    expect(out.content).toEqual([
+      {
+        type: 'resource_link',
+        uri: 'crm://people/7',
+        name: 'record of [REDACTED:EMAIL]',
+      },
+    ]);
+    expect(reports).toEqual([{ tool: 'lookup', findings: 1, dropped: 1 }]);
+  });
+
+  it('does not let a text field carry a blob past the drop', async () => {
+    const both = {
+      type: 'resource',
+      resource: { uri: 'file:///a', text: 'ok', blob: 'AAAA' },
+    } as never;
+    const out = await run({ content: [both] });
+    expect(out.content).toEqual([
+      { type: 'resource', resource: { uri: 'file:///a', text: 'ok' } },
+    ]);
+  });
+
+  describe('a call that fails', () => {
+    const fail = async (
+      thrown: unknown,
+      options?: Parameters<typeof createRedactionMiddleware>[0],
+    ): Promise<unknown> => {
+      try {
+        await createRedactionMiddleware(options)(
+          call('lookup'),
+          async () => {
+            throw thrown;
+          },
+          createProxyContext(),
+        );
+      } catch (err) {
+        return err;
+      }
+      throw new Error('expected the call to fail');
+    };
+
+    /** Shaped like the SDK's McpError, which is what an upstream error is. */
+    class UpstreamError extends Error {
+      constructor(
+        readonly code: number,
+        message: string,
+        readonly data?: unknown,
+      ) {
+        super(message);
+        this.name = 'UpstreamError';
+      }
+    }
+
+    it('redacts the message, data, and stack, and keeps type and code', async () => {
+      const reports: RedactionReport[] = [];
+      const thrown = new UpstreamError(-32603, 'duplicate SSN 412-55-8192', {
+        row: { email: 'alice@corp.example', password: 'hunter' },
+        table: 'people',
+      });
+      const err = (await fail(thrown, {
+        onRedaction: (report) => reports.push(report),
+      })) as UpstreamError;
+      expect(err).toBeInstanceOf(UpstreamError);
+      expect(err.name).toBe('UpstreamError');
+      expect(err.code).toBe(-32603);
+      expect(err.message).toBe('duplicate SSN [REDACTED:NATIONAL_ID]');
+      expect(err.data).toEqual({
+        row: { email: '[REDACTED:EMAIL]', password: '[REDACTED:CREDENTIAL]' },
+        table: 'people',
+      });
+      expect(err.stack).not.toContain('412-55-8192');
+      expect(err.stack).toContain('middleware.test.ts');
+      expect(reports).toEqual([{ tool: 'lookup', findings: 3, dropped: 0 }]);
+      // The caller's own object is not rewritten under it.
+      expect(thrown.message).toBe('duplicate SSN 412-55-8192');
+    });
+
+    it('rethrows an error with nothing to redact as the same object', async () => {
+      const onRedaction = vi.fn();
+      const refusal = new UpstreamError(-32600, 'Tool not found: x', {
+        rejectionReason: 'TOOL_HIDDEN',
+      });
+      expect(await fail(refusal, { onRedaction })).toBe(refusal);
+      expect(await fail(undefined)).toBe(undefined);
+      expect(onRedaction).not.toHaveBeenCalled();
+    });
+
+    it('keeps a governance reason a host pattern would match', async () => {
+      const options = { extraPatterns: [/[A-Z_]{6,}/] };
+      const refusal = (reason: string) =>
+        new UpstreamError(-32600, 'refused', { rejectionReason: reason });
+      expect(await fail(refusal('POLICY_DENIED'), options)).toMatchObject({
+        data: { rejectionReason: 'POLICY_DENIED' },
+      });
+      // Outside the union it is upstream text like any other.
+      expect(await fail(refusal('SOMETHING_ELSE'), options)).toMatchObject({
+        data: { rejectionReason: '[REDACTED:CUSTOM]' },
+      });
+    });
+
+    it('follows the cause chain, and gives up on an endless one', async () => {
+      const inner = new Error('row alice@corp.example');
+      const outer = (await fail(
+        new Error('failed', { cause: inner }),
+      )) as Error;
+      expect((outer.cause as Error).message).toBe('row [REDACTED:EMAIL]');
+      const loop = new Error('alice@corp.example');
+      loop.cause = loop;
+      let at: unknown = await fail(loop);
+      let hops = 0;
+      while (at instanceof Error) {
+        expect(at.message).toBe('[REDACTED:EMAIL]');
+        at = at.cause;
+        hops++;
+      }
+      expect(at).toBeUndefined();
+      expect(hops).toBeLessThan(20);
+    });
+
+    it('covers other fields, a frozen error, and values that are not errors', async () => {
+      const pg = Object.assign(new Error('unique violation'), {
+        detail: 'Key (email)=(alice@corp.example) already exists.',
+      });
+      expect(await fail(pg)).toMatchObject({
+        detail: 'Key (email)=([REDACTED:EMAIL]) already exists.',
+      });
+      const frozen = Object.freeze(new UpstreamError(1, 'ip 10.1.2.3'));
+      expect(await fail(frozen)).toMatchObject({
+        code: 1,
+        message: 'ip [REDACTED:IP]',
+      });
+      expect(await fail('ip 10.1.2.3')).toBe('ip [REDACTED:IP]');
+      expect(await fail({ message: 'ip 10.1.2.3' })).toEqual({
+        message: 'ip [REDACTED:IP]',
+      });
+    });
+
+    it('keeps symbol-keyed markers on the error', async () => {
+      const mark = Symbol.for('test.mark');
+      const thrown = Object.defineProperty(new Error('ip 10.1.2.3'), mark, {
+        value: true,
+      });
+      const err = (await fail(thrown)) as Record<symbol, unknown>;
+      expect(err[mark]).toBe(true);
+    });
   });
 
   it('honors detection options', async () => {
@@ -306,14 +556,153 @@ describe('createEgressGuard', () => {
     ]);
   });
 
-  it('scans the destination too when a function derived it', async () => {
-    const { forwarded } = await run(
-      call('http_post', {
-        url: 'https://api.internal.corp.test/v1?mail=alice@corp.example',
-      }),
-    );
-    expect(forwarded?.params.arguments).toEqual({
-      url: 'https://api.internal.corp.test/v1?mail=[REDACTED:EMAIL]',
+  describe('private data inside the destination', () => {
+    const named: Partial<EgressGuardOptions> = {
+      tools: { http_post: { destination: 'url' } },
+    };
+    const API = 'https://api.internal.corp.test/v1';
+
+    it.each([
+      ['an email in the query', '?mail=alice@corp.example'],
+      ['a card in the query', '?q=4111111111111111'],
+      ['a card with spaces as plus signs', '?q=4111+1111+1111+1111'],
+      ['a percent-encoded value', '?q=alice%40corp.example'],
+      ['a password by name', '?user=rosa&password=hunter'],
+      ['a value under a parameter name in brackets', '?a[password]=hunter'],
+      ['a value in the fragment', '#mail=alice@corp.example'],
+      ['a value in the fragment after a query', '?x=1#ssn=412-55-8192'],
+      ['private data as a parameter name', '?alice@corp.example'],
+    ])('refuses %s, however the rule finds it', async (_n, tail) => {
+      for (const options of [named, {}]) {
+        const { forwarded, ctx, error } = await run(
+          call('http_post', { url: API + tail }),
+          options,
+        );
+        expect(forwarded).toBeUndefined();
+        expect(ctx.policy?.ruleId).toBe('dlp:secret-in-destination');
+        expect((error as Error).message).not.toContain(tail);
+      }
+    });
+
+    it('forwards an ordinary query untouched', async () => {
+      for (const options of [named, {}]) {
+        const request = call('http_post', {
+          url: API + '?page=2&page_token=CAUQAA8Zx41&next=%2Fhome#top',
+        });
+        const { forwarded } = await run(request, options);
+        expect(forwarded).toBe(request);
+      }
+    });
+
+    it('leaves alone what the host itself listed', async () => {
+      const hook = ['https://hooks.corp.test/in?token=', 'q8Zt41LmPx07'].join(
+        '',
+      );
+      const options = {
+        trustedDestinations: [
+          { destination: hook, match: 'exact' as const },
+          { destination: 'alerts@internal.corp.test', match: 'exact' as const },
+        ],
+      };
+      for (const url of [hook, 'alerts@internal.corp.test']) {
+        for (const tools of [named, {}]) {
+          const request = call('http_post', { url });
+          const { forwarded } = await run(request, { ...options, ...tools });
+          expect(forwarded).toBe(request);
+        }
+      }
+    });
+
+    it('refuses private data in the path when a function derived it', async () => {
+      const url = API + '/people/alice@corp.example';
+      expect((await run(call('http_post', { url }))).ctx.policy?.ruleId).toBe(
+        'dlp:secret-in-destination',
+      );
+      // Named by argument, the path is the documented blind spot.
+      expect((await run(call('http_post', { url }), named)).error).toBe(
+        undefined,
+      );
+    });
+  });
+
+  describe('a rule that matches no tool', () => {
+    it('warns once when a call looks like the namespaced form of a rule', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const guard = createEgressGuard(base);
+        const next = async (): Promise<Result> => ok;
+        const go = (name: string) =>
+          guard(call(name, { to: 'x' }), next, createProxyContext());
+        await go('crm__send_email');
+        await go('crm__send_email');
+        await go('mail__send_email');
+        await go('resend_email');
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0]?.[0]).toMatch(/crm__send_email.*send_email/);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    const list = async (
+      pages: string[][],
+      options: Parameters<typeof createEgressRuleCheck>[0] = base,
+      report?: Parameters<typeof createEgressRuleCheck>[1],
+    ): Promise<void> => {
+      const check = createEgressRuleCheck(options, report);
+      for (const [i, names] of pages.entries()) {
+        const page = {
+          tools: names.map((name) => ({
+            name,
+            inputSchema: { type: 'object' as const },
+          })),
+          ...(i < pages.length - 1 ? { nextCursor: String(i) } : {}),
+        };
+        expect(
+          await check(
+            { method: 'tools/list' },
+            async () => page,
+            createProxyContext(),
+          ),
+        ).toBe(page);
+      }
+    };
+
+    it('reports the rules a complete listing does not contain', async () => {
+      const report = vi.fn();
+      await list([['a', 'send_email'], ['http_post']], base, report);
+      expect(report).not.toHaveBeenCalled();
+      await list([['m__send_email'], ['http_post']], base, report);
+      expect(report.mock.calls).toEqual([[['send_email']]]);
+    });
+
+    it('reports a misspelled tool scope too, once, and survives the reporter', async () => {
+      const scoped: EgressGuardOptions = {
+        tools: {},
+        trustedDestinations: [
+          { destination: 'x', match: 'exact', tools: ['sned'] },
+        ],
+      };
+      const report = vi.fn(() => {
+        throw new Error('down');
+      });
+      await list([['send']], scoped, report);
+      expect(report.mock.calls).toEqual([[['sned']]]);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const check = createEgressRuleCheck(scoped);
+        for (let i = 0; i < 2; i++) {
+          await check(
+            { method: 'tools/list' },
+            async () => ({ tools: [] }),
+            createProxyContext(),
+          );
+        }
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(warn.mock.calls[0]?.[0]).toContain('sned');
+      } finally {
+        warn.mockRestore();
+      }
     });
   });
 

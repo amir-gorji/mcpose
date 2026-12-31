@@ -1,4 +1,3 @@
-import { createCipheriv, randomBytes, createHmac } from 'node:crypto';
 import type {
   AuditEvent,
   AuditMiddlewareHandle,
@@ -11,9 +10,15 @@ import {
   chainPreimageFields,
   computeChainHash,
   computeMerkleRootAndProofs,
-  sha256hex,
-  stableStringify,
 } from './chain.js';
+import {
+  DOMAIN_ENC,
+  deriveEventKey,
+  deriveHashSubkey,
+  encryptPayload,
+  payloadHash,
+  serializePayload,
+} from './payload.js';
 import { markPassThroughObserver } from 'mcpose';
 import type {
   Identity,
@@ -37,15 +42,7 @@ interface AuditableRequest {
 // domain-separated Merkle, per-position event keys, AEAD-bound ciphertexts.
 // See ADR-0003 and ADR-0004.
 const DOMAIN_CHAIN = Buffer.from('mcpose/v2/chain');
-const DOMAIN_ENC = Buffer.from('mcpose/v2/enc');
 const DOMAIN_MANIFEST = 'mcpose/v2/manifest';
-const DOMAIN_EVENT_KEY = 'mcpose/v2/eventkey\0';
-const DOMAIN_AAD = 'mcpose/v2/aad\0';
-// Erasable mode only (ADR-0018): keys the payload hashes so that destroying a
-// subject key destroys confirmability along with decryptability. A new label
-// for a new mechanism is additive within v2 — no existing label changes, and
-// no default-mode event is derived under it.
-const DOMAIN_HASH_KEY = 'mcpose/v2/hashkey';
 
 interface SessionState {
   events: AuditEvent[];
@@ -82,55 +79,6 @@ interface SealedSession {
   signature?: string;
   /** The in-progress sign-and-deliver attempt, shared by concurrent retries. */
   attempt?: Promise<ReplayManifest>;
-}
-
-function aesEncrypt(plaintext: string, key: Buffer, aad: string): string {
-  if (key.length !== 32) {
-    throw new RangeError(
-      `aesEncrypt: expected a 32-byte key, got ${key.length}`,
-    );
-  }
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(Buffer.from(aad));
-  const encrypted = Buffer.concat([
-    cipher.update(plaintext, 'utf8'),
-    cipher.final(),
-  ]);
-  const tag = cipher.getAuthTag();
-  return Buffer.concat([iv, tag, encrypted]).toString('base64');
-}
-
-/**
- * Per-event AES key. Bound to session + position + event id so no two
- * events can share a key even if a host reuses a ProxyContext (and with it
- * a requestId) across calls.
- */
-function deriveEventKey(
-  encRoot: Buffer,
-  sessionId: string | undefined,
-  position: number,
-  eventId: string,
-): Buffer {
-  return createHmac('sha256', encRoot)
-    .update(`${DOMAIN_EVENT_KEY}${sessionId ?? ''}\0${position}\0${eventId}`)
-    .digest();
-}
-
-/**
- * Payload hash for one event.
- *
- * Default mode: plain `sha256`, unchanged and unkeyed, so a replay verifier
- * needs no key custody. Erasable mode: `HMAC-SHA256` under a subkey of the
- * subject key, so an adversary holding a candidate payload cannot confirm it
- * against an erased event's hash (ADR-0018). Both hash the same
- * `stableStringify` bytes, so only the key changes.
- */
-function payloadHash(value: unknown, hashSubkey: Buffer | undefined): string {
-  const serialized = stableStringify(value);
-  return hashSubkey === undefined
-    ? sha256hex(serialized)
-    : createHmac('sha256', hashSubkey).update(serialized).digest('hex');
 }
 
 function anonymousIdentity(): Identity {
@@ -171,6 +119,14 @@ const REJECTION_REASONS: Record<RejectionReason, true> = {
 };
 
 /**
+ * Set by core on an error that arrived from a backend, and on the data that
+ * error carries (ADR-0024). Looked up by its registered key and not imported,
+ * for the reason `REJECTION_REASONS` is not. An older core sets no mark, and
+ * its errors are classified by their data alone.
+ */
+const UPSTREAM_ERROR = Symbol.for('mcpose.upstreamError');
+
+/**
  * The rejection reason this error carries, or `undefined` when it carries
  * none.
  *
@@ -181,9 +137,19 @@ const REJECTION_REASONS: Record<RejectionReason, true> = {
  * chain the unvalidated value as a covered field, which is the identity-less
  * `outputHash` weakness the structured `error` field exists to close
  * (ADR-0004). Mirrors `createSensitivityResolver`.
+ *
+ * An error from a backend is never a rejection either, whatever its data says:
+ * the trail records the decisions of the proxy that signs it.
  */
 function getRejectionReason(err: unknown): RejectionReason | undefined {
-  const data = (err as { data?: { rejectionReason?: unknown } } | null)?.data;
+  const thrown = err as {
+    [UPSTREAM_ERROR]?: unknown;
+    data?: { rejectionReason?: unknown; [UPSTREAM_ERROR]?: unknown } | null;
+  } | null;
+  const data = thrown?.data;
+  if (thrown?.[UPSTREAM_ERROR] === true || data?.[UPSTREAM_ERROR] === true) {
+    return undefined;
+  }
   const reason = data?.rejectionReason;
   // `Object.hasOwn`, not `in`: the reason is upstream-controlled, so a value
   // like `constructor` must not pass as a member off the prototype.
@@ -432,6 +398,7 @@ export function createAuditMiddleware(
             duration_ms: Math.round(performance.now() - start),
             outcome,
             rejectionReason,
+            threw,
             error:
               outcome !== 'error'
                 ? undefined
@@ -444,7 +411,9 @@ export function createAuditMiddleware(
                           : String(thrown),
                     }
                   : // A fixed message: `error` is never encrypted, so copying the
-                    // tool's own text here would leak a high-tier payload.
+                    // tool's own text here would leak a high-tier payload. A
+                    // thrown text is withheld by `buildEvent`, which alone
+                    // knows the tier the event ships with.
                     noToolResult
                     ? {
                         name: 'InvalidToolResult',
@@ -691,6 +660,8 @@ interface BuildParams {
   outcome: AuditEvent['outcome'];
   rejectionReason: RejectionReason | undefined;
   error: { name: string; message: string } | undefined;
+  /** The call threw, so `error` holds upstream text and not a fixed message. */
+  threw: boolean;
   position: number;
   prevChainHash: string;
   tier: SensitivityTier;
@@ -704,6 +675,22 @@ interface BuildParams {
   subjectKey: Buffer | undefined;
 }
 
+/**
+ * What the plaintext record of a high-tier event says about a thrown error.
+ * The name is kept only as a plain identifier, because an upstream sets it as
+ * freely as the message.
+ */
+function withheldError(name: unknown): { name: string; message: string } {
+  return {
+    name:
+      typeof name === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(name)
+        ? name
+        : 'Error',
+    message:
+      'The error text is withheld from the plaintext record of a high-tier event',
+  };
+}
+
 /** Fully synchronous — position allocation relies on that (no await between read and append). */
 function buildEvent(p: BuildParams): AuditEvent {
   // Fail CLOSED: only explicit low/medium get plaintext; any other tier
@@ -713,13 +700,24 @@ function buildEvent(p: BuildParams): AuditEvent {
   const sensitivityTier =
     p.tier === 'low' || p.tier === 'medium' ? p.tier : 'high';
 
-  // Erasable mode: one subkey off the subject key keys both payload hashes.
-  // Derived per event rather than held anywhere, so it dies with the subject
-  // key it came from (ADR-0018).
-  const hashSubkey =
-    p.subjectKey === undefined
-      ? undefined
-      : createHmac('sha256', p.subjectKey).update(DOMAIN_HASH_KEY).digest();
+  // `error` is plaintext at every tier, and a thrown message often quotes the
+  // data the call failed on. At the high tier the text therefore moves into the
+  // encrypted output, which a throwing call otherwise leaves empty (#337).
+  const withheld =
+    sensitivityTier === 'high' && p.threw && p.error !== undefined
+      ? p.error
+      : undefined;
+  const error = withheld ? withheldError(withheld.name) : p.error;
+  const output = withheld ? { thrownError: withheld } : p.result;
+
+  const hashSubkey = deriveHashSubkey(p.subjectKey);
+  const serializedInput = serializePayload(p.args);
+  const serializedOutput = serializePayload(output);
+
+  // Read here, after the inner pipeline has settled, because the policy layer
+  // stamps its decision from inside (ADR-0017). A host may stamp its own, so
+  // anything but a usable id is left out rather than chained.
+  const ruleId: unknown = p.ctx.policy?.ruleId;
 
   const withoutChainHash = {
     id: p.ctx.requestId,
@@ -743,9 +741,10 @@ function buildEvent(p: BuildParams): AuditEvent {
     ...(p.rejectionReason !== undefined
       ? { rejectionReason: p.rejectionReason }
       : {}),
-    ...(p.error !== undefined ? { error: p.error } : {}),
-    inputHash: payloadHash(p.args, hashSubkey),
-    outputHash: payloadHash(p.result ?? null, hashSubkey),
+    ...(typeof ruleId === 'string' && ruleId !== '' ? { ruleId } : {}),
+    ...(error !== undefined ? { error } : {}),
+    inputHash: payloadHash(serializedInput, hashSubkey),
+    outputHash: payloadHash(serializedOutput, hashSubkey),
     replayManifestPosition: p.position,
   };
 
@@ -778,15 +777,12 @@ function buildEvent(p: BuildParams): AuditEvent {
   return {
     ...base,
     sensitivityTier: 'high',
-    inputEncrypted: aesEncrypt(
-      stableStringify(p.args),
+    inputEncrypted: encryptPayload(serializedInput, eventKey, base.id, 'input'),
+    outputEncrypted: encryptPayload(
+      serializedOutput,
       eventKey,
-      `${DOMAIN_AAD}${base.id}\0input`,
-    ),
-    outputEncrypted: aesEncrypt(
-      stableStringify(p.result ?? null),
-      eventKey,
-      `${DOMAIN_AAD}${base.id}\0output`,
+      base.id,
+      'output',
     ),
   };
 }

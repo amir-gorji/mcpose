@@ -184,7 +184,8 @@ On an allow it is `{ decision: 'allow', ruleId }`; on a denial it is `{ decision
 A `SENSITIVITY_BLOCKED` denial carries no `ruleId`, because the rule that matched *allowed* the call and the tier rule that vetoed it has no id.
 Naming the allow rule there would tell an auditor that rule X denied a call it in fact permitted.
 Denials with no rule behind them at all (`IDENTITY_UNRESOLVED`, `BUDGET_EXCEEDED`, and a deny-by-default `POLICY_DENIED`) likewise carry none.
-Middleware running inside the policy layer can therefore read `ctx.policy` and rely on `decision: 'allow'`.
+With `@mcpose/audit` composed outside the policy layer, the audit event records the same `ruleId`, covered by its chain.
+Middleware running inside the policy layer can read `ctx.policy` and rely on `decision: 'allow'`.
 
 ## API surface
 
