@@ -227,7 +227,12 @@ server text (untrusted)  "Deletes a block storage volume."
 ```
 
 - Declared identity fields and the limit quantity come first.
-- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape and listed under `flags` with its place and kind.
+- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape, except for common Latin letters.
+  Each is listed under `flags` with its place and kind, also when it is shown.
+- In argument values, keys and names, the letters from U+00C0 to U+017F are shown as they are, so that "Søren" and "Łódź" can be read.
+  The signs U+00D7 and U+00F7, and the letters U+0131, U+0138, U+0149 and U+017F, which are easily taken for others, stay escaped.
+  A string that is not in Unicode normalization form C is escaped in full.
+- Text supplied by the upstream is always shown in printable ASCII.
 - A name of plain letters, digits and `_ . : @ -` stands bare, and any other name is shown as a JSON string.
 - Two or more spaces in a row inside a value are escaped and flagged too.
   The layout itself puts two spaces or more after a label, so a long value that a terminal wraps cannot look like the next field.
