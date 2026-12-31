@@ -31,10 +31,10 @@ const writePolicy = (text: string) =>
   writeFileSync(join(stateDir, 'policy.json'), text);
 const digest = (text: string) => policyDigest(parsePolicy(text));
 
-function run(...args: string[]) {
+async function run(...args: string[]) {
   let stdout = '';
   let stderr = '';
-  const code = main([...args, '--state', stateDir], {
+  const code = await main([...args, '--state', stateDir], {
     stdout: (text) => (stdout += text),
     stderr: (text) => (stderr += text),
   });
@@ -82,8 +82,8 @@ const openHold = (id: string, state: string, mode = 'enforce') =>
   );
 
 describe('policy activate', () => {
-  it('records the policy and makes it the active one', () => {
-    const result = run('policy', 'activate');
+  it('records the policy and makes it the active one', async () => {
+    const result = await run('policy', 'activate');
     expect(result).toMatchObject({ code: 0, stderr: '' });
     expect(result.stdout).toContain(digest(designPolicy));
     expect(trail()).toEqual([
@@ -99,11 +99,11 @@ describe('policy activate', () => {
     });
   });
 
-  it('names the previous policy on the next activation', () => {
-    run('policy', 'activate');
+  it('names the previous policy on the next activation', async () => {
+    await run('policy', 'activate');
     const next = changed(['tools', 'volume_delete', 'decision'], 'deny');
     writePolicy(next);
-    run('policy', 'activate');
+    await run('policy', 'activate');
     expect(trail().slice(1)).toEqual([
       expect.objectContaining({
         kind: 'policy',
@@ -113,12 +113,14 @@ describe('policy activate', () => {
     ]);
   });
 
-  it('voids every pending hold and no other, in one commit', () => {
+  it('voids every pending hold and no other, in one commit', async () => {
     openHold('1', 'pending');
     openHold('2', 'approved');
     openHold('3', 'pending', 'observe');
     openHold('4', 'consumed');
-    expect(run('policy', 'activate').stdout).toContain('holds voided: 2');
+    expect((await run('policy', 'activate')).stdout).toContain(
+      'holds voided: 2',
+    );
 
     const voided = (id: string, mode: string) => ({
       kind: 'void',
@@ -148,23 +150,27 @@ describe('policy activate', () => {
     });
   });
 
-  it('writes nothing with --check, and needs no ledger for it', () => {
+  it('writes nothing with --check, and needs no ledger for it', async () => {
     openHold('1', 'pending');
-    const { code, stdout } = run('policy', 'activate', '--check');
+    const { code, stdout } = await run('policy', 'activate', '--check');
     expect(code).toBe(0);
     expect(stdout).toContain('nothing was activated');
     expect(trail()).toEqual([]);
 
     rmSync(join(stateDir, 'ledger.db'));
-    expect(run('policy', 'activate', '--check').code).toBe(0);
+    expect((await run('policy', 'activate', '--check')).code).toBe(0);
     expect(existsSync(join(stateDir, 'ledger.db'))).toBe(false);
   });
 
   it.each([[[]], [['--check']]])(
     'exits with 2 on a policy that does not load, with the flags %j',
-    (flags) => {
+    async (flags) => {
       writePolicy(changed(['defaults', 'undeclared'], 'allow'));
-      const { code, stdout, stderr } = run('policy', 'activate', ...flags);
+      const { code, stdout, stderr } = await run(
+        'policy',
+        'activate',
+        ...flags,
+      );
       expect(code).toBe(2);
       expect(stdout).toBe('');
       expect(stderr).toContain('/defaults/undeclared');
@@ -178,48 +184,48 @@ describe('policy activate', () => {
     [['policy', 'show']],
     [['policy', 'activate', 'x']],
     [['policy', 'activate', '--force']],
-  ])('exits with 2 and the usage for %j', (args) => {
-    const { code, stderr } = run(...args);
+  ])('exits with 2 and the usage for %j', async (args) => {
+    const { code, stderr } = await run(...args);
     expect(code).toBe(2);
     expect(stderr).toContain('Usage: mcpose-hold');
   });
 
-  it('exits with 1 without a ledger, and with 2 without keys', () => {
+  it('exits with 1 without a ledger, and with 2 without keys', async () => {
     rmSync(join(stateDir, 'ledger.db'));
-    const { code, stderr } = run('policy', 'activate');
+    const { code, stderr } = await run('policy', 'activate');
     expect(code).toBe(1);
     expect(stderr).toContain('there is no ledger');
     rmSync(join(stateDir, 'keys'), { recursive: true });
-    expect(run('policy', 'activate').code).toBe(2);
+    expect((await run('policy', 'activate')).code).toBe(2);
   });
 
-  it('exits with 70 when the ledger fails', () => {
+  it('exits with 70 when the ledger fails', async () => {
     vi.mocked(store.openLedger).mockImplementationOnce(() => {
       throw new store.LedgerFatal('the disk is gone');
     });
-    expect(run('policy', 'activate')).toEqual({
+    expect(await run('policy', 'activate')).toEqual({
       code: 70,
       stdout: '',
       stderr: 'mcpose-hold: the disk is gone\n',
     });
   });
 
-  it('does not hide an error that it does not know', () => {
+  it('does not hide an error that it does not know', async () => {
     vi.mocked(store.openLedger).mockImplementationOnce(() => {
       throw new RangeError('a bug');
     });
-    expect(() => run('policy', 'activate')).toThrow(RangeError);
+    await expect(run('policy', 'activate')).rejects.toThrow(RangeError);
   });
 });
 
 describe('assertActive', () => {
-  it('refuses when no policy is active, or another one', () => {
+  it('refuses when no policy is active, or another one', async () => {
     withLedger((ledger) => {
       expect(() => assertActive(parsePolicy(designPolicy), ledger)).toThrow(
         /no policy is active.*policy activate/,
       );
     });
-    run('policy', 'activate');
+    await run('policy', 'activate');
     const other = parsePolicy(changed(['mode'], 'observe'));
     withLedger((ledger) => {
       expect(() => assertActive(other, ledger)).toThrow(
