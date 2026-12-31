@@ -42,15 +42,14 @@
       "project": ["src/**/*.ts"]
     },
     "packages/hold": {
-      "entry": ["src/index.ts", "src/cli.ts", "scripts/test.mjs"],
-      "project": ["src/**/*.ts", "scripts/**/*.mjs"],
-      "ignoreDependencies": [
-        "@mcpose/audit",
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/server",
-        "fast-check",
-        "mcpose"
-      ]
+      "entry": [
+        "src/index.ts",
+        "src/cli.ts",
+        "scripts/test.mjs",
+        "evidence/upstream/server.ts"
+      ],
+      "project": ["src/**/*.ts", "scripts/**/*.mjs", "evidence/**/*.ts"],
+      "ignoreDependencies": ["@mcpose/audit", "fast-check", "mcpose"]
     },
     "examples": {
       "project": ["**/*.ts"]

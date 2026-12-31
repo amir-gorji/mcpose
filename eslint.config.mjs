@@ -21,7 +21,11 @@ export default tseslint.config(
 
   // Type-aware linting for every hand-written TS file in the workspace.
   {
-    files: ['packages/*/src/**/*.ts', 'examples/**/*.ts'],
+    files: [
+      'packages/*/src/**/*.ts',
+      'packages/*/evidence/**/*.ts',
+      'examples/**/*.ts',
+    ],
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
