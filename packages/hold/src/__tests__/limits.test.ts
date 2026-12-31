@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Observation, Reply } from '../engine/engine.js';
+import { openUnknowns, resolveUnknown } from '../engine/resolve.js';
 import type { Policy } from '../policy/schema.js';
 import {
   done,
@@ -170,6 +171,14 @@ describe('a total', () => {
             const fits = ran + cents <= 100;
             expect(setup().send).toHaveBeenCalledTimes(fits ? 1 : 0);
             if (fits && seen !== rejected) ran += cents;
+            // Otherwise the next call would need approval.
+            for (const { actionId } of openUnknowns(setup().ledger, T0)) {
+              resolveUnknown(
+                setup().ledger,
+                { actionId, to: 'succeeded', note: 'x', by: 'os:dana' },
+                { settleAfterMs: 0, now: T0 },
+              );
+            }
           }
         },
       ),

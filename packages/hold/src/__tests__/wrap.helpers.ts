@@ -21,6 +21,7 @@ import {
   writeFaults,
 } from '../../evidence/upstream/files.js';
 import { answerHold } from '../approval/answer.js';
+import { openUnknowns, resolveUnknown } from '../engine/resolve.js';
 import type { Keys } from '../keys.js';
 import { createLedger, type Ledger, openLedger } from '../ledger/store.js';
 import { activatePolicy } from '../policy/activate.js';
@@ -279,6 +280,27 @@ class Bench {
     const policy = loadPolicy(this.dir);
     return this.withLedger((ledger) =>
       answerHold(ledger, policy, { holdId, decision, approver }),
+    );
+  }
+
+  /** Says about every unknown outcome that the call took effect. */
+  resolveAll(): void {
+    this.withLedger((ledger) => {
+      for (const { actionId } of openUnknowns(ledger, Date.now())) {
+        resolveUnknown(
+          ledger,
+          { actionId, to: 'succeeded', note: 'test', by: 'os:test' },
+          { settleAfterMs: 0, now: Date.now() },
+        );
+      }
+    });
+  }
+
+  pendingHolds(): string[] {
+    return this.withLedger((ledger) =>
+      ledger
+        .all("SELECT hold_id FROM holds WHERE state = 'pending'")
+        .map((row) => row['hold_id'] as string),
     );
   }
 

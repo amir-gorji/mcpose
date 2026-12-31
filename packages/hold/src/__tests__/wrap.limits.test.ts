@@ -1,6 +1,7 @@
 import type { Client } from '@modelcontextprotocol/client';
 import { expect, it } from 'vitest';
 import type { Policy } from '../policy/schema.js';
+import { digestOf } from './ledger.helpers.js';
 import { calling, COUNTING, textOf, useBenches } from './wrap.helpers.js';
 
 const newBench = useBenches();
@@ -8,7 +9,9 @@ type Bench = ReturnType<typeof newBench>;
 
 const limited: Partial<Policy> = {
   mode: 'enforce',
-  defaults: { upstreamTimeout: '2s', repeatWindow: 0 },
+  defaults: { upstreamTimeout: '2s', repeatWindow: 0, holdWait: '1s' },
+  approval: { pendingPerIdentity: 50 },
+  approvers: { dana: { tokenSha256: digestOf('dana') } },
   tools: {
     volume_list: { effect: 'read', decision: 'allow' },
     volume_delete: { effect: 'change', decision: 'allow', limits: ['deletes'] },
@@ -184,6 +187,9 @@ it('never passes a limit while everything happens at once', async () => {
         { credit_issue: 'slow 300' },
       ] as const),
     );
+    // Without a person, the first unknown outcome would stop everything.
+    for (const holdId of bench.pendingHolds()) bench.answer(holdId);
+    if (i % 3 === 0) bench.resolveAll();
     if (i % 7 === 6) {
       bench.activate(other);
       const { client, child } = await bench.open();
