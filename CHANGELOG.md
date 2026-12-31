@@ -19,6 +19,11 @@
 
 ### Changed
 
+- **`mcpose`**: stricter validation. `hiddenTools`, `hiddenResources`, `passThroughTools`, `passThroughResources`, and the `tools` and `dispatchers` of `dispatcherAwareBlock` must be arrays of non-empty strings, and `hiddenTools` may still be a function.
+  A bare string used to be read as a list of its characters, so the name in it was not hidden.
+  It now throws at construction, as does an empty, blank, or non-string entry; `startHttpProxy` reports it at startup.
+  A proxy that starts today and passes such a value, for example the `['']` that splitting an empty environment variable gives, no longer starts: leave the entry out.
+  `undefined` still means an empty list (#395).
 - **Documentation**: the example to start with is `first-run`, which makes real calls with the policy off and on, verifies the audit trail, and shows an edited one fail (#341).
 - **Documentation**: the README opens with the known limits of 3.x, claims only what a test shows, and teaches `allowedTools` first.
   `docs/claims.md` names the tests behind each claim, and the core README lists what the proxy does and does not relay (#342).

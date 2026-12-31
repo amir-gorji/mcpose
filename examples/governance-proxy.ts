@@ -15,7 +15,7 @@
  *                  └── everything else   : routed through toolMiddleware
  *
  * Prerequisites:
- *   - Node.js 18+
+ *   - Node.js 20+
  *   - Nothing else.  This example uses `createMockBackendClient` so it
  *     runs with zero external dependencies.
  *
@@ -200,6 +200,9 @@ const shutdown = () => {
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-// Signal readiness.  The server is ready; in a real deployment the
-// transport would accept connections here.
-console.error('\nReady.  Press Ctrl+C to exit.');
+// The server is ready, but no transport is connected, so nothing keeps the
+// process alive.  In a real deployment the transport would accept
+// connections here.
+console.error(
+  '\nReady.  No transport is connected, so this example exits now.',
+);

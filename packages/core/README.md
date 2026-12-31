@@ -453,6 +453,9 @@ interface LocalTool {
   The predicate receives `undefined` args during list filtering and always an object at call time, so it can keep the dispatcher listed while failing closed on a malformed call.
   `dispatcherAwareBlock({ tools, dispatchers, argPath })` implements the common case and blocks whenever the target name is missing or is not a string.
   See [ADR-0006](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0006-hidden-tools-accept-a-predicate.md).
+- `hiddenTools`, `hiddenResources`, `passThroughTools`, `passThroughResources`, and the two lists of `dispatcherAwareBlock` must be arrays of non-empty strings.
+  A bare string, any other value that is not a list, and an empty or blank entry throw at construction (and at `startHttpProxy`, before the first session); leaving the option out still means an empty list.
+  Entries are compared exactly, and `*` is not a wildcard in them.
 - `sanitizeToolDescriptions({ patterns?, replacement? })` builds a `ListToolsMiddleware` that strips http(s) URLs, plus any configured literal strings or regexes, from tool descriptions and from `description` fields nested in `inputSchema` / `outputSchema`, because the catalog is forwarded verbatim into model context and real upstreams leak org slugs and internal hostnames there.
   Names, titles, and schema structure stay intact because clients route on them; place it last in `listToolsMiddleware` so it sanitizes the output of other list middleware and local tools.
   See [ADR-0010](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0010-tool-catalog-egress-sanitizer.md).

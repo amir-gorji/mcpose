@@ -12,7 +12,7 @@
  *                    └── Audit middleware (records tamper-evident events)
  *
  * Prerequisites:
- *   - Node.js 18+
+ *   - Node.js 20+
  *   - An upstream MCP server (HTTP/SSE or stdio)
  *   - Durable sinks for audit events and replay manifests
  *
