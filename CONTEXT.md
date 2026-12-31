@@ -118,6 +118,57 @@ A composable middleware proxy for MCP servers, plus a suite of compliance packag
 
 **Session replay**: Full re-execution of a session's tool calls from a replay manifest. v4 only. _Avoid_: conflating with SSE replay
 
+### Holds
+
+Terms of the experimental `@mcpose/hold` package ([ADR-0025](./docs/adr/0025-a-tool-call-that-changes-something-is-governed-as-an-action.md)).
+They do not describe the published 3.x packages.
+
+**Action**: One tool call from one **identity**, with one id, from proposal to outcome.
+The unit that `@mcpose/hold` governs, where 3.x groups calls by **session**.
+_Avoid_: "request" or "session" for the unit, "transaction", "operation"
+
+**Hold**: The state of an action whose decision is `ask` and that waits for an **approver**.
+It has an expiry, and it never sends anything without a live client request.
+_Avoid_: "queue", "pause", "consent" (that is the **consent gate**)
+
+**Approver**: A person or system named in the policy file who may answer a hold and is not the agent.
+With the same-user opt-in, the operating-system user who ran the command is recorded instead.
+_Avoid_: "admin", "reviewer", "the human"
+
+**Approval channel**: The route an approval arrived by, recorded with it as the literal value `separate-principal` or `same-user` (`client-relayed` is reserved).
+A weaker channel is named as weaker.
+_Avoid_: "auth method", "approval gate"
+
+**Limit**: A ceiling on a quantity that adds up over a sliding window across calls, processes and restarts on one ledger.
+Distinct from a **call budget**, which is per session and in memory.
+_Avoid_: "budget", "quota", "rate limit"
+
+**Intent key**: The keyed value that recognises a repeat of the same action.
+It stays the same across policy changes and restarts, and never enters the trail.
+_Avoid_: "idempotency key" (nothing is sent to the upstream), "request hash", "fingerprint"
+
+**Authorization digest**: The keyed value that binds one approval to one exact request, tool definition and policy.
+_Avoid_: "signature", "approval token", conflating with the **intent key**
+
+**Unknown outcome**: The result of a sent call for which there is neither a success nor proof that it did not run.
+It keeps its limit reservation until a person resolves it.
+_Avoid_: "failed", "timed out", "error" for the outcome
+
+**Trail**: The chained, sealed records of the hold package, in format `t1`.
+Write "hold trail" where the audit trail of `@mcpose/audit` could be meant, which is a different format.
+_Avoid_: "audit chain", "event log", "audit format v2"
+
+**Seal**: The Ed25519 signature on the last record of a ledger commit, which a reader checks with the public key alone.
+_Avoid_: "manifest signature", "HMAC", bare "signature"
+
+**Checkpoint**: A copy of a sealed record's position, hash and seal.
+It detects removal and rollback only when it is kept outside the ledger, where the ledger's writer cannot change it.
+_Avoid_: "backup", "snapshot", "manifest"
+
+**Observe mode**: The mode in which the policy holds and refuses nothing, and the trail records what it would have done.
+A call that changes something is still not sent when its intent cannot be recorded.
+_Avoid_: "dry run" (the calls are real), "audit mode", "shadow mode"
+
 ## Relationships
 
 - A **client** sends requests to the **proxy**; the proxy forwards them to the **upstream**

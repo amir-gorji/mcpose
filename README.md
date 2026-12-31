@@ -676,6 +676,7 @@ Shipped:
 - [x] `@mcpose/dlp`: built-in PII and secret detection, tool-result redaction, and a tool-call egress guard, measured against a public data-leakage benchmark ([ADR-0023](./docs/adr/0023-built-in-detection-and-the-egress-guard.md), [`bench/data-leakage`](./bench/data-leakage/README.md))
 
 Session re-execution from a `ReplayManifest` is v4.
+Where the project is going, and what decides the next stage, is in [`VISION.md`](./VISION.md).
 
 ## Contributing
 
