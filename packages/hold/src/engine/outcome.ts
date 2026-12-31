@@ -2,8 +2,8 @@ import type { Observation } from './engine.js';
 
 /** What the trail says about a call that has an intent. */
 export interface Outcome {
-  readonly outcome: 'succeeded' | 'failed' | 'unknown';
-  /** A code of ADR-0026. Every outcome but a success has one. */
+  readonly outcome: 'succeeded' | 'failed' | 'not-sent' | 'unknown';
+  /** A code of ADR-0026. Every `failed` and every `unknown` has one. */
   readonly detail?: string;
 }
 
@@ -35,6 +35,8 @@ export function classify(
     }
     case 'not-written':
       return { outcome: 'failed', detail: 'not-written' };
+    case 'too-late':
+      return { outcome: 'not-sent' };
     case 'timeout':
     case 'disconnect':
     case 'input-required':

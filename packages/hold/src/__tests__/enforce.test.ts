@@ -383,6 +383,23 @@ describe('the time between the commit and the send', () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it('is over while the connection is made ready: nothing is written', async () => {
+    const written = vi.fn();
+    const reply = await newEngine().call(call('remove'), async ({ isLate }) => {
+      expect(isLate()).toBe(false);
+      await Promise.resolve();
+      monotonic += 2_001;
+      if (isLate()) return { seen: 'too-late' };
+      written();
+      return ok;
+    });
+    expect(written).not.toHaveBeenCalled();
+    expect(JSON.stringify(reply)).toContain('was not sent');
+    expect(bodies('outcome')).toEqual([
+      expect.objectContaining({ outcome: 'not-sent' }),
+    ]);
+  });
+
   it('is short enough up to 2 seconds, whatever the other clock does', async () => {
     const engine = newEngine({
       ledger: pausing(

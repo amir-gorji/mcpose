@@ -71,6 +71,8 @@ export type Observation =
   | { readonly seen: 'input-required' }
   /** The request was provably never written to the connection. */
   | { readonly seen: 'not-written' }
+  /** `isLate` said so before the request was written, so it was not. */
+  | { readonly seen: 'too-late' }
   | { readonly seen: 'timeout' }
   | { readonly seen: 'disconnect' }
   /** The client gave up, and the request was cancelled for it. */
@@ -86,6 +88,11 @@ export type Send = (options: {
   readonly cancellable: boolean;
   /** How long the upstream has for its answer. */
   readonly timeoutMs: number;
+  /**
+   * Whether it is too late to send the call. To be asked last, with nothing
+   * between the answer and the write that could wait.
+   */
+  readonly isLate: () => boolean;
 }) => Promise<Observation>;
 
 /** What the client is told. */
@@ -199,11 +206,14 @@ export class Engine {
     // From here on only this copy counts. It is the stored form, and nothing
     // can change it between the decision and the send.
     const args = freeze(JSON.parse(canonicalJson(given)));
-    const sendIt = (call: DecidedCall, cancellable: boolean) =>
+    const sendIt = (call: DecidedCall, isLate?: () => boolean) =>
       send({
         arguments: proposal.arguments === undefined ? undefined : args,
-        cancellable,
+        // Once it has its intent, the client cannot call it off: its timeout
+        // says nothing about whether the call takes effect.
+        cancellable: isLate === undefined,
         timeoutMs: upstreamTimeoutOf(call.current),
+        isLate: isLate ?? (() => false),
       });
 
     for (let i = 0; i < DECISIONS; i++) {
@@ -217,11 +227,11 @@ export class Engine {
       }
       if (step === 'outdated') continue;
       if (step === 'read') {
-        return this.#read(call, () => sendIt(call, true));
+        return this.#read(call, () => sendIt(call));
       }
       return 'refusal' in step
         ? refusedReply(step.refusal)
-        : this.#send(call, step, () => sendIt(call, false));
+        : this.#send(call, step, (isLate) => sendIt(call, isLate));
     }
     return notSent('the rules for it changed while it was decided');
   }
@@ -368,32 +378,16 @@ export class Engine {
   async #send(
     call: DecidedCall,
     { actionId, committedAt, deadline }: Committed,
-    send: () => Promise<Observation>,
+    send: (isLate: () => boolean) => Promise<Observation>,
   ): Promise<Reply> {
     const { policy } = call.current;
-    const settle = (settled: Settled) =>
-      this.#record(
-        (tx) => this.#settle(tx, policy.mode, actionId, settled),
-        actionId,
-      );
-
     // Whoever approved or allowed the call did so for now. After a pause that
     // may no longer hold, and past the deadline others take it for settled.
-    if (
-      this.#monotonic() - committedAt > DISPATCH_MS ||
-      this.#now() > deadline
-    ) {
-      try {
-        await settle({ outcome: 'not-sent' });
-      } catch (error) {
-        this.#options.stop(error as Error);
-      }
-      return notSent('too much time passed before it could be sent');
-    }
-
-    // From here on the client cannot call it off: its timeout says nothing
-    // about whether the call takes effect.
-    const observation = await send();
+    const isLate = () =>
+      this.#monotonic() - committedAt > DISPATCH_MS || this.#now() > deadline;
+    const observation: Observation = isLate()
+      ? { seen: 'too-late' }
+      : await send(isLate);
     const settled = classify(
       observation,
       entryOf(policy.tools, call.tool)?.onReportedError,
@@ -403,9 +397,13 @@ export class Engine {
         ? observation.result
         : undefined;
     try {
-      await settle({ ...settled, result });
+      await this.#record(
+        (tx) => this.#settle(tx, policy.mode, actionId, { ...settled, result }),
+        actionId,
+      );
     } catch (error) {
       this.#options.stop(error as Error);
+      if (settled.outcome === 'not-sent') return replyTo(observation);
       return toolError(
         `The outcome of this call could not be recorded (action ${actionId}). It may have taken effect. Do not call it again; a person needs to check.`,
       );
@@ -522,9 +520,7 @@ type Step =
   /** It has to be decided again. */
   | 'outdated';
 
-type Settled = (Outcome | { outcome: 'not-sent'; detail?: undefined }) & {
-  readonly result?: unknown;
-};
+type Settled = Outcome & { readonly result: unknown };
 
 /** Whether a value from JSON can be written to the ledger and read back. */
 const isStorable = (value: unknown) => isNestedAtMost(MAX_DEPTH, value);
@@ -566,6 +562,10 @@ function resultOf(
     case 'not-written':
       return errorResult(
         'This call was not sent: the connection to the server is closed.',
+      );
+    case 'too-late':
+      return errorResult(
+        'This call was not sent: too much time passed before it could be sent.',
       );
     case 'input-required':
       return errorResult(

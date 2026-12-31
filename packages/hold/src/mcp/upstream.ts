@@ -24,6 +24,8 @@ export class UpstreamError extends Error {
 interface CallOptions {
   /** How long to wait for the answer, whatever the client's patience is. */
   readonly timeoutMs: number;
+  /** Asked right before the request is written. If so, it is not. */
+  readonly isLate?: () => boolean;
   /** Cancels the request at the upstream. Left out when nothing may. */
   readonly signal?: AbortSignal | undefined;
   readonly onProgress?: ((progress: Progress) => void) | undefined;
@@ -129,9 +131,11 @@ export async function connectUpstream(
     listTools,
     has: (tool) => digests.has(tool),
     definitionDigest: (tool) => digests.get(tool) ?? digestOf({ name: tool }),
-    async call(params, { timeoutMs, signal, onProgress }) {
+    async call(params, { timeoutMs, signal, onProgress, isLate }) {
       if (!connected) return { seen: 'not-written' };
       if (signal?.aborted) return { seen: 'cancelled' };
+      // Nothing between here and the write may wait.
+      if (isLate?.()) return { seen: 'too-late' };
 
       const request = new AbortController();
       let ended: 'timeout' | 'cancelled' | undefined;

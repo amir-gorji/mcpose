@@ -22,6 +22,11 @@ describe('the outcome of a call', () => {
       { outcome: 'failed', detail: 'not-written' },
     ],
     [
+      'a request that came too late to be written',
+      { seen: 'too-late' },
+      { outcome: 'not-sent' },
+    ],
+    [
       '"method not found"',
       error(-32601),
       { outcome: 'failed', detail: 'rejected' },

@@ -111,6 +111,15 @@ describe('what the adapter sees', () => {
     }
   });
 
+  it('is that it was too late, and then nothing is written', async () => {
+    const to = await connect();
+    const late = { timeoutMs: 10_000, isLate: () => true };
+    expect(await to.call({ name: 'change' }, late)).toEqual({
+      seen: 'too-late',
+    });
+    expect(readFileSync(at('log'), 'utf8')).not.toContain('tools/call');
+  });
+
   it('is a cancellation by the client', async () => {
     const to = await connect();
     const signal = AbortSignal.timeout(100);

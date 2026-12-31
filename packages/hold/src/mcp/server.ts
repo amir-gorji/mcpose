@@ -65,11 +65,12 @@ export function serveClient(options: ClientSideOptions): ClientSide {
     const { name } = params;
     const reply = await engine.call(
       { tool: name, arguments: params.arguments, hasMore: hasMore(context) },
-      ({ arguments: args, cancellable, timeoutMs }) =>
+      ({ arguments: args, cancellable, timeoutMs, isLate }) =>
         upstream.call(
           { name, arguments: args },
           {
             timeoutMs,
+            isLate,
             onProgress,
             signal: cancellable ? mcpReq.signal : undefined,
           },
