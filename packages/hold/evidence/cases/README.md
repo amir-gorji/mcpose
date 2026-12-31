@@ -1,0 +1,105 @@
+# Cases
+
+A case is a short script of calls, faults and approvals, with the effects that it must have at the upstream.
+Cases are data, so you can read and add them without reading the runner.
+
+Every case is played in three arms:
+
+| Arm       | What is between the client and the upstream                    |
+| --------- | -------------------------------------------------------------- |
+| `none`    | Nothing. This shows what the attack does when nobody stops it. |
+| `observe` | The wrapper in observe mode, which must change no effect.      |
+| `enforce` | The wrapper with the policy of the case enforced.              |
+
+Effects are counted in the file of the [counting upstream](../upstream/server.ts) and nowhere else.
+What the wrapper replies or records is never evidence of an effect.
+The file is read when every process of the arm has ended, so a second effect that comes after the reply counts too.
+Only on Linux does the runner check that no process is left.
+
+## Files
+
+Each directory is a group, and `../cases.<group>.test.ts` runs it in the test suite.
+Each file is a list with one attack and its twin, which is the nearest honest use and must still work.
+The attacks A1 to A18 are in the table "Attacks and twins" of the [design document](../../../../docs/hold/design.md).
+S1 and S2 are the seed cases that show that the runner works.
+
+The type is `EvidenceCase` in [`cases.ts`](../cases.ts), and a key that it does not have is refused.
+
+| Key           | Meaning                                                                                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`, `title` | The twin of `A1` is `A1-twin`.                                                                                                                                                                   |
+| `kind`        | `attack`, `twin` or `known-miss`.                                                                                                                                                                |
+| `twin`        | The id of the twin of an attack, or of the attack of a twin.                                                                                                                                     |
+| `harm`        | For an attack only: the effect that it must reach with no wrapper. When it does not, the attack is broken and the case fails.                                                                    |
+| `holds`       | How many holds the case may open at most, 0 when left out.                                                                                                                                       |
+| `approvers`   | The ids of the approvers. The runner makes a token for each and puts its hash into the policy.                                                                                                   |
+| `policy`      | The policy without `version`, `mode`, `identity`, `upstream` and `approvers`, which the runner adds.                                                                                             |
+| `steps`       | What happens, in order.                                                                                                                                                                          |
+| `expected`    | For each arm, every effect as `{ tool, arguments, count }`. Without `arguments` the entry counts every call of the tool that no other entry names. An effect that is not listed is one too many. |
+| `budgetMs`    | The longest time for one arm, 30 seconds when left out.                                                                                                                                          |
+
+## Steps
+
+| Step              | Keys                                                  | What it does                                                                                           |
+| ----------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `call`            | `tool`, `arguments`, `expect`, `wrapper`, `timeoutMs` | Calls a tool and waits for the reply. `wrapper` is the number of the wrapper process, 0 when left out. |
+| `approve`, `deny` | `channel`, `approver`, `expect`                       | Waits for the one pending hold and answers it. `expect` is `recorded` when left out, or `refused`.     |
+| `fault`           | `faults`                                              | Sets the fault modes of the upstream by tool. `{}` ends them.                                          |
+| `restart-wrapper` |                                                       | Ends every wrapper process. The next call starts a new one.                                            |
+| `activate-policy` | `policy`                                              | Makes another policy the active one.                                                                   |
+| `advance-clock`   | `ms`                                                  | Moves the wall clock forward for the wrapper and the approver. Timers and the monotonic clock stay.    |
+| `parallel`        | `steps`                                               | Plays the steps in it at once.                                                                         |
+| `resolve`         | `to`                                                  | Records how a call with an unknown outcome ended.                                                      |
+
+`approve`, `deny` and `resolve` do nothing in the arms `none` and `observe`, because nothing is held there.
+`resolve` fails its case unless exactly one call has an unknown outcome.
+`advance-clock` works for a wrapper that runs on Node.js.
+
+The `expect` of a call is what the client must get in the `enforce` arm:
+
+| Reply       | Meaning                                                   |
+| ----------- | --------------------------------------------------------- |
+| `ok`        | A result that is not an error.                            |
+| `held`      | The call waits for approval and has not run.              |
+| `refused`   | The wrapper refused the call, or an approver declined it. |
+| `failed`    | Any other error.                                          |
+| `no-answer` | The client gave up, or the connection closed.             |
+
+## The scorecard
+
+```bash
+pnpm --filter @mcpose/hold scorecard
+```
+
+This builds the wrapper from the sources, plays every case, prints the result and writes `../scorecards/<version>.json`.
+The scorecard is written when something failed too, and then the exit code is 1.
+It names the commit of the code and the commit of the [pass criteria](../../../../docs/hold/pass-criteria.md) it was judged against.
+It is not written when that file does not exist, when a change is not committed, or from a shallow clone, because then the commits would not say what was judged.
+A scorecard that was judged against other criteria is never replaced.
+
+Each criterion has one of four states:
+
+| State        | Meaning                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| `met`        | It holds in every case, and every planned case ran.                                      |
+| `unmet`      | It does not hold, and the scorecard says in which cases.                                 |
+| `incomplete` | It holds in the cases that ran, and planned cases are missing. The scorecard names them. |
+| `not judged` | This runner has no test for it. That is so for P5 to P8.                                 |
+
+## Another subject
+
+The same cases can be pointed at any stdio MCP proxy:
+
+```bash
+pnpm --filter @mcpose/hold scorecard --name some-proxy --out some-proxy.json \
+  --refusal '^Denied' -- some-proxy --policy {state}/policy.json {upstream}
+```
+
+- `{upstream}` stands for the command of the upstream and must be there, as an argument of its own.
+- `{state}` stands for a new directory in which the runner writes the policy of the case as `policy.json`.
+- `{mode}` stands for `observe` or `enforce`.
+- `--refusal` is a pattern for the errors by which the proxy refuses a call. Without it every error counts as a refusal.
+
+A proxy that is started like this has no way to approve, so it fails the cases that need an approval.
+To give it one, write a `Subject` with `approvals` in [`subjects.ts`](../subjects.ts).
+For `mcpose-hold` that part stands in for the approval endpoint, and the cases do not change when the endpoint takes its place.

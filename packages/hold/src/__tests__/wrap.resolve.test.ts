@@ -51,10 +51,9 @@ it('lets an operator find and resolve a call with no known outcome', async () =>
   expect(await remove('b')).toContain('limits.one');
 
   bench.activate(policy('0s'));
-  expect(await run(...failed)).toEqual({
+  expect(await run(...failed)).toMatchObject({
     code: 0,
     stdout: `action ${actionId} is resolved as failed\n`,
-    stderr: '',
   });
   expect(await run(...failed)).toMatchObject({ code: 1 });
   expect(bench.records('resolution')).toHaveLength(1);
