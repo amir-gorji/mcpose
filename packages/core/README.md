@@ -28,6 +28,7 @@ This is the core package, and the other controls plug into it:
 - [Quick start](#quick-start)
 - [Serving over HTTP/SSE](#serving-over-httpsse)
   - [Surviving a restart](#surviving-a-restart)
+- [Protocol revisions](#protocol-revisions)
 - [Core concepts](#core-concepts)
 - [API surface](#api-surface)
   - [Backend config (`BackendConfig`)](#backend-config-backendconfig)
@@ -177,6 +178,27 @@ The rules that follow from that, per [ADR-0021](https://github.com/amir-gorji/mc
 Two things a registry does not do.
 It does not carry the audit chain: `@mcpose/audit` keeps its per-session state in memory, so the shutting-down instance seals its manifest and the resuming instance starts a new chain under the same session id.
 And it does not make a fleet without sticky routing safe from double work: two instances can both hold a live copy of one session, and both will fire `onSessionClosed` for it.
+
+## Protocol revisions
+
+MCP revision [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) removes protocol sessions, the `initialize` handshake, and SSE resumption.
+mcpose 3.x does not speak it.
+The tests named below are in [`startHttpProxy.protocolRevision.test.ts`](https://github.com/amir-gorji/mcpose/blob/main/packages/core/src/__tests__/startHttpProxy.protocolRevision.test.ts), and the reasons are in [ADR-0028](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0028-protocol-revisions-of-the-3x-line.md).
+
+- **3.x speaks the revisions that the first major of the official SDK serves, up to 2025-11-25.**
+  The installed `@modelcontextprotocol/sdk` sets the limit: 2025-11-25 needs 1.24.1 or newer, and older releases in the peer range stop at 2025-06-18.
+  Tests: `serves nothing newer than 2025-11-25` and `serves a client that asks for <revision>`.
+- **A client that can negotiate down works.**
+  A client on the second SDK major connects in its default mode and in its automatic negotiation mode, and gets 2025-11-25.
+  Tests: `serves a second-major client in its default mode, on one session` and `serves a second-major client in its automatic negotiation mode, on one session`.
+- **A client that speaks only 2026-07-28 cannot connect.**
+  The SDK refuses it with a 400.
+  Tests: `refuses a client that speaks only 2026-07-28`, `refuses a 2026-07-28 request that has no session`, and `refuses a 2026-07-28 request on an open session, naming the revisions it serves`.
+- **An upstream that serves only 2026-07-28 cannot be proxied**, because `createBackendClient` opens every upstream with `initialize` (ADR-0028).
+- **Sessions, call budgets, audit chains, and replay manifests stay keyed on the HTTP session for the life of 3.x** (ADR-0028).
+- **3.x receives fixes** (ADR-0028).
+- **The move to the second SDK major is not decided.**
+  Whether and how the engine moves is decided after users have tried the experimental `@mcpose/hold` package (ADR-0028).
 
 ## Core concepts
 

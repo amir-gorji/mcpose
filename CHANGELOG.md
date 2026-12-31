@@ -35,6 +35,7 @@
 - **`mcpose`**: stricter matching of `hiddenResources`.
   Entries and requested URIs are compared after RFC 3986 normalization, in `resources/list` and `resources/read` alike, and a read that is not hidden is still forwarded as the client sent it.
   The refusal is now thrown inside the pipeline, so `resourceMiddleware` observers see it (#338).
+- **`mcpose`**: the README states which MCP protocol revisions 3.x speaks, and tests with a client of the second SDK major pin it. See ADR-0028 (#343).
 
 ## [@mcpose/dlp 0.1.1] - 2026-12-31
 
@@ -91,12 +92,4 @@ Peer dependency ranges are unchanged, so every package in this set installs agai
   `Infinity` opts out and `0` keeps its literal meaning (#272).
 - **`mcpose`**: `onError` and `onTelemetry` are declared as returning `unknown`, so a host may pass an `async` reporter or sink.
   A returned promise that rejects is logged instead of ending the process as an unhandled rejection (#242, #245).
-- **`@mcpose/audit`**: `createAuditMiddleware` rejects a `closeDrainTimeoutMs` that is negative or `NaN` at construction, because such a value removed the drain deadline and let `closeSession` wait forever on a call that never settles.
-  `0` and `Infinity` keep their documented meaning (#277).
-- **`@mcpose/audit`**: `verifyAuditChain` and `verifyManifestSignature` accept only the exact canonical hex string for a stored `chainHash` or `signature`.
-  Node's hex decoder let an appended character or an uppercase respelling decode to the same bytes and verify, so an independent verifier that compares strings disagreed with this package about the same artifact.
-  Nothing the producer writes changes, so existing archives still verify (#281).
-- **`@mcpose/audit`**: `onAuditError` is declared as returning `unknown`, and a rejected promise from it is contained (#245).
-- **`@mcpose/policy`**: `createPolicyMiddleware` refuses to construct a rule set it would misread: an `effect` that is neither `allow` nor `deny` (#262), a `roles` or `tools` that is a bare string rather than the wildcard or an array, which was matched by substring so an allow rule for `wire_funds` also admitted `wire` (#265), and a non-finite `budget.maxCallsPerSession`, which never rejected a call (#264).
-- **`@mcpose/consent`**: `onResolverError` is declared as returning `unknown`, and a rejected promise from it is contained (#245).
-... (+12 lines) [see remaining: rtk proxy git show 'HEAD:CHANGELOG.md' | tail -n +91]
+... (+9 lines) [see remaining: rtk proxy git show 'HEAD:CHANGELOG.md' | tail -n +94]
