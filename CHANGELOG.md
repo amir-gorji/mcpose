@@ -13,6 +13,12 @@
 ### Changed
 
 - **Documentation**: the README and package READMEs describe mcpose as an audit, policy, and control plane for MCP, with response redaction as one worked example (#314).
+- **`mcpose`, `@mcpose/audit`**: an error that arrives from a backend is recorded as `outcome: 'error'`, with its name and message, even when its data carries a `rejectionReason`.
+  It used to be recorded as a rejection by this proxy, and with `includeRejections: false` not at all.
+  With chained mcpose proxies, a refusal by the inner one is now an `error` at the outer one.
+  The client still receives the reason, and rejections raised by middleware need no change.
+  Upgrade both packages: the audit fix relies on a mark that core sets.
+  The audit format is unchanged. See ADR-0024 (#321).
 
 ## [3.1.0] - 2026-10-19
 

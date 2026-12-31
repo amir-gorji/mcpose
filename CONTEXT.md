@@ -84,7 +84,7 @@ A composable middleware proxy for MCP servers, plus a suite of compliance packag
 
 **Replay manifest**: A session-level proof document — Merkle root over all audit events plus individual proofs, signed by the `SigningKeyProvider`. Proves what happened; does not re-execute until v4. _Avoid_: implying it replays anything
 
-**Rejection**: A call mcpose refuses to forward. The rejection is thrown inside the middleware pipeline, so the audit middleware records an `outcome: 'rejected'` event (unless `includeRejections: false`) and the client receives an MCP error.
+**Rejection**: A call mcpose refuses to forward. The rejection is thrown inside the middleware pipeline, so the audit middleware records an `outcome: 'rejected'` event (unless `includeRejections: false`) and the client receives an MCP error. An error from a backend is never a rejection, even when it carries a rejection reason (ADR-0024).
 
 **Rejection reason**: The `RejectionReason` value in the MCP error `data` field, identifying why a call was rejected. _Avoid_: "error code", "block reason"
 

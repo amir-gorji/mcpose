@@ -69,7 +69,12 @@ import {
   type SessionRegistry,
 } from './sessionRegistry.js';
 import type { EventStore } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isRejectionReason, rejectionMcpError } from './rejection.js';
+import {
+  isRejectionReason,
+  isUpstreamError,
+  markUpstreamError,
+  rejectionMcpError,
+} from './rejection.js';
 import type { RejectionReason } from './rejection.js';
 import { VERSION } from './version.js';
 
@@ -727,6 +732,8 @@ function getMiddlewareContext(
 }
 
 function getRejectionReason(err: unknown): RejectionReason | undefined {
+  // An upstream reports what it did, not what this proxy decided (ADR-0024).
+  if (isUpstreamError(err)) return undefined;
   const reason = (err as { data?: { rejectionReason?: unknown } } | null)?.data
     ?.rejectionReason;
   // A reason outside the union is an ordinary failure, not a rejection (#238).
@@ -997,6 +1004,18 @@ export function createProxyServer(
   const stripResMeta = options.stripResultMeta !== false;
   const stripResult = <Res extends { _meta?: unknown }>(res: Res): Res =>
     stripResMeta ? stripTopLevelMeta(res) : res;
+  // Every backend call goes through here. An error that leaves it came from
+  // the upstream, whatever its data claims, and is marked so (ADR-0024).
+  // Rejections this proxy raises are thrown outside it.
+  const fromBackend = async <Res extends { _meta?: unknown }>(
+    call: () => Promise<Res>,
+  ): Promise<Res> => {
+    try {
+      return stripResult(await call());
+    } catch (err) {
+      throw markUpstreamError(err);
+    }
+  };
   const passThroughToolSet = new Set(options.passThroughTools ?? []);
   const hiddenResourceSet = new Set(options.hiddenResources ?? []);
   const passThroughResourceSet = new Set(options.passThroughResources ?? []);
@@ -1069,8 +1088,8 @@ export function createProxyServer(
                 tools: await listAcrossMesh(
                   toolBackends.entries,
                   async (client, cursor) => {
-                    const page = stripResult(
-                      await client.listTools(
+                    const page = await fromBackend(() =>
+                      client.listTools(
                         attachDelegationMeta(
                           cursor === undefined ? {} : { cursor },
                           context,
@@ -1086,8 +1105,8 @@ export function createProxyServer(
                 ),
               }
             : upstreamHasTools
-              ? stripResult(
-                  await backend.listTools(
+              ? await fromBackend(() =>
+                  backend.listTools(
                     attachDelegationMeta(currentReq.params, context),
                     requestOptions,
                   ),
@@ -1185,8 +1204,8 @@ export function createProxyServer(
                     `Tool not found: ${r.params.name} — a mesh exposes tools as "<backendKey>__<tool>"`,
                   );
                 }
-                return stripResult(
-                  await routed.client.callTool(
+                return await fromBackend(() =>
+                  routed.client.callTool(
                     attachDelegationMeta(
                       { ...r.params, name: routed.name },
                       context,
@@ -1198,8 +1217,8 @@ export function createProxyServer(
               }
             : upstreamHasTools
               ? async (r) =>
-                  stripResult(
-                    await backend.callTool(
+                  await fromBackend(() =>
+                    backend.callTool(
                       attachDelegationMeta(r.params, context),
                       undefined,
                       requestOptions,
@@ -1276,8 +1295,8 @@ export function createProxyServer(
               resources: await listAcrossMesh(
                 resourceBackends.entries,
                 async (client, cursor) => {
-                  const page = stripResult(
-                    await client.listResources(
+                  const page = await fromBackend(() =>
+                    client.listResources(
                       attachDelegationMeta(
                         cursor === undefined ? {} : { cursor },
                         context,
@@ -1292,8 +1311,8 @@ export function createProxyServer(
                 namespaceUri,
               ),
             }
-          : stripResult(
-              await backend.listResources(
+          : await fromBackend(() =>
+              backend.listResources(
                 attachDelegationMeta(stripRequest(rawReq).params, context),
                 requestOptions,
               ),
@@ -1332,9 +1351,12 @@ export function createProxyServer(
       ): Promise<ReadResourceResult> => {
         if (delegationError !== undefined) throw delegationError;
         if (!mesh) {
-          return backend
-            .readResource(attachDelegationMeta(params, context), requestOptions)
-            .then(stripResult);
+          return fromBackend(() =>
+            backend.readResource(
+              attachDelegationMeta(params, context),
+              requestOptions,
+            ),
+          );
         }
         const routed = routeResourceUri(params.uri, resourceBackends.byKey);
         if (routed === undefined) {
@@ -1344,12 +1366,12 @@ export function createProxyServer(
             `Resource not found: ${params.uri} — a mesh exposes resources as "mcpose://<backendKey>/<uri>"`,
           );
         }
-        return routed.client
-          .readResource(
+        return fromBackend(() =>
+          routed.client.readResource(
             attachDelegationMeta({ ...params, uri: routed.uri }, context),
             requestOptions,
-          )
-          .then(stripResult);
+          ),
+        );
       };
 
       if (passThroughResourceSet.has(uri)) {
@@ -1385,8 +1407,8 @@ export function createProxyServer(
           prompts: await listAcrossMesh(
             promptBackends.entries,
             async (client, cursor) => {
-              const page = stripResult(
-                await client.listPrompts(
+              const page = await fromBackend(() =>
+                client.listPrompts(
                   attachDelegationMeta(
                     cursor === undefined ? {} : { cursor },
                     context,
@@ -1423,8 +1445,8 @@ export function createProxyServer(
               `Prompt not found: ${r.params.name} — a mesh exposes prompts as "<backendKey>__<prompt>"`,
             );
           }
-          return stripResult(
-            await routed.client.getPrompt(
+          return await fromBackend(() =>
+            routed.client.getPrompt(
               attachDelegationMeta({ ...r.params, name: routed.name }, context),
               requestOptions,
             ),
@@ -1440,12 +1462,12 @@ export function createProxyServer(
       // No pipeline here either, so the rejection is thrown at the handler.
       const delegationError = wireError ?? detectDelegationLoop(context);
       if (delegationError !== undefined) throw delegationError;
-      return backend
-        .listPrompts(
+      return fromBackend(() =>
+        backend.listPrompts(
           attachDelegationMeta(stripRequest(rawReq).params, context),
           createRequestOptions(extra),
-        )
-        .then(stripResult);
+        ),
+      );
     });
 
     server.setRequestHandler(GetPromptRequestSchema, (rawReq, extra) => {
@@ -1457,8 +1479,8 @@ export function createProxyServer(
         stripRequest(rawReq),
         async (r) => {
           if (delegationError !== undefined) throw delegationError;
-          return stripResult(
-            await backend.getPrompt(
+          return await fromBackend(() =>
+            backend.getPrompt(
               attachDelegationMeta(r.params, context),
               requestOptions,
             ),
