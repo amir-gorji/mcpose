@@ -17,7 +17,13 @@ import { describe, expect, it } from 'vitest';
 import { draftPolicy } from '../policy/draft.js';
 import { evaluate } from '../policy/evaluate.js';
 import { parsePolicy } from '../policy/load.js';
-import { calling, COUNTING, SCRIPTED, useBenches } from './wrap.helpers.js';
+import {
+  calling,
+  COUNTING,
+  SCRIPTED,
+  textOf,
+  useBenches,
+} from './wrap.helpers.js';
 
 const newBench = useBenches();
 type Bench = ReturnType<typeof newBench>;
@@ -102,6 +108,52 @@ describe('a newcomer', () => {
   it('reads it all on one screen', async () => {
     const { stdout } = await init(newBench());
     expect(stdout.split('\n').length).toBeLessThanOrEqual(36);
+  });
+
+  it('has nothing open after a switch to enforce, and then only what they open', async () => {
+    const bench = newBench();
+    const { state, stdout } = await init(bench, SCRIPTED);
+    const file = join(state, 'policy.json');
+    /** Edits the file by hand, activates it, and calls every tool. */
+    const activated = async (from: string | RegExp, to: string) => {
+      const text = readFileSync(file, 'utf8');
+      const edited = text.replace(from, to);
+      expect(edited).not.toBe(text);
+      writeFileSync(file, edited);
+      const { code } = await bench.run([
+        ...['policy', 'activate', '--state', state],
+      ]);
+      expect(code).toBe(0);
+      const forwarded = () =>
+        bench
+          .log()
+          .filter(({ message }) => message.method === 'tools/call')
+          .map(({ message }) => message.params!['name']);
+      const before = forwarded().length;
+      let offered: string[] = [];
+      const refused: string[] = [];
+      await useAsPrinted(bench, stdout, async (client) => {
+        offered = (await client.listTools()).tools.map(({ name }) => name);
+        for (const name of ['lookup', 'change', 'unlisted']) {
+          const result = await client.callTool(calling(name, {}));
+          if (textOf(result).includes('has not run')) refused.push(name);
+        }
+      });
+      return { offered, refused, forwarded: forwarded().slice(before) };
+    };
+
+    expect(await activated('"mode": "observe"', '"mode": "enforce"')).toEqual({
+      offered: [],
+      refused: ['lookup', 'change', 'unlisted'],
+      forwarded: [],
+    });
+    expect(
+      await activated(/("change": \{[^}]*"decision": )"deny"/, '$1"allow"'),
+    ).toEqual({
+      offered: ['change'],
+      refused: ['lookup', 'unlisted'],
+      forwarded: ['change'],
+    });
   });
 
   it('can start the server from another directory', async () => {
