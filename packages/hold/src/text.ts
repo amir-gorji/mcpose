@@ -3,7 +3,7 @@
  * becomes a `\u` escape, so the text stays on one line, cannot steer a
  * terminal, and still parses to the same value.
  */
-function asciiJson(json: string): string {
+export function asciiJson(json: string): string {
   // The second branch skips over escapes that are ASCII already.
   return json.replace(
     /\\([bfnrt])|\\.|[^\x20-\x7e]/g,

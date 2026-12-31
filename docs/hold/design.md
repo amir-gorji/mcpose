@@ -215,20 +215,25 @@ The summary is included only when `notify.includeSummary` is true, because it co
 The summary is rendered by the wrapper from the stored arguments, in a fixed layout.
 
 ```
-HOLD H-7F3K-Q2                         expires in 14 min
-tool        volume_delete              upstream  infra
-identity    local/ops-agent            rule      tools.volume_delete
+HOLD H-7F3K-Q2                         expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+tool        volume_delete              upstream    infra
+identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask
-fields      /id      "vol-0a91"
+fields      /id  "vol-0a91"
 arguments   {"force":true,"id":"vol-0a91"}
 flags       none
-server text (untrusted) "Deletes a block storage volume."
+server text (untrusted)  "Deletes a block storage volume."
 ```
 
 - Declared identity fields and the limit quantity come first.
-- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape and listed under `flags`.
-- Text supplied by the upstream is labelled untrusted.
-- A summary longer than 8 KiB is never shown truncated.
+- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape and listed under `flags` with its place and kind.
+- A name of plain letters, digits and `_ . : @ -` stands bare, and any other name is shown as a JSON string.
+- Two or more spaces in a row inside a value are escaped and flagged too.
+  The layout itself puts two spaces or more after a label, so a long value that a terminal wraps cannot look like the next field.
+- A declared field that the arguments do not have is shown as `(not in the arguments)`, without quotes.
+- The expiry is a time and a span from the opening, because the text is stored and read later.
+- Text supplied by the upstream is labelled untrusted, and is the only part that is cut: to 200 characters, with a note that it was.
+- A summary longer than 8 KiB, or with arguments nested more than 64 levels deep, is never shown truncated.
   The call is refused under rule `builtin.unshowable` instead, because a person cannot approve what they cannot see in full.
 - The hold record carries a keyed commitment to the rendered text and the renderer version.
 
@@ -544,13 +549,14 @@ HOLD        TOOL           IDENTITY          OPENED   EXPIRES  STATE
 H-7F3K-Q2   volume_delete  local/ops-agent   10:01    10:16    pending (client waiting)
 
 $ mcpose-hold approve H-7F3K-Q2 --url http://127.0.0.1:7465 --token-file ~/.dana-token
-HOLD H-7F3K-Q2                         expires in 14 min
-tool        volume_delete              upstream  infra
-identity    local/ops-agent            rule      tools.volume_delete
+HOLD H-7F3K-Q2                         expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+tool        volume_delete              upstream    infra
+identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask
-fields      /id      "vol-0a91"
+fields      /id  "vol-0a91"
 arguments   {"force":true,"id":"vol-0a91"}
 flags       none
+server text (untrusted)  "Deletes a block storage volume."
 Approve exactly this call? [y/N] y
 approved by dana over separate-principal. It is sent when the client next asks, once.
 ```
