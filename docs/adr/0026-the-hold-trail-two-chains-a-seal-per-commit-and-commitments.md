@@ -113,7 +113,7 @@ Notes on the fields:
   A command that settles has no `start` record.
 - The `reason` of a hold is written by the package from fixed wording and may name rule ids, action ids and times, never an argument value.
 - Fields marked "code" are open strings.
-  Used today: for `refusal.reason`, `policy`, `limit`, `malformed`, `unknown-tool`, `in-progress`, `too-many-pending`, `unshowable` and `low-space`; for `void.cause`, `expired`, `policy-changed` and `definition-changed`; for `detail`, `timeout`, `disconnect`, `internal-error`, `reported-error`, `input-required` and `deadline`.
+  Used today: for `refusal.reason`, `policy`, `limit`, `malformed`, `unknown-tool`, `in-progress`, `too-many-pending`, `unshowable` and `low-space`; for `void.cause`, `expired`, `policy-changed` and `definition-changed`; for `detail`, `timeout`, `disconnect`, `internal-error`, `reported-error`, `input-required` and `deadline`, and for a `failed` outcome also `not-written` and `rejected`.
   A verifier prints a code it does not know and does not fail on it.
 - An `outcome`, a `refusal`, an `approval` with `deny` and a `void` are terminal records.
   A `resolution`, a `late-answer` and a `conflict` follow a terminal record and are not one.

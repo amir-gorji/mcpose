@@ -292,7 +292,8 @@ function integer(min: number, max: number, consequence: string): Check {
   };
 }
 
-const LONGEST_TIMER_MS = 2 ** 31 - 1;
+/** What a timer of Node.js can hold. A longer one fires at once. */
+export const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 function duration(
   consequence: string,

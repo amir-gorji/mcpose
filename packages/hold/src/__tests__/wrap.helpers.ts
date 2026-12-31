@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, type ClientOptions } from '@modelcontextprotocol/client';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import {
   type Faults,
   readEffects,
@@ -77,11 +78,10 @@ await runWrapper({
 });
 `;
 
-export type Fault =
-  'die-before-send' | 'close-before-send' | 'die-after-answer';
+type Fault = 'die-before-send' | 'close-before-send' | 'die-after-answer';
 
 /** Compiles the sources, so that the processes of a test run plain Node.js. */
-export function buildCommand(): { root: string; remove: () => void } {
+function buildCommand(): { root: string; remove: () => void } {
   const root = mkdtempSync(join(tmpdir(), 'mcpose-hold-build-'));
   compileSources(join(root, 'dist'));
   copyFileSync(join(PACKAGE, 'package.json'), join(root, 'package.json'));
@@ -98,7 +98,7 @@ const DEFAULT_TOOLS: Policy['tools'] = {
 };
 
 /** A running wrapper, with its streams in the hands of the test. */
-export interface Running {
+interface Running {
   child: ChildProcess;
   /** The exit code, or the signal that ended it. */
   exited: Promise<number | NodeJS.Signals | null>;
@@ -106,7 +106,7 @@ export interface Running {
 }
 
 /** One state directory with an active policy, and the processes that use it. */
-export class Bench {
+class Bench {
   readonly dir = mkdtempSync(join(tmpdir(), 'mcpose-hold-wrap-'));
   readonly effectsFile = join(this.dir, 'effects.jsonl');
   readonly controlFile = join(this.dir, 'control.json');
@@ -274,6 +274,37 @@ export class Bench {
     return find();
   }
 }
+
+/**
+ * Compiles the command for a test file and returns a function that sets up a
+ * bench. Every bench is closed after its test.
+ */
+export function useBenches(): (policy?: Partial<Policy>) => Bench {
+  // Every such test starts several processes, which is slow on a busy machine.
+  vi.setConfig({ testTimeout: 40_000, hookTimeout: 40_000 });
+  let build: ReturnType<typeof buildCommand>;
+  let benches: Bench[] = [];
+  beforeAll(() => {
+    build = buildCommand();
+  });
+  afterAll(() => build.remove());
+  afterEach(async () => {
+    const done = benches;
+    benches = [];
+    for (const bench of done) await bench.close();
+  });
+  return (policy) => {
+    const bench = new Bench(build.root, policy);
+    benches.push(bench);
+    return bench;
+  };
+}
+
+/** The parameters of a tool call. */
+export const calling = (name: string, args?: object) => ({
+  name,
+  ...(args && { arguments: args as Record<string, unknown> }),
+});
 
 /** The text of a tool result. */
 export function textOf(result: object): string {

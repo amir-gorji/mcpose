@@ -2,7 +2,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomId } from '../ids.js';
 import { isNestedAtMost } from '../json.js';
 import type { Keys } from '../keys.js';
-import type { RecordInput } from '../ledger/format.js';
 import {
   type Ledger,
   LedgerBusy,
@@ -19,6 +18,7 @@ import {
   type Policy,
 } from '../policy/schema.js';
 import { intentKey } from './intent-key.js';
+import { classify } from './outcome.js';
 
 /** One call that a client proposes. */
 export interface Proposal {
@@ -32,6 +32,7 @@ export interface Proposal {
 /** A tool result, as the client may see it. */
 type ToolResult = Readonly<Record<string, unknown>> & {
   readonly isError?: boolean | undefined;
+  readonly content?: readonly unknown[] | undefined;
 };
 
 /** A JSON-RPC error. */
@@ -212,15 +213,23 @@ export class Engine {
     // From here on the client cannot call it off: its timeout says nothing
     // about whether the call takes effect.
     const observation = await send({ cancellable: false });
+    const { outcome, detail } = classify(
+      observation,
+      entryOf(this.#options.policy.tools, proposal.tool)?.onReportedError,
+    );
     try {
-      await this.#record((tx) => this.#settle(tx, actionId, observation));
+      await this.#record((tx) =>
+        this.#settle(tx, actionId, observation, outcome, detail),
+      );
     } catch (error) {
       this.#options.stop(error as Error);
       return toolError(
         `The outcome of this call could not be recorded (action ${actionId}). It may have taken effect. Do not call it again; a person needs to check.`,
       );
     }
-    return replyTo(observation);
+    return outcome === 'unknown'
+      ? unknownReply(observation, actionId)
+      : replyTo(observation);
   }
 
   #commit(
@@ -283,24 +292,18 @@ export class Engine {
     tx: LedgerTransaction,
     actionId: string,
     observation: Observation,
+    outcome: 'succeeded' | 'failed' | 'unknown',
+    detail: string | undefined,
   ): void {
     const result =
       observation.seen === 'result' ? observation.result : undefined;
-    const outcome: Pick<
-      Extract<RecordInput, { kind: 'outcome' }>,
-      'outcome' | 'detail'
-    > = result !== undefined && result.isError !== true
-      ? { outcome: 'succeeded' }
-      : {
-          outcome: 'unknown',
-          detail: result === undefined ? observation.seen : 'reported-error',
-        };
     tx.append({
       kind: 'outcome',
       mode: this.#options.policy.mode,
       actionId,
       leg: 0,
-      ...outcome,
+      outcome,
+      ...(detail !== undefined && { detail }),
       settledBy: this.writer,
       ...(result !== undefined &&
         isStorable(result) && {
@@ -309,11 +312,17 @@ export class Engine {
     });
     tx.run(
       'UPDATE actions SET state = ?, detail = ?, settled_at = ? WHERE action_id = ?',
-      outcome.outcome,
-      outcome.detail ?? null,
+      outcome,
+      detail ?? null,
       this.#now(),
       actionId,
     );
+    if (outcome === 'failed') {
+      tx.run(
+        'UPDATE reservations SET released = 1 WHERE action_id = ?',
+        actionId,
+      );
+    }
   }
 
   /** The fields that every record about a call carries. */
@@ -347,33 +356,57 @@ const UNSTORABLE = 'its arguments are nested too deeply to be recorded';
 const isStorable = (value: unknown) => isNestedAtMost(MAX_DEPTH, value);
 
 function replyTo(observation: Observation): Reply {
+  if (observation.seen === 'error') return { error: observation.error };
+  return { result: resultOf(observation) };
+}
+
+/**
+ * What the server said, if anything, and then that nobody knows. The client
+ * must not take an error for proof that it can try again.
+ */
+function unknownReply(observation: Observation, actionId: string): Reply {
+  const said =
+    observation.seen === 'error'
+      ? errorResult(observation.error.message)
+      : resultOf(observation);
+  const warning = `The outcome of this call is unknown (action ${actionId}). It may have taken effect. Do not call it again; a person needs to check.`;
+  const content = [...(said.content ?? []), { type: 'text', text: warning }];
+  return { result: { ...said, content, isError: true } };
+}
+
+function resultOf(
+  observation: Exclude<Observation, { seen: 'error' }>,
+): ToolResult {
   switch (observation.seen) {
     case 'result':
-      return { result: observation.result };
-    case 'error':
-      return { error: observation.error };
+      return observation.result;
     case 'not-written':
-      return notSent('the connection to the server is closed');
+      return errorResult(
+        'This call was not sent: the connection to the server is closed.',
+      );
     case 'input-required':
-      return toolError(
+      return errorResult(
         'The server asked for more input. Tools that need input in mid-call are not supported.',
       );
     case 'timeout':
-      return toolError('The server did not answer in time.');
+      return errorResult('The server did not answer in time.');
     case 'disconnect':
-      return toolError(
+      return errorResult(
         'The connection to the server closed before it answered.',
       );
     case 'cancelled':
-      return toolError('The call was cancelled.');
+      return errorResult('The call was cancelled.');
     case 'unreadable':
-      return toolError('The server sent an answer that is not a tool result.');
+      return errorResult(
+        'The server sent an answer that is not a tool result.',
+      );
   }
 }
 
+const errorResult = (text: string): ToolResult => ({
+  content: [{ type: 'text', text }],
+  isError: true,
+});
+const toolError = (text: string): Reply => ({ result: errorResult(text) });
 const notSent = (why: string): Reply =>
   toolError(`This call was not sent: ${why}.`);
-
-function toolError(text: string): Reply {
-  return { result: { content: [{ type: 'text', text }], isError: true } };
-}

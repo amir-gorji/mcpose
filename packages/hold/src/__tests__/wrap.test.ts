@@ -5,51 +5,19 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { Client as FirstMajorClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport as FirstMajorTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
-import type { Policy } from '../policy/schema.js';
-import {
-  Bench,
-  buildCommand,
+  calling,
   COUNTING,
   SCRIPTED,
   textOf,
+  useBenches,
 } from './wrap.helpers.js';
 
-// Every test here starts several processes, which is slow on a busy machine.
-vi.setConfig({ testTimeout: 40_000, hookTimeout: 40_000 });
-
-let build: ReturnType<typeof buildCommand>;
-let benches: Bench[] = [];
-
-beforeAll(() => {
-  build = buildCommand();
-});
-afterAll(() => build.remove());
-afterEach(async () => {
-  const done = benches;
-  benches = [];
-  for (const bench of done) await bench.close();
-});
-
-function newBench(policy?: Partial<Policy>): Bench {
-  const bench = new Bench(build.root, policy);
-  benches.push(bench);
-  return bench;
-}
+const newBench = useBenches();
+type Bench = ReturnType<typeof newBench>;
 
 const id = (value: string) => ({ id: value });
-const calling = (name: string, args?: object) => ({
-  name,
-  ...(args && { arguments: args as Record<string, unknown> }),
-});
 
 describe('a client over stdio', () => {
   const info = { name: 'client', version: '0.0.0' };

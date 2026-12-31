@@ -45,6 +45,9 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
   That is the case when another process keeps the ledger locked for 5 seconds, when free space is below 64 MiB, or when the tool name is longer than 256 characters or the arguments are nested more than 1000 levels deep.
 - A client that gives up, disconnects or cancels does not cancel a call that has an intent.
   The wrapper waits for the answer, at most `defaults.upstreamTimeout`, and records it before it ends.
+- **An error is not proof that nothing happened.**
+  A call that ends in an error, a timeout or a lost connection is recorded as `unknown`, and the client is told not to repeat it.
+  It is recorded as `failed` only when it was never sent, when the server answered with the JSON-RPC code for an unknown method or invalid parameters, or when the tool's rule says `"onReportedError": "no-effect"` and the result is an error.
 - When the server's process ends, the wrapper ends too, so the client can start both again.
 - Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
   `_meta` is removed from requests and results, and progress notifications still arrive.

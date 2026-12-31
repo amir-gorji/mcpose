@@ -11,6 +11,7 @@ import { canonicalJson } from '../canonical.js';
 import { sha256Hex } from '../digest.js';
 import type { Observation } from '../engine/engine.js';
 import { version } from '../index.js';
+import { LONGEST_TIMER_MS } from '../policy/schema.js';
 
 /**
  * The server that is wrapped could not be started, or it is gone. The wrapper
@@ -21,6 +22,7 @@ export class UpstreamError extends Error {
 }
 
 interface CallOptions {
+  /** How long to wait for the answer, whatever the client's patience is. */
   readonly timeoutMs: number;
   /** Cancels the request at the upstream. Left out when nothing may. */
   readonly signal?: AbortSignal | undefined;
@@ -59,6 +61,12 @@ export interface Upstream {
 
 /** Long enough for a server that answers, and only then waits for a silent one. */
 const PROBE_TIMEOUT_MS = 10_000;
+
+/**
+ * After a pause of this process, its timers fire before it reads what arrived
+ * in the meantime. This leaves time to read an answer that is there already.
+ */
+const READ_GRACE_MS = 250;
 
 /** Starts the server as a child process and connects to it. */
 export async function connectUpstream(
@@ -120,6 +128,19 @@ export async function connectUpstream(
     definitionDigest: (tool) => digests.get(tool) ?? digestOf({ name: tool }),
     async call(params, { timeoutMs, signal, onProgress }) {
       if (!connected) return { seen: 'not-written' };
+      if (signal?.aborted) return { seen: 'cancelled' };
+
+      const request = new AbortController();
+      let ended: 'timeout' | 'cancelled' | undefined;
+      const end = (why: 'timeout' | 'cancelled') => {
+        ended ??= why;
+        request.abort();
+      };
+      const cancel = () => end('cancelled');
+      signal?.addEventListener('abort', cancel, { once: true });
+      let timer = setTimeout(() => {
+        timer = setTimeout(end, READ_GRACE_MS, 'timeout');
+      }, timeoutMs);
       try {
         // Not `callTool`: that checks the result against the output schema,
         // and a wrapper must not turn an answer into an error.
@@ -134,14 +155,20 @@ export async function connectUpstream(
             },
           },
           {
-            timeout: timeoutMs,
-            ...(signal && { signal }),
+            // The time limit is the one above, and not the SDK's own.
+            timeout: LONGEST_TIMER_MS,
+            signal: request.signal,
             ...(onProgress && { onprogress: onProgress }),
           },
         );
         return { seen: 'result', result };
       } catch (error) {
-        return observe(error, signal);
+        return ended && !ProtocolError.isInstance(error)
+          ? { seen: ended }
+          : observe(error);
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
       }
     },
     onToolsChanged: undefined,
@@ -174,7 +201,7 @@ export async function connectUpstream(
 }
 
 /** What an error from the SDK says about the call. */
-function observe(error: unknown, signal: AbortSignal | undefined): Observation {
+function observe(error: unknown): Observation {
   if (ProtocolError.isInstance(error)) {
     const { code, message, data } = error;
     return {
@@ -182,15 +209,12 @@ function observe(error: unknown, signal: AbortSignal | undefined): Observation {
       error: { code, message, ...(data !== undefined && { data }) },
     };
   }
-  if (signal?.aborted) return { seen: 'cancelled' };
   if (!SdkError.isInstance(error)) return { seen: 'unreadable' };
   switch (error.code) {
     case SdkErrorCode.NotConnected:
       return { seen: 'not-written' };
     case SdkErrorCode.ConnectionClosed:
       return { seen: 'disconnect' };
-    case SdkErrorCode.RequestTimeout:
-      return { seen: 'timeout' };
     case SdkErrorCode.UnsupportedResultType:
       return (error.data as { resultType?: unknown })?.resultType ===
         'input_required'

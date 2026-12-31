@@ -172,6 +172,90 @@ describe('a call with an intent', () => {
   );
 });
 
+describe('the end of a call', () => {
+  const WARNING =
+    /The outcome of this call is unknown \(action a-[0-9A-Z]{16}\)\. It may have taken effect\. Do not call it again; a person needs to check\.$/;
+  const reserve = () =>
+    ledger.transaction((tx) => {
+      const { action_id } = tx.get('SELECT action_id FROM actions')!;
+      tx.run(
+        `INSERT INTO reservations
+           (action_id, limit_id, scope_tag, amount, decimals, committed_at)
+         VALUES (?, 'l', 't', '1', 0, 0)`,
+        action_id as string,
+      );
+    });
+  const failure: Observation = {
+    seen: 'result',
+    result: { content: [{ type: 'text', text: 'no space' }], isError: true },
+  };
+
+  it.each<[Observation, string, string]>([
+    [failure, 'reported-error', 'no space'],
+    [
+      { seen: 'error', error: { code: -32603, message: 'boom' } },
+      'internal-error',
+      'boom',
+    ],
+    [{ seen: 'timeout' }, 'timeout', 'did not answer in time'],
+    [{ seen: 'disconnect' }, 'disconnect', 'closed before it answered'],
+    [{ seen: 'input-required' }, 'input-required', 'are not supported'],
+  ])('tells the client that %j is unknown', async (seen, detail, said) => {
+    const reply = await newEngine().call(propose('remove'), (options) => {
+      reserve();
+      return seeing(seen)(options);
+    });
+    const { content, isError } = (
+      reply as { result: { content: { text: string }[]; isError: boolean } }
+    ).result;
+    expect(isError).toBe(true);
+    expect(content[0]!.text).toContain(said);
+    expect(content.at(-1)!.text).toMatch(WARNING);
+    expect(bodies('outcome')).toEqual([
+      expect.objectContaining({ outcome: 'unknown', detail }),
+    ]);
+    const { actionId } = bodies('intent')[0]!;
+    expect(content.at(-1)!.text).toContain(actionId as string);
+    expect(ledger.get('SELECT released FROM reservations')).toEqual({
+      released: 0,
+    });
+  });
+
+  it.each<[Observation, object]>([
+    [
+      { seen: 'error', error: { code: -32602, message: 'bad id' } },
+      { error: { code: -32602, message: 'bad id' } },
+    ],
+    [{ seen: 'not-written' }, { result: { isError: true } }],
+    [failure, { result: (failure as { result: object }).result }],
+  ])('releases the reservation when %j is a failure', async (seen, reply) => {
+    const engine = newEngine({
+      policy: {
+        ...policy,
+        tools: {
+          remove: {
+            effect: 'change',
+            decision: 'allow',
+            onReportedError: 'no-effect',
+          },
+        },
+      },
+    });
+    const got = await engine.call(propose('remove'), (options) => {
+      reserve();
+      return seeing(seen)(options);
+    });
+    expect(got).toMatchObject(reply);
+    expect(JSON.stringify(got)).not.toContain('unknown');
+    expect(bodies('outcome')).toEqual([
+      expect.objectContaining({ outcome: 'failed' }),
+    ]);
+    expect(ledger.get('SELECT released FROM reservations')).toEqual({
+      released: 1,
+    });
+  });
+});
+
 it.each(['remove', 'look'])(
   'passes on a result of %s that is nested too deeply to be stored',
   async (tool) => {

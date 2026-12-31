@@ -95,6 +95,22 @@ describe('what the adapter sees', () => {
     expect(await call(to)).toMatchObject({ seen: 'result' });
   });
 
+  it('is nothing yet when the SDK would have given up', async () => {
+    const to = await connect();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const seen = vi.fn();
+      const done = call(to, { silent: true }, { timeoutMs: 90_000 }).then(seen);
+      await vi.advanceTimersByTimeAsync(89_999);
+      expect(seen).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_000);
+      await done;
+      expect(seen).toHaveBeenCalledWith({ seen: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is a cancellation by the client', async () => {
     const to = await connect();
     const signal = AbortSignal.timeout(100);
