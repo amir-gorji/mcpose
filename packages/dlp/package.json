@@ -1,6 +1,6 @@
 {
   "name": "@mcpose/dlp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Data-leak prevention middleware for mcpose: built-in PII and secret detection, response redaction, and a tool-call egress guard",
   "type": "module",
   "main": "./dist/index.js",

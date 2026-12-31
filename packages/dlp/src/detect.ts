@@ -95,7 +95,25 @@ function expandToken(text: string, start: number, end: number): Span {
 const PRIVATE_KEY =
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/g;
 
-const JWT = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{2,}(?:\.[A-Za-z0-9_-]*){1,3}/g;
+const JWT_RUN = /[A-Za-z0-9_-]+/g;
+const JWT_TAIL = /\.[A-Za-z0-9_-]{2,}(?:\.[A-Za-z0-9_-]*){1,3}/y;
+
+/**
+ * Calls `fn` for each JSON Web Token: `eyJ`, the rest of a header, and two
+ * to four more dotted parts. Tried once per run of token characters, not once
+ * per `eyJ`, because a run that repeats it would be rescanned every time.
+ */
+function eachJwt(text: string, fn: (start: number, end: number) => void): void {
+  JWT_RUN.lastIndex = 0;
+  for (let m = JWT_RUN.exec(text); m !== null; m = JWT_RUN.exec(text)) {
+    const at = m[0].indexOf('eyJ');
+    if (at === -1 || m[0].length - at < 8) continue;
+    JWT_TAIL.lastIndex = JWT_RUN.lastIndex;
+    if (!JWT_TAIL.test(text)) continue;
+    fn(m.index + at, JWT_TAIL.lastIndex);
+    JWT_RUN.lastIndex = JWT_TAIL.lastIndex;
+  }
+}
 
 /**
  * Credentials whose shape names their issuer. Each is anchored on a literal
@@ -141,6 +159,12 @@ const STRONG_PARTS = new Set([
   'secret',
   'credential',
   'credentials',
+  'pswd',
+  'dbpassword',
+  'userpassword',
+  'clientsecret',
+  'secretkey',
+  'privatekey',
 ]);
 
 /** Name parts that make a value a secret only when the value looks like one. */
@@ -155,6 +179,39 @@ const WEAK_PARTS = new Set([
   'cookie',
   'signature',
   'jwt',
+  'bearer',
+  'accesstoken',
+  'authtoken',
+  'refreshtoken',
+  'apitoken',
+  'accesskey',
+]);
+
+/** Name parts that turn a neighboring `key` into a credential. */
+const KEY_QUALIFIERS = new Set(['api', 'access', 'auth', 'signing']);
+
+/**
+ * Name parts that, beside nothing but `token` or `key`, name a position or
+ * a lookup and not a credential: `next_page_token`, `idempotencyKey`.
+ * Redacting one breaks the caller's next request instead of protecting it.
+ */
+const HANDLE_PARTS = new Set([
+  'page',
+  'pagination',
+  'next',
+  'continuation',
+  'cursor',
+  'sync',
+  'idempotency',
+  'cache',
+  'progress',
+  'object',
+  'row',
+  'issue',
+  'project',
+  'routing',
+  'dedup',
+  'deduplication',
 ]);
 
 /**
@@ -196,33 +253,102 @@ const DESCRIPTIVE_PARTS = new Set([
   'partition',
   'sort',
   'hint',
+  'ref',
+  'reference',
+  'arn',
 ]);
 
-/** Splits `AWS_ACCESS_KEY_ID` and `apiKey` alike into lowercase parts. */
+/**
+ * Parts that describe a secret only as the last word of the name:
+ * `password_updated_at`, `token_status`, `passwordLabel`.
+ */
+const DESCRIPTIVE_ENDINGS = new Set([
+  'at',
+  'date',
+  'time',
+  'timestamp',
+  'age',
+  'days',
+  'attempts',
+  'strength',
+  'status',
+  'state',
+  'label',
+  'title',
+  'description',
+  'placeholder',
+  'error',
+  'message',
+  'help',
+  'pattern',
+  'regex',
+  'rules',
+]);
+
+/**
+ * Splits `AWS_ACCESS_KEY_ID`, `apiKey`, and `password2` alike into lowercase
+ * parts, without the numbers.
+ */
 function nameParts(name: string): string[] {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .replace(/([A-Za-z])(\d)/g, '$1 $2')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((part) => part !== '');
+    .filter((part) => !/^\d*$/.test(part));
 }
 
-type NameClass = 'strong' | 'weak' | undefined;
+/**
+ * How much a name says about the value assigned to it.
+ *
+ * - `strong`: any real value is a secret.
+ * - `token`: a value that looks generated is, and so is a long number.
+ * - `weak`: a value that looks generated is.
+ * - `vague`: a bare `key`, which is a map key, an object path, or a ticket
+ *   number far more often than a credential, so the value must look random.
+ */
+type NameClass = 'strong' | 'token' | 'weak' | 'vague';
 
-function classifyName(name: string): NameClass {
-  const parts = nameParts(name);
-  if (parts.some((part) => DESCRIPTIVE_PARTS.has(part))) return undefined;
+/** True when the name says its value describes a secret. */
+function isDescriptive(parts: ReadonlyArray<string>): boolean {
+  return (
+    parts.some((part) => DESCRIPTIVE_PARTS.has(part)) ||
+    DESCRIPTIVE_ENDINGS.has(parts[parts.length - 1] ?? '')
+  );
+}
+
+function classifyParts(parts: ReadonlyArray<string>): NameClass | undefined {
+  if (isDescriptive(parts)) return undefined;
   if (parts.some((part) => STRONG_PARTS.has(part))) return 'strong';
-  // A bare `pass` is a test result more often than a password, so it only
-  // counts next to another part: db_pass, user_pass.
-  if (parts.length > 1 && parts.includes('pass')) return 'strong';
-  if (parts.some((part) => WEAK_PARTS.has(part))) return 'weak';
-  return undefined;
+  // A bare `pass` is a test result more often than a password, so alone it
+  // needs a value that looks like one, unlike db_pass or user_pw.
+  if (parts.includes('pass') || parts.includes('pw')) {
+    return parts.length > 1 ? 'strong' : 'weak';
+  }
+  if (!parts.some((part) => WEAK_PARTS.has(part))) return undefined;
+  if (parts.length === 1 && parts[0] === 'key') return 'vague';
+  if (
+    parts.some((part) => HANDLE_PARTS.has(part)) &&
+    parts.every(
+      (part) => HANDLE_PARTS.has(part) || part === 'token' || part === 'key',
+    )
+  ) {
+    return undefined;
+  }
+  return parts.includes('token') ||
+    parts.includes('apikey') ||
+    (parts.includes('key') && parts.some((part) => KEY_QUALIFIERS.has(part)))
+    ? 'token'
+    : 'weak';
 }
+
+const classifyName = (name: string): NameClass | undefined =>
+  classifyParts(nameParts(name));
 
 /** A value written where a secret goes, that is not one. */
 const PLACEHOLDER =
-  /^(?:\*+|x+|\.+|<[^>]*>?|\{\{.*|\$\{.*|\$[A-Za-z_]\w*|%\w+%|\[?redacted.*|null|none|nil|undefined|true|false|yes|no|required|optional|hidden|masked|changeme|string|empty|unset|n\/a|str|int|bool|boolean|float|number|bytes|object|any|char|varchar|text|(?:your|my|insert|replace|enter|put)[_-].*|.*[_-](?:here|placeholder))$/i;
+  /^(?:\*+|x+|\.+|<[^>]*>?|\{\{.*|\$\{.*|\$[A-Za-z_]\w*|%\w+%|\[?redacted.*|null|none|nil|undefined|true|false|yes|no|required|optional|hidden|masked|changeme|empty|unset|n\/a|(?:string|str|int|integer|bool|boolean|float|number|bytes|object|any|char|varchar|text)(?:\(\d+\)|\?| ?\| ?(?:null|none|undefined))?|(?:your|my|insert|replace|enter|put)[_-].*|.*[_-](?:here|placeholder))$/i;
 
 /**
  * Words that follow "password:" in prose. A plain word after a strong name
@@ -285,13 +411,44 @@ const PROSE_WORDS = new Set([
   'your',
 ]);
 
+const DATE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** A path of two or more segments: a `PWD`, or a secret kept in a file. */
+const PATH = /^(?:~|[A-Za-z]:)?(?:[/\\][\w.@ -]+){2,}[/\\]?$/;
+
+/** A header value, the one place a generated secret follows a space. */
+const AUTH_SCHEME = /^(?:bearer|basic|token|digest|apikey|aws4\S*)\s/i;
+
+/** True for a long value with no structure in it, in hex or mixed case. */
+function looksRandom(value: string): boolean {
+  if (/^[0-9a-f]{32,}$/i.test(value)) return true;
+  return (
+    value.length >= 16 &&
+    !/[\s.:]/.test(value) &&
+    /\d/.test(value) &&
+    /[a-z]/.test(value) &&
+    /[A-Z]/.test(value)
+  );
+}
+
+/**
+ * Drops trailing characters found in `chars`. A loop, because a pattern
+ * anchored only at the end is quadratic on a long run that stops short of it.
+ */
+function trimTrailing(value: string, chars: string): string {
+  let end = value.length;
+  while (end > 0 && chars.includes(value.charAt(end - 1))) end--;
+  return value.slice(0, end);
+}
+
 /**
  * True when a value has the texture of a generated secret instead of a word
  * or a number: long enough, and mixing character classes.
  */
 function looksSecret(value: string, minLength: number): boolean {
   if (value.length < minLength) return false;
-  if (/^\d+(?:[.,]\d+)?$/.test(value)) return false;
+  if (/^\d+(?:[.,]\d+)*$/.test(value)) return false;
+  if (DATE.test(value)) return false;
   if (/^https?:\/\//i.test(value)) return false;
   const tail = value.slice(1);
   return (
@@ -303,14 +460,22 @@ function looksSecret(value: string, minLength: number): boolean {
 
 function isSecretValue(
   value: string,
-  cls: 'strong' | 'weak',
+  cls: NameClass,
   codeLike: boolean,
 ): boolean {
   // "Password: required." ends a sentence; the full stop is not the value's.
-  const word = value.replace(/[.,;:!?]+$/, '');
+  const word = trimTrailing(value, '.,;:!?');
   if (PLACEHOLDER.test(value) || PLACEHOLDER.test(word)) return false;
-  if (cls === 'weak') return looksSecret(value, 8);
-  if (value.length < 3) return false;
+  if (cls === 'vague') return looksRandom(value);
+  if (cls !== 'strong') {
+    if (cls === 'token' && /^\d{10,}$/.test(value)) return true;
+    // A generated secret has no spaces, but a title or a signature does.
+    if (/\s/.test(value) && !value.includes('=') && !AUTH_SCHEME.test(value)) {
+      return false;
+    }
+    return looksSecret(value, 8);
+  }
+  if (value.length < 3 || PATH.test(value)) return false;
   if (codeLike || looksSecret(value, 4)) return true;
   return !PROSE_WORDS.has(word.toLowerCase());
 }
@@ -318,7 +483,11 @@ function isSecretValue(
 // name, optionally quoted, then ':' '=' ':=' or '=>', then a quoted or bare value
 // on the same line: in YAML a name followed by a line break opens a mapping.
 const ASSIGNMENT =
-  /(["']?)([A-Za-z][A-Za-z0-9_.-]{1,60})\1\s*(:=|=>|[:=])[^\S\n]*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|([^\s"'&;,]+))/g;
+  /(["']?)([A-Za-z][A-Za-z0-9_.-]{1,60})\1\s*(:=|=>|[:=])[^\S\n]*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|([^\s"'&;,]{1,1024}))/g;
+// A bare value is judged on its first 1024 characters and redacted to its end:
+// a value that turns out harmless is rescanned from inside, so an unbounded
+// one makes `a=a=a=` quadratic.
+const BARE_REST = /[^\s"'&;,]*/y;
 
 const BEARER = /\b(?:Bearer|Basic|Token)\s+([A-Za-z0-9._~+/=-]{8,})/g;
 
@@ -329,7 +498,7 @@ const SPOKEN_SECRET =
 // The same assignment inside a string that was itself escaped, as JSON
 // logged within JSON is: \"password\":\"value\".
 const ASSIGNMENT_ESCAPED =
-  /\\+["']([A-Za-z][A-Za-z0-9_.-]{1,60})\\+["']\s*[:=]\s*\\+["']([^"'\\\n]+)(?=\\+["'])/g;
+  /(?<!\\)\\+["']([A-Za-z][A-Za-z0-9_.-]{1,60})\\+["']\s*[:=]\s*\\+["']([^"'\\\n]+)(?=\\+["'])/g;
 
 const CLI_SECRET =
   /(?:^|\s)--?(?:password|passwd|token|secret|api-?key|access-?key)[ =]["']?([^\s"']+)/gi;
@@ -348,7 +517,7 @@ const NETRC = /\blogin\s+\S+\s+password\s+(\S+)/g;
 const SQL_PASSWORD = /\b(?:IDENTIFIED\s+BY|PASSWORD)\s+'([^'\n]{3,})(?=')/gi;
 
 // scheme://user:password@host
-const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]*:\/\/([^\s:@/]+:[^\s@/]+)@/gi;
+const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]{0,30}:\/\/([^\s:@/]+:[^\s@/]+)@/gi;
 
 function findCredentials(text: string, out: Span[]): Set<number> {
   /** Offsets of an '@' that ends URL userinfo, so it is not read as an email. */
@@ -373,17 +542,24 @@ function findCredentials(text: string, out: Span[]): Set<number> {
     if (cls === undefined) return resume();
     const quoted = m[4] ?? m[5];
     // A bare value can run into the bracket that closes the code around it.
-    const bare = (m[6] ?? '').replace(/[)\]}]+$/, '');
+    const bare = trimTrailing(m[6] ?? '', ')]}');
     const value = quoted ?? bare;
     // Quotes and '=' are how code and config assign; ':' alone is also prose.
     const codeLike = quoted !== undefined || m[3] !== ':';
     // An unquoted value with a call in it is an expression, not a literal.
     const expression = quoted === undefined && value.includes('(');
     if (expression || !isSecretValue(value, cls, codeLike)) return resume();
-    const trailing =
-      quoted === undefined ? (m[6] ?? '').length - bare.length : 1;
-    const end = m.index + m[0].length - trailing;
-    out.push({ kind: 'credential', start: end - value.length, end });
+    let end = m.index + m[0].length - 1;
+    let start = end - value.length;
+    if (quoted === undefined) {
+      start = m.index + m[0].length - (m[6] as string).length;
+      BARE_REST.lastIndex = m.index + m[0].length;
+      BARE_REST.test(text);
+      const whole = text.slice(start, BARE_REST.lastIndex);
+      end = start + trimTrailing(whole, ')]}').length;
+      ASSIGNMENT.lastIndex = BARE_REST.lastIndex;
+    }
+    out.push({ kind: 'credential', start, end });
   });
 
   each(ASSIGNMENT_ESCAPED, text, (m) => {
@@ -452,7 +628,7 @@ const PLACEHOLDER_EMAIL =
   /^(?:user|username|name|email|you|someone|yourname|your\.name|firstname\.lastname)@(?:example\.(?:com|org|net)|(?:your-?)?domain\.[a-z]+|[a-z0-9.-]+\.tld)$/i;
 
 const SPELLED_EMAIL =
-  /[A-Za-z0-9._%+-]{1,64}\s*(?:[[({]\s*at\s*[\])}]|\s+at\s+)\s*[A-Za-z0-9-]{1,63}(?:\s*(?:[[({]\s*dot\s*[\])}]|\s+dot\s+)\s*[A-Za-z0-9-]{1,63})+/gi;
+  /[A-Za-z0-9._%+-]{1,64}(?:\s*[[({]\s*at\s*[\])}]\s*|\s+at\s+)[A-Za-z0-9-]{1,63}(?:(?:\s*[[({]\s*dot\s*[\])}]\s*|\s+dot\s+)[A-Za-z0-9-]{1,63})+/gi;
 
 function findEmails(
   text: string,
@@ -837,7 +1013,7 @@ function findSplitKeys(text: string, out: Span[]): void {
     const joined = m[0].replace(/["'\s+]/g, '');
     const found: Span[] = [];
     findVendorKeys(joined, found);
-    each(JWT, joined, () => found.push({ kind: 'jwt', start: 0, end: 0 }));
+    eachJwt(joined, () => found.push({ kind: 'jwt', start: 0, end: 0 }));
     if (found.length === 0) return;
     out.push({ kind: 'api_key', start: m.index, end: m.index + m[0].length });
   });
@@ -1006,9 +1182,7 @@ function scan(
       end: m.index + m[0].length,
     });
   });
-  each(JWT, text, (m) => {
-    spans.push({ kind: 'jwt', start: m.index, end: m.index + m[0].length });
-  });
+  eachJwt(text, (start, end) => spans.push({ kind: 'jwt', start, end }));
   findVendorKeys(text, spans);
   const userinfoAt = findCredentials(text, spans);
   findEmails(text, spans, userinfoAt, unfolded);
@@ -1128,7 +1302,14 @@ const defaultReplacement = (kind: FindingKind): string =>
 
 /** Returns `text` with every finding replaced. */
 export function redact(text: string, options: RedactOptions = {}): string {
-  const findings = detect(text, options);
+  return replaceFindings(text, detect(text, options), options);
+}
+
+function replaceFindings(
+  text: string,
+  findings: ReadonlyArray<Finding>,
+  options: RedactOptions,
+): string {
   if (findings.length === 0) return text;
   const replacement = options.replacement ?? defaultReplacement;
   let out = '';
@@ -1148,9 +1329,242 @@ export interface RedactedValue {
   readonly findings: number;
 }
 
+// ---------------------------------------------------------------------------
+// Structured values
+// ---------------------------------------------------------------------------
+
+/** Singular forms, for a key that names a list: `passwords`, `api_keys`. */
+const SINGULAR: ReadonlyMap<string, string> = new Map([
+  ['passwords', 'password'],
+  ['passphrases', 'passphrase'],
+  ['passcodes', 'passcode'],
+  ['secrets', 'secret'],
+  ['tokens', 'token'],
+  ['apikeys', 'apikey'],
+  ['cookies', 'cookie'],
+  ['jwts', 'jwt'],
+]);
+
 /**
- * Redacts every string inside a JSON-like value: strings, array elements,
+ * Child names that say what a secret belongs to, inside an object that mixes
+ * the two: `credentials: { username, region, value }`. Not consulted under a
+ * password or a plural, where the children are names mapped to secrets.
+ */
+const CONTEXT_PARTS = new Set([
+  'user',
+  'username',
+  'login',
+  'account',
+  'owner',
+  'email',
+  'id',
+  'host',
+  'hostname',
+  'domain',
+  'port',
+  'region',
+  'database',
+  'db',
+  'provider',
+  'issuer',
+  'realm',
+  'scope',
+  'scopes',
+  'role',
+  'roles',
+  'service',
+  'env',
+  'environment',
+  'kind',
+  'method',
+  'source',
+  'note',
+  'notes',
+  'comment',
+]);
+
+/** JSON Schema words that sit under a property named like a secret. */
+const SCHEMA_PARTS = new Set(['enum', 'examples', 'comment']);
+
+/**
+ * Child names that hold the value itself, under a name too weak to cover the
+ * rest of its object: `session: { value }`, not `session: { device }`.
+ */
+const VALUE_PARTS = new Set([
+  'value',
+  'values',
+  'current',
+  'previous',
+  'old',
+  'new',
+  'next',
+  'raw',
+  'plain',
+  'plaintext',
+  'data',
+]);
+
+/** What an enclosing property name says about the values under it. */
+interface Scope {
+  readonly cls: NameClass;
+  /** True under a name whose object also holds what the secret is for. */
+  readonly mixed: boolean;
+  /** True for a plural, under which a lone number is a count. */
+  readonly plural: boolean;
+}
+
+/** The scope of the value at `parts`, given the scope it is nested in. */
+function scopeOf(
+  parts: ReadonlyArray<string>,
+  parent: Scope | undefined,
+): Scope | undefined {
+  const singular = parts.map((part) => SINGULAR.get(part) ?? part);
+  // `keys` alone is a list of property names, so it needs a qualifier.
+  if (singular[singular.length - 1] === 'keys') {
+    if (singular.some((part) => KEY_QUALIFIERS.has(part))) {
+      singular[singular.length - 1] = 'key';
+    }
+  }
+  const last = parts[parts.length - 1] ?? '';
+  const plural = last.endsWith('s') && !last.endsWith('ss');
+  const cls = classifyParts(singular);
+  if (cls !== undefined) {
+    return {
+      cls: cls === 'vague' && parent?.cls === 'strong' ? 'weak' : cls,
+      mixed:
+        parts.some((part) => /^credentials?$/.test(part)) ||
+        (!plural && !parts.some((part) => /^(?:pass|pwd|pw$)/.test(part))),
+      plural,
+    };
+  }
+  if (parent === undefined || isDescriptive(parts)) return undefined;
+  const inherits =
+    parent.cls === 'strong' || parent.cls === 'token'
+      ? !parts.some(
+          (part) =>
+            SCHEMA_PARTS.has(part) || (parent.mixed && CONTEXT_PARTS.has(part)),
+        )
+      : parts.every((part) => VALUE_PARTS.has(part));
+  return inherits ? { ...parent, plural: false } : undefined;
+}
+
+/** Names that are the cue an unformatted SSN or national phone number needs. */
+const CUE =
+  /\b(?:ssn|social security|phone|telephone|tel|mobile|cell|fax|sms|whatsapp)\b/;
+
+/** Findings the property name makes possible, as offsets into `text`. */
+function detectWithCue(
+  cue: string,
+  text: string,
+  options: DetectOptions,
+): Finding[] {
+  const prefix = cue + ': ';
+  return detect(prefix + text, options)
+    .filter(
+      ({ kind, start }) =>
+        (kind === 'national_id' || kind === 'phone') && start >= prefix.length,
+    )
+    .map(({ kind, start, end }) => ({
+      kind,
+      start: start - prefix.length,
+      end: end - prefix.length,
+    }));
+}
+
+/** {@link redactValue} plus what the egress guard needs from it. */
+export function redactTree(
+  value: unknown,
+  options: RedactOptions,
+  keep: {
+    /** Top-level properties left untouched. */
+    readonly skip?: ReadonlyArray<string>;
+    /** A string left untouched wherever it is a whole value. */
+    readonly literal?: string | undefined;
+  } = {},
+): RedactedValue {
+  const wantsCredential =
+    options.kinds === undefined || options.kinds.includes('credential');
+  let findings = 0;
+
+  const leaf = (
+    node: string | number,
+    scope: Scope | undefined,
+    cue: string | undefined,
+  ): unknown => {
+    if (node === keep.literal) return node;
+    const text = String(node);
+    let found = detect(text, options);
+    if (found.length === 0 && cue !== undefined) {
+      found = detectWithCue(cue, text, options);
+    }
+    if (
+      wantsCredential &&
+      scope !== undefined &&
+      isSecretValue(text.trim(), scope.cls, true)
+    ) {
+      const [first] = found;
+      const whole = first?.start === 0 && first.end === text.length;
+      found = [
+        {
+          kind: whole ? first.kind : 'credential',
+          start: 0,
+          end: text.length,
+        },
+      ];
+    }
+    if (found.length === 0) return node;
+    findings += found.length;
+    return replaceFindings(text, found, options);
+  };
+
+  const visit = (
+    node: unknown,
+    scope: Scope | undefined,
+    cue: string | undefined,
+    top: boolean,
+  ): unknown => {
+    if (typeof node === 'string' || typeof node === 'number') {
+      return leaf(node, scope, cue);
+    }
+    if (Array.isArray(node)) {
+      const items = scope && { ...scope, mixed: true, plural: false };
+      return node.map((item) => visit(item, items, cue, false));
+    }
+    if (node !== null && typeof node === 'object') {
+      return Object.fromEntries(
+        Object.entries(node).map(([key, child]) => {
+          if (top && keep.skip?.includes(key)) return [key, child];
+          const parts = nameParts(fold(key).text);
+          const inner = scopeOf(parts, scope);
+          // A number under a plural is how many there are, not one of them.
+          const counted = typeof child === 'number' && inner?.plural === true;
+          return [
+            key,
+            visit(
+              child,
+              counted ? undefined : inner,
+              CUE.exec(parts.join(' '))?.[0],
+              false,
+            ),
+          ];
+        }),
+      );
+    }
+    return node;
+  };
+  return { value: visit(value, undefined, undefined, true), findings };
+}
+
+/**
+ * Redacts every string and number inside a JSON-like value: array elements
  * and object property values, at any depth.
+ *
+ * Each value is scanned as text, and a value under a name that marks a secret
+ * (`password`, `apiKey`, `access_token`) is judged by the same rules as an
+ * assignment in text, so `{ password: 'x' }` and its JSON agree. The name also
+ * covers the elements of an array and the values of an object under it.
+ * Booleans, null, empty strings, placeholders, and values under a name that
+ * describes a secret (`secretName`, `max_tokens`) are left alone.
  *
  * A number is checked through its decimal text and replaced by the
  * redaction string when it matches, because a card number is as often sent
@@ -1163,25 +1577,5 @@ export function redactValue(
   options: RedactOptions = {},
   skip: ReadonlyArray<string> = [],
 ): RedactedValue {
-  let findings = 0;
-  const visit = (node: unknown, top: boolean): unknown => {
-    if (typeof node === 'string' || typeof node === 'number') {
-      const text = String(node);
-      const count = detect(text, options).length;
-      if (count === 0) return node;
-      findings += count;
-      return redact(text, options);
-    }
-    if (Array.isArray(node)) return node.map((item) => visit(item, false));
-    if (node !== null && typeof node === 'object') {
-      return Object.fromEntries(
-        Object.entries(node).map(([key, child]) => [
-          key,
-          top && skip.includes(key) ? child : visit(child, false),
-        ]),
-      );
-    }
-    return node;
-  };
-  return { value: visit(value, true), findings };
+  return redactTree(value, options, { skip });
 }

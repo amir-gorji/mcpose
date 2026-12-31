@@ -64,7 +64,7 @@ A composable middleware proxy for MCP servers, plus a suite of compliance packag
 
 **Trusted destination**: An entry on the egress guard's allowlist, matched literally as `exact` or `prefix`. Trusted means inside the intended boundary, not cleared to receive private data: arguments to a trusted destination are still scanned (ADR-0023). _Avoid_: "whitelist", "safe destination"
 
-**Egress guard**: The `@mcpose/dlp` request-side tool middleware. It refuses an egress tool call whose destination is not trusted, and redacts or refuses private data in the arguments of any call, emitting `POLICY_DENIED` with a `dlp:` rule id on `ctx.policy` (ADR-0023). _Avoid_: "firewall", "DLP filter", "approval gate"
+**Egress guard**: The `@mcpose/dlp` request-side tool middleware. It refuses an egress tool call whose destination is not trusted, refuses one whose trusted address carries private data in its query string, and redacts or refuses private data in the arguments of any call, emitting `POLICY_DENIED` with a `dlp:` rule id on `ctx.policy` (ADR-0023). _Avoid_: "firewall", "DLP filter", "approval gate"
 
 ### Sessions
 

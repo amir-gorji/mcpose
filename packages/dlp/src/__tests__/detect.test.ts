@@ -730,6 +730,25 @@ describe('detect: forms found by hold-out cases', () => {
   });
 });
 
+describe('detect: long values', () => {
+  it('redacts a bare secret of any length to its end', () => {
+    const long = 'aB3'.repeat(2_000);
+    expect(redact(`token=${long}) next`)).toBe(
+      'token=[REDACTED:CREDENTIAL]) next',
+    );
+    expect(redact(`token=${long}&page=2`)).toBe(
+      'token=[REDACTED:CREDENTIAL]&page=2',
+    );
+  });
+
+  it('redacts a token whose header repeats its own first letters', () => {
+    const jwt = j('eyJeyJhbGci', '.eyJzdWIi', '.c2ln');
+    expect(redact(`a ${jwt} b eyJhbGci.x`)).toBe(
+      'a [REDACTED:JWT] b eyJhbGci.x',
+    );
+  });
+});
+
 describe('detect: cost on hostile input', () => {
   // Inputs built to make a careless pattern backtrack: a long token with no
   // boundary in it, and long runs that almost match a detector.
@@ -739,6 +758,11 @@ describe('detect: cost on hostile input', () => {
     '4 '.repeat(40_000 * scale),
     'a + '.repeat(20_000 * scale),
     'a&#64;'.repeat(20_000 * scale),
+    'your-'.repeat(20_000 * scale),
+    'eyJ'.repeat(20_000 * scale),
+    'key='.repeat(20_000 * scale),
+    '\\'.repeat(60_000 * scale),
+    `x${' '.repeat(60_000 * scale)}x`,
   ];
   const cost = (inputs: string[]): number => {
     let best = Infinity;

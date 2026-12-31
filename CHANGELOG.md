@@ -2,17 +2,51 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Documentation**: the README and package READMEs describe mcpose as an audit, policy, and control plane for MCP, with response redaction as one worked example (#314).
+
+## [@mcpose/dlp 0.1.1] - 2026-12-31
+
+`@mcpose/dlp` 0.1.0 redacted less than its documentation said.
+Upgrade if you rely on it for structured results, for failed calls, or for prefix-matched destinations.
+
+### Added
+
+- `createEgressRuleCheck`: `listToolsMiddleware` that reports the tool names in an egress guard's configuration that match no listed tool.
+  The guard itself also warns once when a call looks like the namespaced form of a rule (#319).
+- The `dlp:secret-in-destination` rule id, on `EgressBlockRule` and `ctx.policy.ruleId` (#319).
+
+### Changed
+
+- A trusted destination that carries private data in its query string or fragment is refused.
+  Named by argument, it used to be forwarded unscanned, and derived by a function, it used to be forwarded with the address rewritten.
+  A destination derived by a function is refused for private data anywhere in it.
+  The part spelled out by the `trustedDestinations` entry is not scanned (#319).
+- A legacy `toolResult` is scanned, where it used to be returned untouched (#319).
+- With `nonText: 'keep'`, the readable fields of a kept block are scanned, and a resource link whose `uri` holds private data is dropped (#319).
+- In text as well as in structured data, a bare `key` is redacted only when its value looks random, and pagination tokens, idempotency keys, file paths, dates, and names such as `password_updated_at` are left alone (#319).
+
+### Fixed
+
+- A value under a telling property name (`password`, `token`, `apiKey`, and similar) in tool arguments or `structuredContent` is redacted, including numbers, array elements, and nested objects.
+  Only the same data sent as text used to be covered.
+  A redacted number becomes a string (#319).
+- The message, `data`, stack, and `cause` of an error thrown by a failed call are redacted, with the error's type and code kept.
+  Because the middleware runs inside audit, the audit event's `error` field now holds the redacted message too (#319).
+- Result keys the middleware does not know, `_meta` at every level, and the `uri` of an embedded resource are scanned (#319).
+- An encoded separator, a control character, or another disguised `..` segment no longer gets a destination past a trusted prefix (#319).
+- Several patterns took quadratic time on long repetitive input and are now linear (#319).
+
+## [@mcpose/dlp 0.1.0] - 2026-12-31
+
 ### Added
 
 - **`@mcpose/dlp` 0.1.0**: new package for data-leak prevention, with no runtime dependencies and `mcpose` 3.x as its only peer. See ADR-0023 (#313).
   - `detect`, `redact`, and `redactValue`: built-in detectors for email addresses, IP addresses, payment cards, IBANs, national identifiers, phone numbers, JWTs, vendor API keys, private keys, and assigned credentials, each confirmed by a checksum or structural rule where one exists, and seen through base64, hex, percent-encoding, homoglyphs, and split strings.
-  - `createRedactionMiddleware`: redacts every payload channel of a tool result, and drops content it cannot scan unless told to keep it.
+  - `createRedactionMiddleware`: redacts the text blocks, embedded resource text, and `structuredContent` of a tool result, and drops content it cannot scan unless told to keep it.
   - `createEgressGuard`: refuses a tool call whose destination is not on a trusted list, and redacts or refuses private data in the arguments of the calls it allows. A refusal is a `POLICY_DENIED` rejection with a `dlp:` rule id on `ctx.policy`, which `@mcpose/audit` records.
   - `bench/data-leakage`: adapters and committed scorecards for the public Drawerrr data-leakage benchmark.
-
-### Changed
-
-- **Documentation**: the README and package READMEs describe mcpose as an audit, policy, and control plane for MCP, with response redaction as one worked example (#314).
 
 ## [3.1.0] - 2026-10-19
 

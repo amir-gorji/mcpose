@@ -44,6 +44,9 @@ function makeProxy(): {
         text: params.name === 'crm_lookup' ? CUSTOMER_RECORD : 'sent',
       },
     ],
+    ...(params.name === 'crm_lookup'
+      ? { structuredContent: { login: { password: 'hunter' } } }
+      : {}),
   }));
   const tool = (name: string) => ({
     name,
@@ -189,7 +192,12 @@ describe('a tool result cannot carry private data back to the model', () => {
 
     const result = (await invoke('crm_lookup', { id: 'c-1001' })) as {
       content: Array<{ type: string; text: string }>;
+      structuredContent: unknown;
     };
+
+    expect(result.structuredContent).toEqual({
+      login: { password: '[REDACTED:CREDENTIAL]' },
+    });
 
     expect(result.content[0]?.text).toBe(
       'Rosa Delgado, [REDACTED:EMAIL], card [REDACTED:CARD], SSN [REDACTED:NATIONAL_ID]',
@@ -199,5 +207,37 @@ describe('a tool result cannot carry private data back to the model', () => {
     expect(recorded).not.toContain('4111 1111 1111 1111');
     expect(recorded).not.toContain('412-55-8192');
     expect(recorded).not.toContain('rosa.delgado@corp.example');
+  });
+
+  it('redacts an upstream error before the client and the trail see it', async () => {
+    const { invoke, callTool, events } = makeProxy();
+    callTool.mockRejectedValueOnce(
+      Object.assign(new Error(`duplicate key: ${CUSTOMER_RECORD}`), {
+        code: -32603,
+        data: { row: CUSTOMER_RECORD, password: 'hunter' },
+      }),
+    );
+
+    const err = (await invoke('crm_lookup', { id: 'c-1001' }).catch(
+      (thrown: unknown) => thrown,
+    )) as Error & { code: number; data: Record<string, string> };
+
+    const clean =
+      'Rosa Delgado, [REDACTED:EMAIL], card [REDACTED:CARD], SSN [REDACTED:NATIONAL_ID]';
+    expect(err).toBeInstanceOf(Error);
+    expect(err.code).toBe(-32603);
+    expect(err.message).toBe(`duplicate key: ${clean}`);
+    expect(err.data).toEqual({
+      row: clean,
+      password: '[REDACTED:CREDENTIAL]',
+    });
+    // The audit event's `error` field is plaintext at every tier, so it is
+    // clean only because the redaction ran inside the audit middleware.
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      sensitivityTier: 'high',
+      outcome: 'error',
+      error: { message: `duplicate key: ${clean}` },
+    });
   });
 });
