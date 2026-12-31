@@ -24,5 +24,8 @@ pnpm-lock.yaml
 # Benchmark scorecards, written by the external harness
 bench/**/results
 
+# Throwaway measurement code
+spikes/**
+
 # Markdown intentionally out of scope (avoid churn in CHANGELOG/README/docs)
 *.md

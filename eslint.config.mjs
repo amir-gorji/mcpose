@@ -16,6 +16,7 @@ export default tseslint.config(
       '**/.turbo/**',
       '**/*.js',
       '**/*.d.ts',
+      'spikes/**',
     ],
   },
 
