@@ -45,11 +45,8 @@
       "entry": ["src/index.ts", "src/cli.ts", "scripts/test.mjs"],
       "project": ["src/**/*.ts", "scripts/**/*.mjs"],
       "ignoreDependencies": [
-        "@mcpose/audit",
         "@modelcontextprotocol/client",
-        "@modelcontextprotocol/server",
-        "fast-check",
-        "mcpose"
+        "@modelcontextprotocol/server"
       ]
     },
     "examples": {
