@@ -24,6 +24,25 @@ The work is tracked in [issue #325](https://github.com/amir-gorji/mcpose/issues/
 
 Versions 0.x are experimental: anything may change between releases, the format of the trail included.
 
+## Keys
+
+No command creates or reads keys yet; this is the layout that the commands will use.
+
+| File in the state directory | Content | Mode |
+|---|---|---|
+| `keys/secret.key` | 32 random bytes, the source of every keyed value | 0600 |
+| `keys/signing.pem` | Ed25519 private key that seals the trail | 0600 |
+| `keys/signing.pub` | Its public key, all that a verifier needs | 0644 |
+
+- The three files are created together or not at all, and are never overwritten.
+- `MCPOSE_HOLD_SECRET_FILE` and `MCPOSE_HOLD_SIGNING_KEY_FILE` name files to read instead, for example ones mounted from a secret manager.
+  They hold a path, never the key itself.
+  The secret file is read as raw bytes, a trailing newline included, and needs at least 32 of them.
+- A private key file that group or others can access is refused.
+  Give it mode 0600 or 0400.
+- **Windows:** file modes are not supported in 0.x, so this check is skipped there.
+  Protect the state directory with its access control list.
+
 ## License
 
 MIT
