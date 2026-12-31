@@ -12,20 +12,6 @@
 
 **An audit, policy, and control plane for MCP.**
 
-> [!IMPORTANT]
-> **Known limits of the 3.x line**
->
-> - There is no approval step: a call is allowed or refused, and nothing waits for a person.
-> - Policy rules match roles and names, not arguments.
-> - There is no operator stop, so nothing refuses every call at once while the proxy runs.
-> - Over stdio there is no identity resolution, no call budget, and no audit chain.
-> - The shipped policy, consent, and audit middleware do not cover resource reads.
-> - An audit event is written after the call returns, so a process that stops during a call leaves no event for it.
-> - A session is bound to its credential only when you set `validateSession`.
-> - The proxy speaks the MCP revisions that the first major of the official SDK serves, up to 2025-11-25.
->
-> [`docs/claims.md`](./docs/claims.md) names the tests behind each protection claim on this page, and what they do not show.
-
 mcpose is a proxy that sits between an LLM client and one or more upstream MCP servers, so the calls an agent makes through it pass one place you control.
 There you can identify the caller, authorize the call, check for consent, control what data goes in and out, and record the outcome in a tamper-evident audit trail.
 The client sees an MCP server and the upstream sees an MCP client.
@@ -52,6 +38,20 @@ pnpm --filter mcpose-examples first-run
                         │  · audit trail and telemetry   │
                         └────────────────────────────────┘
 ```
+
+> [!IMPORTANT]
+> **Known limits of the 3.x line**
+>
+> - There is no approval step: a call is allowed or refused, and nothing waits for a person.
+> - Policy rules match roles and names, not arguments.
+> - There is no operator stop, so nothing refuses every call at once while the proxy runs.
+> - Over stdio there is no identity resolution, no call budget, and no audit chain.
+> - The shipped policy, consent, and audit middleware do not cover resource reads.
+> - An audit event is written after the call returns, so a process that stops during a call leaves no event for it.
+> - A session is bound to its credential only when you set `validateSession`.
+> - The proxy speaks the MCP revisions that the first major of the official SDK serves, up to 2025-11-25.
+>
+> [`docs/claims.md`](./docs/claims.md) names the tests behind each protection claim on this page, and what they do not show.
 
 ## The governed call path
 
