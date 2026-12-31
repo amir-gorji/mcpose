@@ -165,7 +165,7 @@ The signed manifest anchors the whole session, and high-tier payloads are encryp
 
 Each link is `HMAC(chainKey, canonicalJson({ domain, prevChainHash, event }))` over this field set:
 
-`id`, `startedAt`, `endedAt`, `sessionId?`, `delegatedFrom?`, `proxy`, `kind?`, `erasable?`, `identity`, `tool`, `duration_ms`, `outcome`, `sensitivityTier`, `rejectionReason?`, `error?`, `inputHash`, `outputHash`, `replayManifestPosition`.
+`id`, `startedAt`, `endedAt`, `sessionId?`, `delegatedFrom?`, `proxy`, `kind?`, `erasable?`, `identity`, `tool`, `duration_ms`, `outcome`, `sensitivityTier`, `rejectionReason?`, `ruleId?`, `error?`, `inputHash`, `outputHash`, `replayManifestPosition`.
 
 Optional fields are omitted from the preimage when absent, so events recorded before an optional field existed keep verifying unchanged (ADR-0012).
 `sensitivityTier` and `proxy` are required on every event and are therefore always present, which is why covering each of them amended format v2 in place rather than extending it (ADR-0015 and ADR-0019).
@@ -461,6 +461,11 @@ interface AuditEventBase {
    */
   rejectionReason?: RejectionReason;
   /**
+   * The rule named by the decision on ctx.policy, whether it allowed or refused the call.
+   * Absent when no decision was stamped or the decision names no rule.
+   */
+  ruleId?: string;
+  /**
    * Present when outcome is 'error', and never encrypted: what the call threw at the low and medium
    * tiers, or a fixed message at the high tier, where the thrown text is in outputEncrypted.
    */
@@ -473,6 +478,11 @@ interface AuditEventBase {
 ```
 
 </details>
+
+`ruleId` is the refusing rule when `rejectionReason` is `POLICY_DENIED`.
+With any other reason, a later layer refused a call that the named rule had allowed.
+`@mcpose/policy` stamps the ids of your own rules, and the `@mcpose/dlp` egress guard stamps ids that start with `dlp:`.
+The field is covered by the chain, so a verifier from a release before it was added reports an event that carries one as a mismatch: upgrade the verifier with, or before, the proxy.
 
 A missing `ctx.identity` degrades to an anonymous identity rather than failing the call.
 

@@ -38,8 +38,8 @@ Scanning the original alone misses trivially obfuscated values, and redacting th
 A new `RejectionReason` member was the alternative.
 It was rejected because the union is closed and `@mcpose/audit` keeps a compile-checked copy of it, so a new member is a change to the audit package, which stays behavior-neutral unless an issue asks otherwise.
 An egress refusal is a policy denial in the plain sense of the words, and the specific check is carried in `ctx.policy.ruleId` under a `dlp:` prefix, which cannot collide with a host's own rule ids by accident.
-The cost is that an audit event alone does not distinguish an RBAC denial from an egress refusal; `onDecision` and `ctx.policy` do.
-If that distinction is later needed on the chain, a dedicated reason is an additive change to core and audit.
+The cost was that an audit event alone did not distinguish an RBAC denial from an egress refusal.
+Amended by [#340](https://github.com/amir-gorji/mcpose/issues/340): the audit event now records the `ruleId`, so the `dlp:` prefix tells them apart on the chain.
 
 **Destination matching is literal, with one exception.**
 There is no case folding, decoding, or normalization, because each of those is a place where the guard and the tool behind it can disagree about what a string means.

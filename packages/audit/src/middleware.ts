@@ -714,6 +714,11 @@ function buildEvent(p: BuildParams): AuditEvent {
   const serializedInput = serializePayload(p.args);
   const serializedOutput = serializePayload(output);
 
+  // Read here, after the inner pipeline has settled, because the policy layer
+  // stamps its decision from inside (ADR-0017). A host may stamp its own, so
+  // anything but a usable id is left out rather than chained.
+  const ruleId: unknown = p.ctx.policy?.ruleId;
+
   const withoutChainHash = {
     id: p.ctx.requestId,
     startedAt: p.startedAt,
@@ -736,6 +741,7 @@ function buildEvent(p: BuildParams): AuditEvent {
     ...(p.rejectionReason !== undefined
       ? { rejectionReason: p.rejectionReason }
       : {}),
+    ...(typeof ruleId === 'string' && ruleId !== '' ? { ruleId } : {}),
     ...(error !== undefined ? { error } : {}),
     inputHash: payloadHash(serializedInput, hashSubkey),
     outputHash: payloadHash(serializedOutput, hashSubkey),

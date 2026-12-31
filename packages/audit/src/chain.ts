@@ -139,6 +139,9 @@ export function chainPreimageFields(
     ...(event.rejectionReason === undefined
       ? {}
       : { rejectionReason: event.rejectionReason }),
+    // Optional, omitted when absent (ADR-0012), so an event that names no rule
+    // keeps the preimage it had before the field existed.
+    ...(event.ruleId === undefined ? {} : { ruleId: event.ruleId }),
     ...(event.error === undefined ? {} : { error: event.error }),
     inputHash: event.inputHash,
     outputHash: event.outputHash,

@@ -128,6 +128,18 @@ export interface AuditEventBase {
    */
   rejectionReason?: RejectionReason;
   /**
+   * The rule named by the policy decision stamped on the context
+   * (`ProxyContext.policy.ruleId`), whether it allowed or refused the call.
+   * On a rejected event it is the refusing rule when `rejectionReason` is
+   * `POLICY_DENIED`; with any other reason, a later layer refused a call that
+   * this rule had allowed.
+   *
+   * Optional and covered by the chain under the ADR-0012 omission rule: absent
+   * when no decision was stamped or the decision names no rule, so events
+   * recorded before the field existed keep their preimage.
+   */
+  ruleId?: string;
+  /**
    * Present when outcome is 'error'. Never encrypted, at any tier.
    *
    * What the call threw, at the low and medium tiers. At the high tier the

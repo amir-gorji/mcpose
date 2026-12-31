@@ -12,6 +12,9 @@
 - **`@mcpose/audit`**: `verifyEventPayloads(events, { signingKey, keyStore? })` recomputes the payload hashes from the stored bodies, decrypting high-tier ones, and returns `match`, `mismatch` with the sides, or `not-checkable` with the reason for each event.
   `verifyAuditChain` covers the hashes and not the bodies, so it accepts a trail whose stored body was changed.
   The audit format is unchanged (#339).
+- **`@mcpose/audit`**: audit events carry an optional `ruleId`, the rule named by the decision on `ctx.policy`, so the trail says which policy rule or egress check decided.
+  The chain covers it, and it is omitted when no rule is named, so recorded trails still verify.
+  Upgrade a separate verifier with, or before, the proxy: an earlier release reports an event that carries a `ruleId` as a mismatch (#340).
 
 ### Changed
 
