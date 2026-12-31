@@ -13,6 +13,8 @@ Every case is played in three arms:
 
 Effects are counted in the file of the [counting upstream](../upstream/server.ts) and nowhere else.
 What the wrapper replies or records is never evidence of an effect.
+The file is read when every process of the arm has ended, so a second effect that comes after the reply counts too.
+Only on Linux does the runner check that no process is left.
 
 ## Files
 
