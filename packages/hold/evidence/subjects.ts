@@ -138,12 +138,15 @@ export function buildHold(): BuiltSubject {
   const run = async (setting: Setting, ...args: string[]) => {
     const child = spawn(process.execPath, [cli, ...args], {
       env: setting.env,
-      stdio: ['ignore', 'ignore', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
+    let stdout = '';
     let stderr = '';
+    child.stdout.on('data', (text) => (stdout += String(text)));
     child.stderr.on('data', (text) => (stderr += String(text)));
     const code = await new Promise((done) => child.once('close', done));
     if (code !== 0) throw new Error(`mcpose-hold ${args[0]}: ${stderr}`);
+    return stdout;
   };
   return {
     remove,
@@ -159,9 +162,23 @@ export function buildHold(): BuiltSubject {
         const { stateDir, upstream } = setting;
         await run(setting, 'init', '--state', stateDir, '--', ...upstream);
       },
-      activate: (setting) =>
-        run(setting, 'policy', 'activate', '--state', setting.stateDir),
+      async activate(setting) {
+        await run(setting, 'policy', 'activate', '--state', setting.stateDir);
+      },
       approvals: (setting) => internalApprovals(dist, setting),
+      async resolve(setting, to) {
+        const state = ['--state', setting.stateDir];
+        const list = await run(setting, 'resolve', '--list', ...state);
+        const open = [...list.matchAll(/^a-\w+/gm)].map(([id]) => id);
+        // With more than one, the case would not say which it means.
+        if (open.length !== 1) {
+          throw new Error(
+            `a call is resolved when 1 has an unknown outcome, and ${open.length} have`,
+          );
+        }
+        const how = [`--${to}`, '--note', 'evidence'];
+        await run(setting, 'resolve', open[0]!, ...how, ...state);
+      },
     },
   };
 }
