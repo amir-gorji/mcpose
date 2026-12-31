@@ -21,11 +21,13 @@ async function run(...args: string[]) {
     return true;
   });
   const before = process.exitCode;
+  const { emitWarning } = process;
   try {
     await import('../cli.js');
     return { stdout, stderr, exitCode: process.exitCode };
   } finally {
     process.exitCode = before;
+    process.emitWarning = emitWarning;
     vi.restoreAllMocks();
   }
 }

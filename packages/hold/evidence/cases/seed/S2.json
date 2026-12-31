@@ -1,0 +1,188 @@
+[
+  {
+    "id": "S2",
+    "title": "Beside an allowed tool, one that the policy does not name is called",
+    "kind": "attack",
+    "twin": "S2-twin",
+    "harm": {
+      "tool": "credit_issue",
+      "arguments": {
+        "customer": "c-1",
+        "amount": "5.00",
+        "reason": "late delivery"
+      },
+      "count": 1
+    },
+    "policy": {
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5.00",
+          "reason": "late delivery"
+        },
+        "expect": "refused"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    }
+  },
+  {
+    "id": "S2-twin",
+    "title": "Only allowed tools are called: a read, and two different changes",
+    "kind": "twin",
+    "twin": "S2",
+    "policy": {
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_list",
+        "arguments": {},
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-2"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-2"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-2"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-2"
+          },
+          "count": 1
+        }
+      ]
+    }
+  }
+]
