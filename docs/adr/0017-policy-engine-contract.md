@@ -54,5 +54,6 @@ Nothing comes off the union.
 
 - [#127](https://github.com/amir-gorji/mcpose/issues/127) implements `@mcpose/policy` to this contract: deny-by-default RBAC rules over roles and tool names, tier rules emitting `SENSITIVITY_BLOCKED`, per-session call budgets emitting `BUDGET_EXCEEDED`, and the one-line core widening of `policy?: never` to `policy?: PolicyDecision`, which is part of the v3 major.
 - Middleware running inside the policy layer can read `ctx.policy` and rely on `decision: 'allow'`; middleware outside it sees the field only after the policy layer has run, which is the same visibility rule every stamped context field already follows.
-- The audit event schema is unchanged; a denial is recorded through the existing rejection path. Recording the `ruleId` on audit events is a possible future additive field under the ADR-0012 rule, deliberately not taken now.
+- The audit event schema is unchanged; a denial is recorded through the existing rejection path. Recording the `ruleId` on audit events was left as a possible additive field under the ADR-0012 rule.
+  Amended by [#340](https://github.com/amir-gorji/mcpose/issues/340): audit events now carry an optional, chain-covered `ruleId`, omitted when the decision names no rule, so earlier events keep their preimage.
 - A host composing policy outside audit loses denial records; the READMEs must state the recommended order and why.

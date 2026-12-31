@@ -1,0 +1,1171 @@
+{
+  "recordedWith": "@mcpose/audit@3.1.0",
+  "now": "2026-01-02T03:04:05.678Z",
+  "recordings": [
+    {
+      "sessionId": "plaintext",
+      "erasable": false,
+      "calls": [
+        {
+          "tier": "low",
+          "name": "get_balance",
+          "args": {
+            "b": 1,
+            "a": {
+              "z": [1, null, "x"],
+              "y": true
+            }
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "12.50"
+              }
+            ]
+          }
+        },
+        {
+          "tier": "medium",
+          "name": "search",
+          "args": {
+            "q": "é☃"
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "three rows"
+              }
+            ]
+          }
+        },
+        {
+          "tier": "low",
+          "name": "get_balance",
+          "args": {},
+          "throw": {
+            "name": "TypeError",
+            "message": "row 7 rejected value 4000-recorded-marker"
+          }
+        },
+        {
+          "tier": "medium",
+          "name": "search",
+          "args": {
+            "q": "x"
+          },
+          "throw": {
+            "name": "Upstream failure: 503",
+            "message": "bad gateway"
+          }
+        },
+        {
+          "tier": "low",
+          "name": "get_balance",
+          "args": {
+            "a": 1
+          },
+          "throw": {
+            "name": "McpError",
+            "message": "refused by rule",
+            "data": {
+              "rejectionReason": "POLICY_DENIED"
+            }
+          }
+        },
+        {
+          "tier": "medium",
+          "name": "search",
+          "args": {
+            "a": 1
+          },
+          "result": {
+            "isError": true,
+            "content": [
+              {
+                "type": "text",
+                "text": "no such row"
+              }
+            ]
+          }
+        },
+        {
+          "tier": "low",
+          "kind": "prompt",
+          "name": "greeting",
+          "args": {
+            "who": "you"
+          },
+          "result": {
+            "messages": []
+          }
+        },
+        {
+          "tier": "medium",
+          "name": "search",
+          "args": {
+            "a": 2
+          },
+          "delegatedFrom": [
+            {
+              "sub": "agent-1",
+              "type": "agent",
+              "roles": ["trader"],
+              "claims": {
+                "desk": "fx"
+              },
+              "resolvedAt": "2026-01-02T03:00:00.000Z",
+              "source": "jwt"
+            }
+          ],
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "delegated"
+              }
+            ]
+          }
+        }
+      ],
+      "events": [
+        {
+          "id": "plaintext-0",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "get_balance",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "low",
+          "inputHash": "19885224a8f844f548eedadb362373b812b704ae724153c8779c487ca3fe4fbc",
+          "outputHash": "2ad6e95f767c8f68b55a6af3df1633f3ae0847bbca6c1b9c0dc7ac7b53bdf2b9",
+          "replayManifestPosition": 0,
+          "chainHash": "276b191824d6a469d980dfedb7933d5809cf2a314ac22b5fa412cc72f957ab77",
+          "inputRaw": {
+            "b": 1,
+            "a": {
+              "z": [1, null, "x"],
+              "y": true
+            }
+          },
+          "outputRaw": {
+            "content": [
+              {
+                "type": "text",
+                "text": "12.50"
+              }
+            ]
+          }
+        },
+        {
+          "id": "plaintext-1",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "search",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "medium",
+          "inputHash": "f2ea50c2e0c7e809fa815883fb3b332c70be808947156b768f0cf27ccddf73bb",
+          "outputHash": "5cbe5344005208534e47c7f30c8ce86a91d37d5ecb4f60f9c0b7d01033085b48",
+          "replayManifestPosition": 1,
+          "chainHash": "0c2b65dae20fa027785b666ec76ebbaccee2da06a309f9bef5c6a192928c2682",
+          "inputRaw": {
+            "q": "é☃"
+          },
+          "outputRaw": {
+            "content": [
+              {
+                "type": "text",
+                "text": "three rows"
+              }
+            ]
+          }
+        },
+        {
+          "id": "plaintext-2",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "get_balance",
+          "duration_ms": 0,
+          "outcome": "error",
+          "sensitivityTier": "low",
+          "error": {
+            "name": "TypeError",
+            "message": "row 7 rejected value 4000-recorded-marker"
+          },
+          "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "outputHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "replayManifestPosition": 2,
+          "chainHash": "38c724cd37dc0ed00cfd97c799385680c722e19905f7924e11d44eff9fd5a329",
+          "inputRaw": {}
+        },
+        {
+          "id": "plaintext-3",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "search",
+          "duration_ms": 0,
+          "outcome": "error",
+          "sensitivityTier": "medium",
+          "error": {
+            "name": "Upstream failure: 503",
+            "message": "bad gateway"
+          },
+          "inputHash": "a69fbbcf7209c6f659a75067c9fa03037c2ae23f55a6f854d5994209129bbbf6",
+          "outputHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "replayManifestPosition": 3,
+          "chainHash": "6290e1dcb56b1ea21b844ea24159f78faec35f8639a240398282c4117acf74b9",
+          "inputRaw": {
+            "q": "x"
+          }
+        },
+        {
+          "id": "plaintext-4",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "get_balance",
+          "duration_ms": 0,
+          "outcome": "rejected",
+          "sensitivityTier": "low",
+          "rejectionReason": "POLICY_DENIED",
+          "inputHash": "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862",
+          "outputHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "replayManifestPosition": 4,
+          "chainHash": "1ee02168478ef66d1248a6ce6c435381ecf806c1306656e94399e150e2b20649",
+          "inputRaw": {
+            "a": 1
+          }
+        },
+        {
+          "id": "plaintext-5",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "search",
+          "duration_ms": 0,
+          "outcome": "error",
+          "sensitivityTier": "medium",
+          "error": {
+            "name": "ToolError",
+            "message": "Tool result returned isError: true"
+          },
+          "inputHash": "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862",
+          "outputHash": "d41464989a252fc449858719e8fcefbbf81ea333ec7c27744869649e077baea8",
+          "replayManifestPosition": 5,
+          "chainHash": "73481946462e3ce372c02bddc8af349fa4b8d72f970e888d3ef9dc3c19196493",
+          "inputRaw": {
+            "a": 1
+          },
+          "outputRaw": {
+            "isError": true,
+            "content": [
+              {
+                "type": "text",
+                "text": "no such row"
+              }
+            ]
+          }
+        },
+        {
+          "id": "plaintext-6",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "kind": "prompt",
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "greeting",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "low",
+          "inputHash": "40d214f1769479f0afe5fa4cbc32551b5ce9e91c28ce64e52cdbd413d30646de",
+          "outputHash": "5e4ce7b36ba37b78a5d5f9fd08e6b7b54ba6879d651aa46ec9e1d6fa24ebe30a",
+          "replayManifestPosition": 6,
+          "chainHash": "e63a93a8cf75524e8ec48dc3bc2a57024dca9f3cc9be5b4d20f1227a36d49fa9",
+          "inputRaw": {
+            "who": "you"
+          },
+          "outputRaw": {
+            "messages": []
+          }
+        },
+        {
+          "id": "plaintext-7",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "plaintext",
+          "delegatedFrom": [
+            {
+              "sub": "agent-1",
+              "type": "agent",
+              "roles": ["trader"],
+              "claims": {
+                "desk": "fx"
+              },
+              "resolvedAt": "2026-01-02T03:00:00.000Z",
+              "source": "jwt"
+            }
+          ],
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "search",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "medium",
+          "inputHash": "7e8059f495589fcd981232cc11d00b00da3802c01d688fa1cf1f6bed6e5bb33c",
+          "outputHash": "431258e08e1afcbc6743c516f9a01d1963e5b97af501b496a7cfb192202e24ef",
+          "replayManifestPosition": 7,
+          "chainHash": "26e79a351440b7f9350e77d735f2a3865c78fb54996bcacef7c005bfb1e58eb1",
+          "inputRaw": {
+            "a": 2
+          },
+          "outputRaw": {
+            "content": [
+              {
+                "type": "text",
+                "text": "delegated"
+              }
+            ]
+          }
+        }
+      ],
+      "manifest": {
+        "sessionId": "plaintext",
+        "identity": {
+          "sub": "user-1",
+          "type": "human",
+          "roles": ["trader"],
+          "claims": {
+            "desk": "fx"
+          },
+          "resolvedAt": "2026-01-02T03:00:00.000Z",
+          "source": "jwt"
+        },
+        "proxy": {
+          "name": "recorder",
+          "version": "3.1.0"
+        },
+        "startedAt": "2026-01-02T03:04:05.678Z",
+        "closedAt": "2026-01-02T03:04:05.678Z",
+        "eventCount": 8,
+        "merkleRoot": "380a3883c1736647ee2600056f1729f24b56fc913b2af22721a957fca41e99d7",
+        "merkleProofs": [
+          {
+            "index": 0,
+            "siblings": [
+              "7c6ce9029e8311132dca137edf58c53f2cdb8d37a31d22566309feb0c3772c90",
+              "4ead0d4229822fe3db9ca75c89757a0367d5b901050d02d615d7768014782f5e",
+              "7f5ea3fb18612f1d5071f2178897d2b2532abc2f5aa2f5719e93633016b42b13"
+            ],
+            "directions": ["right", "right", "right"]
+          },
+          {
+            "index": 1,
+            "siblings": [
+              "c15ede66284f1e7448459557c5a66b42300885f2609f00600909af0aa9a338f9",
+              "4ead0d4229822fe3db9ca75c89757a0367d5b901050d02d615d7768014782f5e",
+              "7f5ea3fb18612f1d5071f2178897d2b2532abc2f5aa2f5719e93633016b42b13"
+            ],
+            "directions": ["left", "right", "right"]
+          },
+          {
+            "index": 2,
+            "siblings": [
+              "09f356730886fd91b751f922a4fcefd9e618b227f8f1978cd5f341b5b9539864",
+              "76271eb576024df118f178144a142d6d2c4f2a4a562bd4ef23126b576a5bd0f3",
+              "7f5ea3fb18612f1d5071f2178897d2b2532abc2f5aa2f5719e93633016b42b13"
+            ],
+            "directions": ["right", "left", "right"]
+          },
+          {
+            "index": 3,
+            "siblings": [
+              "b97ab84a0fe7a6627a44647cf3e017b0369faf198b46bb779b487d41909fee10",
+              "76271eb576024df118f178144a142d6d2c4f2a4a562bd4ef23126b576a5bd0f3",
+              "7f5ea3fb18612f1d5071f2178897d2b2532abc2f5aa2f5719e93633016b42b13"
+            ],
+            "directions": ["left", "left", "right"]
+          },
+          {
+            "index": 4,
+            "siblings": [
+              "f8063bb68e4fac3eab33d63e84bd031a0c5e64f15a7085482ef72fb736dc7728",
+              "3524ec1e3e9c92e47307fbbdc6b244f9ef90af59bf5b0a7d4cb6529168bd82a7",
+              "65b6a3e8336af3160b6ed0cd1180a6ede771e9aeb67e772d54891cb52eb62512"
+            ],
+            "directions": ["right", "right", "left"]
+          },
+          {
+            "index": 5,
+            "siblings": [
+              "d520d865069ef07af057ce873a41e123da6137b93efd477f08ef7538f784d0d9",
+              "3524ec1e3e9c92e47307fbbdc6b244f9ef90af59bf5b0a7d4cb6529168bd82a7",
+              "65b6a3e8336af3160b6ed0cd1180a6ede771e9aeb67e772d54891cb52eb62512"
+            ],
+            "directions": ["left", "right", "left"]
+          },
+          {
+            "index": 6,
+            "siblings": [
+              "da37ed5396d029ab6bf4090e11302b4e8b5113b7a4f2efcb0a913f4a5d376bb8",
+              "8035209b3426bb6eaa5f80e1500dcd0865c743cf0d3b79bd569dafe54c77b7f8",
+              "65b6a3e8336af3160b6ed0cd1180a6ede771e9aeb67e772d54891cb52eb62512"
+            ],
+            "directions": ["right", "left", "left"]
+          },
+          {
+            "index": 7,
+            "siblings": [
+              "2606e09239ccdf2bce29554e8b6bb565c1bc194fb425a20d874a5823aa123d1a",
+              "8035209b3426bb6eaa5f80e1500dcd0865c743cf0d3b79bd569dafe54c77b7f8",
+              "65b6a3e8336af3160b6ed0cd1180a6ede771e9aeb67e772d54891cb52eb62512"
+            ],
+            "directions": ["left", "left", "left"]
+          }
+        ],
+        "signedBy": "24da8b55c6576caa1c076120743474f22bf949a41dc7b140569cdab77c34cd1a",
+        "signature": "18c96f1f2fd35957c0c586763bed24b4b985ea48417c93631d7cb10a0ac852c9"
+      }
+    },
+    {
+      "sessionId": "encrypted",
+      "erasable": false,
+      "calls": [
+        {
+          "tier": "high",
+          "name": "transfer",
+          "args": {
+            "iban": "x",
+            "amount": 10
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "done"
+              }
+            ]
+          }
+        },
+        {
+          "tier": "high",
+          "name": "transfer",
+          "args": {
+            "amount": 11
+          },
+          "throw": {
+            "name": "TypeError",
+            "message": "row 7 rejected value 4000-recorded-marker"
+          }
+        },
+        {
+          "tier": "high",
+          "name": "transfer",
+          "args": {
+            "amount": 12
+          },
+          "throw": {
+            "name": "McpError",
+            "message": "refused by rule",
+            "data": {
+              "rejectionReason": "POLICY_DENIED"
+            }
+          }
+        },
+        {
+          "tier": "high",
+          "name": "transfer",
+          "args": {
+            "amount": 13
+          },
+          "result": {
+            "isError": true,
+            "content": []
+          }
+        },
+        {
+          "tier": "high",
+          "kind": "prompt",
+          "name": "report",
+          "args": {},
+          "result": {
+            "messages": []
+          }
+        },
+        {
+          "tier": "low",
+          "name": "get_balance",
+          "args": {
+            "a": 3
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        }
+      ],
+      "events": [
+        {
+          "id": "encrypted-0",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "encrypted",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "transfer",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "high",
+          "inputHash": "ad82e1f5118de8d0834fc3cf5b4d092ac700b58ef3ef8909448e9b08668ba71c",
+          "outputHash": "3d0bb1631ee40b7a49a5e1953016d1129cfd999654f819bdbfe8591ffbe67d04",
+          "replayManifestPosition": 0,
+          "chainHash": "3781bc55bbdca0b132cc61816b14078066ad6ed7b6892989fc8f6e35e438737e",
+          "inputEncrypted": "HL5IpsavwIk2Xf2nA1DqAN0do3ww6n967P1duZQuxE0JC2z8zhqv2ntnzIrOitnxOWqnEA==",
+          "outputEncrypted": "crCXyxC5IrbZhc3ef2eoJ+QdR+F3mb5K66AQ26Qo95p75NLKRt3LBxGPp6FB5N5W0adngCDflXc2bxxVwl2R5oEk/biw/mQ="
+        },
+        {
+          "id": "encrypted-1",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "encrypted",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "transfer",
+          "duration_ms": 0,
+          "outcome": "error",
+          "sensitivityTier": "high",
+          "error": {
+            "name": "TypeError",
+            "message": "row 7 rejected value 4000-recorded-marker"
+          },
+          "inputHash": "1dcb03dbb432a0fc253f1abc9c1f13e3b553bfff92d2f6015f8da9a97d3d692f",
+          "outputHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "replayManifestPosition": 1,
+          "chainHash": "a1ee2eece138eee7cd14ec9dc88972b5e9a70533c3492d68af3e699c07aecbe6",
+          "inputEncrypted": "1qiF9YRaxIrD02BY9ir0WGQGUV6YwPCk/lpoxrqe63hjk7vTRUha/WI=",
+          "outputEncrypted": "bfQplcRqmHCbokDSCxO1lVCqwu2/LbZkzABs6MH8Yto="
+        },
+        {
+          "id": "encrypted-2",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "encrypted",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "transfer",
+          "duration_ms": 0,
+          "outcome": "rejected",
+          "sensitivityTier": "high",
+          "rejectionReason": "POLICY_DENIED",
+          "inputHash": "70e1d28f6239e1afba2e3a3b9671674417e76f46126b75b9d5fe0436d752a013",
+          "outputHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+          "replayManifestPosition": 2,
+          "chainHash": "976b9e8748723a46377ef59d49612f7096d44a3e3426f54f959dd35a434ec7e1",
+          "inputEncrypted": "YjwNMOxtWAHzxQkg4x+GD1AA5JYuXEfrrOgXquenxWtxgzyxWWUTXo0=",
+          "outputEncrypted": "Zejiv4rBSE6bbW/NfgMjif5ZuXIgytd7hIAWvJC1Tj0="
+        },
+        {
+          "id": "encrypted-3",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "encrypted",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "transfer",
+          "duration_ms": 0,
+          "outcome": "error",
+          "sensitivityTier": "high",
+          "error": {
+            "name": "ToolError",
+            "message": "Tool result returned isError: true"
+          },
+          "inputHash": "b963514b08b1cc9a25add378bed5902719ccceaa2759717adb505e6c65bd6009",
+          "outputHash": "0875df5098ee4f37b95d2c8d4d7b81a9f93e49e6e34ae080591965b515c61a34",
+          "replayManifestPosition": 3,
+          "chainHash": "374b21608a462c9734ac2e0764a411ca75180fa09af858c3c74d5f9eecae1e39",
+          "inputEncrypted": "sr7eH0fFcj8hKSlxMqDEQQt0wXG4I665hPygXsGC7rbGglgbZbZ2xMg=",
+          "outputEncrypted": "b18kTbejgAZgpe9oyz3IHUL04jWajInqcWH4g1F6+aeZWYZ3Wo9OC4nxcRrCrSvnzen4/IWwMdok"
+        },
+        {
+          "id": "encrypted-4",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "encrypted",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "kind": "prompt",
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "report",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "high",
+          "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "outputHash": "5e4ce7b36ba37b78a5d5f9fd08e6b7b54ba6879d651aa46ec9e1d6fa24ebe30a",
+          "replayManifestPosition": 4,
+          "chainHash": "12ce61ca21483fbc3e09cb7df576c949420982b19cf19cd47bab33612400d657",
+          "inputEncrypted": "aw6Wmrk5MkOwr4KCExxea19uR2SGRK8IEemHeGGf",
+          "outputEncrypted": "R24AfgjXgvJ9YpKalfk58KTQvDLEihm4feV5bEn7csL2ncxSU5/Ytjn0lg=="
+        },
+        {
+          "id": "encrypted-5",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "encrypted",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "get_balance",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "low",
+          "inputHash": "70778ce01ad8d1a82c80a3500bee476f34651238edeb936c4a7b0161b1395169",
+          "outputHash": "3f37bdab4c4fe28015eca9328748da141141a75f7f73353d63f3d6c30d58c503",
+          "replayManifestPosition": 5,
+          "chainHash": "438dcf41d41d359b34767b7e9db2dac94be531663122f9ffe78372827dcc577d",
+          "inputRaw": {
+            "a": 3
+          },
+          "outputRaw": {
+            "content": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        }
+      ],
+      "manifest": {
+        "sessionId": "encrypted",
+        "identity": {
+          "sub": "user-1",
+          "type": "human",
+          "roles": ["trader"],
+          "claims": {
+            "desk": "fx"
+          },
+          "resolvedAt": "2026-01-02T03:00:00.000Z",
+          "source": "jwt"
+        },
+        "proxy": {
+          "name": "recorder",
+          "version": "3.1.0"
+        },
+        "startedAt": "2026-01-02T03:04:05.678Z",
+        "closedAt": "2026-01-02T03:04:05.678Z",
+        "eventCount": 6,
+        "merkleRoot": "e6531afd095b5282b572a36f788c15f95f0d8c6deb7adc166c417303425b393f",
+        "merkleProofs": [
+          {
+            "index": 0,
+            "siblings": [
+              "a89fe4ada5b7e7db57956b05da3955ffad94d489e62b3eeb9fdbc74ab0079026",
+              "ab15c4a7f4cf24302fa17f345cf2f075e34355ca142f647af84bcceeffc7c872",
+              "7eb438dab2f5570b25adb364c0cf4f5656d92e680f07cf6ed263738ce65ac403"
+            ],
+            "directions": ["right", "right", "right"]
+          },
+          {
+            "index": 1,
+            "siblings": [
+              "8aabf390a8af2649c413f7948bc6e01046bbeb111e6101fdc481e810eb6f1bd4",
+              "ab15c4a7f4cf24302fa17f345cf2f075e34355ca142f647af84bcceeffc7c872",
+              "7eb438dab2f5570b25adb364c0cf4f5656d92e680f07cf6ed263738ce65ac403"
+            ],
+            "directions": ["left", "right", "right"]
+          },
+          {
+            "index": 2,
+            "siblings": [
+              "9141a79e8395a5b11f806e914a1e3e2da51dc8cb898326cdf5e41647c79b092b",
+              "cc58eede47c871d1b283c43deee026dbb1bfcd414ba870df7852ab54dd7b60b2",
+              "7eb438dab2f5570b25adb364c0cf4f5656d92e680f07cf6ed263738ce65ac403"
+            ],
+            "directions": ["right", "left", "right"]
+          },
+          {
+            "index": 3,
+            "siblings": [
+              "852a1e64931d2f8d43bb60ef5ec90625f00de17d592da3f83c10429ccf70871f",
+              "cc58eede47c871d1b283c43deee026dbb1bfcd414ba870df7852ab54dd7b60b2",
+              "7eb438dab2f5570b25adb364c0cf4f5656d92e680f07cf6ed263738ce65ac403"
+            ],
+            "directions": ["left", "left", "right"]
+          },
+          {
+            "index": 4,
+            "siblings": [
+              "5019c66423682707a78f0123d0b08f80714a0e824c29d48f78cec5fc3021cc91",
+              "2ab1d3f97306a841ce5e7d2ead968d6ae48bbccfb736662acf600504bad57ed0",
+              "c00112339a34ad73b8786e227cf96f232ef8d038e44ac1e632f38ca0e556f702"
+            ],
+            "directions": ["right", "right", "left"]
+          },
+          {
+            "index": 5,
+            "siblings": [
+              "5e3030298487b9b895da9e2d3dba674317e8e70ddea0de3fabd4b4cd1e115e1c",
+              "2ab1d3f97306a841ce5e7d2ead968d6ae48bbccfb736662acf600504bad57ed0",
+              "c00112339a34ad73b8786e227cf96f232ef8d038e44ac1e632f38ca0e556f702"
+            ],
+            "directions": ["left", "right", "left"]
+          }
+        ],
+        "signedBy": "24da8b55c6576caa1c076120743474f22bf949a41dc7b140569cdab77c34cd1a",
+        "signature": "d46b4de576781745bdbd6f6f7b9ab88fcea41bc2d1a91bbe6ccacb6aaf230b62"
+      }
+    },
+    {
+      "sessionId": "erasable",
+      "erasable": true,
+      "calls": [
+        {
+          "tier": "low",
+          "name": "get_balance",
+          "args": {
+            "a": 1
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ]
+          }
+        },
+        {
+          "tier": "high",
+          "name": "transfer",
+          "args": {
+            "amount": 20
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "done"
+              }
+            ]
+          }
+        },
+        {
+          "tier": "high",
+          "name": "transfer",
+          "args": {
+            "amount": 21
+          },
+          "throw": {
+            "name": "TypeError",
+            "message": "row 7 rejected value 4000-recorded-marker"
+          }
+        }
+      ],
+      "events": [
+        {
+          "id": "erasable-0",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "erasable",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "erasable": true,
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "get_balance",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "low",
+          "inputHash": "63e8329477f6e46144dc6fa8271b21b52f9ec0f2d109a5ca1effbfc46c2768f6",
+          "outputHash": "76d9cedddef7fbf25eab73d77a649bda5996aa5efbf44727c2bb8e0482208557",
+          "replayManifestPosition": 0,
+          "chainHash": "aeba7efdc4b8e8ef93d5c662ecdf0d858939dfc1da8600dca6ef19bcfb26ba44",
+          "inputRaw": {
+            "a": 1
+          },
+          "outputRaw": {
+            "content": [
+              {
+                "type": "text",
+                "text": "1"
+              }
+            ]
+          }
+        },
+        {
+          "id": "erasable-1",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "erasable",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "erasable": true,
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "transfer",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "high",
+          "inputHash": "a1f77a6ecf8a7635cadc47576095c5f58d69913c14b89dd58023eacd68b3c83a",
+          "outputHash": "afd7bce50a46bc28fb1f0511d08752a1e4af31266fa6df0d98e111334df3b25f",
+          "replayManifestPosition": 1,
+          "chainHash": "da78265b2206b6950be02a2efd6a0a01d349f5d0638bd1f61edb0b0d3dc83fb0",
+          "inputEncrypted": "tAEu2kJ7J2WcHXYRSd0TuSbBZQFwEwybc7FiB2NZ4DDtW+lwAFvudD4=",
+          "outputEncrypted": "MCwAg5DfVcqb+nAMchsWptFtSoBW+ML0W9+8l67xrLrJ4NMTZEvKt+hy1Rq9KDVdCQrZWZ0UJq6Dpz4P2OwbTAO5Aun0M0Y="
+        },
+        {
+          "id": "erasable-2",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "sessionId": "erasable",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "erasable": true,
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "transfer",
+          "duration_ms": 0,
+          "outcome": "error",
+          "sensitivityTier": "high",
+          "error": {
+            "name": "TypeError",
+            "message": "row 7 rejected value 4000-recorded-marker"
+          },
+          "inputHash": "46ebc31016570f99bc992f531b011a14e48e5b799873c239b7d1d38d3c0d6098",
+          "outputHash": "cd69916c50ad4cb0e76706ee49209c8437a4ff8cdde096346e42e11c58742188",
+          "replayManifestPosition": 2,
+          "chainHash": "25282b9d9c7ec1e3df4cdcedfcdc5a9918a0d21e6ed5d8c4b44d0cc0e17bf9da",
+          "inputEncrypted": "MzE1OZN/GV8ZOwhphmhmeP6+509wYNFipWu1K3g+pYH1m1ZdjexOC1E=",
+          "outputEncrypted": "d3jdgEVKAAHn/6qSdb4nckglK0TIV3lB8bT4rjEpuNM="
+        }
+      ],
+      "manifest": {
+        "sessionId": "erasable",
+        "identity": {
+          "sub": "user-1",
+          "type": "human",
+          "roles": ["trader"],
+          "claims": {
+            "desk": "fx"
+          },
+          "resolvedAt": "2026-01-02T03:00:00.000Z",
+          "source": "jwt"
+        },
+        "proxy": {
+          "name": "recorder",
+          "version": "3.1.0"
+        },
+        "startedAt": "2026-01-02T03:04:05.678Z",
+        "closedAt": "2026-01-02T03:04:05.678Z",
+        "eventCount": 3,
+        "merkleRoot": "17d5e5951de7e4056b7a3326f01fa65d8c0c8afc5e9f6a1d7dfd2074bda25d55",
+        "merkleProofs": [
+          {
+            "index": 0,
+            "siblings": [
+              "afbcef2b1cd4a06c028a3834e06049b2a06872e8bf2634a06f77db345d749e73",
+              "25dc930063b1742f3891932b48f2f5a41f4752f34a52fc05d062f54d893f8adf"
+            ],
+            "directions": ["right", "right"]
+          },
+          {
+            "index": 1,
+            "siblings": [
+              "156318338acd04c2b704452150294a26fcd5ec97e6a3579183e0793b7299d630",
+              "25dc930063b1742f3891932b48f2f5a41f4752f34a52fc05d062f54d893f8adf"
+            ],
+            "directions": ["left", "right"]
+          },
+          {
+            "index": 2,
+            "siblings": [
+              "460eaf199c9ceac40cf4a0409e07c00ebb7d84dc157a2f254daba5269ff50f1f",
+              "395e6ae8c339b5ead7b7a4302f181be19c1f5dd01ade3684c15abbbe4f923f23"
+            ],
+            "directions": ["right", "left"]
+          }
+        ],
+        "signedBy": "24da8b55c6576caa1c076120743474f22bf949a41dc7b140569cdab77c34cd1a",
+        "signature": "7d2f05aaa1b78f867642ee5fb80286825855922019c7eb4cc6c2b70f2c44ee85"
+      }
+    },
+    {
+      "erasable": false,
+      "calls": [
+        {
+          "tier": "low",
+          "name": "get_balance",
+          "args": {
+            "a": 1
+          },
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "stdio"
+              }
+            ]
+          }
+        }
+      ],
+      "events": [
+        {
+          "id": "none-0",
+          "startedAt": "2026-01-02T03:04:05.678Z",
+          "endedAt": "2026-01-02T03:04:05.678Z",
+          "proxy": {
+            "name": "recorder",
+            "version": "3.1.0"
+          },
+          "identity": {
+            "sub": "user-1",
+            "type": "human",
+            "roles": ["trader"],
+            "claims": {
+              "desk": "fx"
+            },
+            "resolvedAt": "2026-01-02T03:00:00.000Z",
+            "source": "jwt"
+          },
+          "tool": "get_balance",
+          "duration_ms": 0,
+          "outcome": "success",
+          "sensitivityTier": "low",
+          "inputHash": "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862",
+          "outputHash": "5a4057de23dc215785769c43d7fb3501356f023333b911256e8dc5362fc3ecb9",
+          "replayManifestPosition": 0,
+          "chainHash": "54463fde8f08b222b9d291e8aaa146195afeb6a7cb9558af5768a2f486f4360b",
+          "inputRaw": {
+            "a": 1
+          },
+          "outputRaw": {
+            "content": [
+              {
+                "type": "text",
+                "text": "stdio"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

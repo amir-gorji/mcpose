@@ -165,7 +165,7 @@ The signed manifest anchors the whole session, and high-tier payloads are encryp
 
 Each link is `HMAC(chainKey, canonicalJson({ domain, prevChainHash, event }))` over this field set:
 
-`id`, `startedAt`, `endedAt`, `sessionId?`, `delegatedFrom?`, `proxy`, `kind?`, `erasable?`, `identity`, `tool`, `duration_ms`, `outcome`, `sensitivityTier`, `rejectionReason?`, `error?`, `inputHash`, `outputHash`, `replayManifestPosition`.
+`id`, `startedAt`, `endedAt`, `sessionId?`, `delegatedFrom?`, `proxy`, `kind?`, `erasable?`, `identity`, `tool`, `duration_ms`, `outcome`, `sensitivityTier`, `rejectionReason?`, `ruleId?`, `error?`, `inputHash`, `outputHash`, `replayManifestPosition`.
 
 Optional fields are omitted from the preimage when absent, so events recorded before an optional field existed keep verifying unchanged (ADR-0012).
 `sensitivityTier` and `proxy` are required on every event and are therefore always present, which is why covering each of them amended format v2 in place rather than extending it (ADR-0015 and ADR-0019).
@@ -180,7 +180,8 @@ An independently written verifier must track the current field set: one pinned t
 
 Stating the boundaries precisely is the point of an audit trail, so:
 
-- **Payloads are bound only by hash.** `inputHash` / `outputHash` commit to the payload; the raw and encrypted bodies themselves are not in the preimage.
+- **`error` is plaintext at every tier.** At the low and medium tiers it holds the name and message of what the call threw. At the high tier an upstream message could repeat the data the tier protects, so the event records a fixed message, keeps the name only when it is a plain identifier, and stores what was thrown as `{ thrownError: { name, message } }` in `outputEncrypted`. Events written before this rule keep their original text.
+- **Payloads are bound only by hash.** `inputHash` / `outputHash` commit to the payload; the raw and encrypted bodies themselves are not in the preimage, so `verifyAuditChain` accepts a trail whose stored body was changed. [`verifyEventPayloads`](#verification) compares each body with its hashes.
 - **The keyless assertions in `@mcpose/testing` do not prove authenticity.** They prove internal consistency, catching reordering, renumbering, duplication, head or middle deletion, and a swapped Merkle root. A forger who rewrites every event and regenerates the root and proofs produces a document they accept, and does not need the signing secret to do it, because the forger supplies the hashes. See [that package's README](https://www.npmjs.com/package/@mcpose/testing) for the per-assertion limits.
 - **Tail truncation leaves a valid prefix.** Head and middle deletion renumber everything after them and are caught; truncating the tail is not, so `assertAuditChainIntegrity` accepts it on its own. The manifest's `eventCount` is what catches it.
 
@@ -299,10 +300,11 @@ Only the root the key comes from changes.
 | `createInMemorySubjectKeyStore()` | Reference `SubjectKeyStore` for [erasable mode](#erasable-mode-cryptographic-erasure). **Not durable**: development and tests only. |
 | `verifyAuditChain(events, signingKey)` | **Keyed** chain verification: recomputes every `chainHash` and reports the first tampered index. An empty event list is invalid. A stored `chainHash` must be the exact lowercase hex string; a respelling is a mismatch. |
 | `verifyManifestSignature(manifest, signingKey)` | **Keyed** check of the full-manifest signature, in constant time. The stored `signature` must be the exact lowercase hex string; a respelling (uppercase, an appended character) does not verify, so an independent verifier that compares strings agrees with this one. |
+| `verifyEventPayloads(events, { signingKey, keyStore? })` | **Keyed** payload check: recomputes `inputHash` and `outputHash` from the stored bodies, decrypting high-tier ones, and returns `match`, `mismatch` with the sides, or `not-checkable` with the reason for each event. |
 | `computeMerkleRoot` · `computeMerkleProof` · `verifyMerkleProof` | Low-level Merkle helpers for independent verification. |
 | `canonicalJson` · `stableStringify` | The canonical serializations the format is defined over, exported so third parties can write their own verifier. |
 
-**Key types:** `AuditEvent` (`LowAuditEvent` \| `MediumAuditEvent` \| `HighAuditEvent`), `AuditEventBase`, `SensitivityTier`, `SensitivityResolverFn`, `SensitivityOverrideFn`, `SigningKeyProvider`, `SubjectKeyStore`, `SubjectKeyTombstone`, `AuditOptions`, `AuditMiddlewareHandle`, `ReplayManifest`, `MerkleProof`, `ChainVerification`.
+**Key types:** `AuditEvent` (`LowAuditEvent` \| `MediumAuditEvent` \| `HighAuditEvent`), `AuditEventBase`, `SensitivityTier`, `SensitivityResolverFn`, `SensitivityOverrideFn`, `SigningKeyProvider`, `SubjectKeyStore`, `SubjectKeyTombstone`, `AuditOptions`, `AuditMiddlewareHandle`, `ReplayManifest`, `MerkleProof`, `ChainVerification`, `PayloadVerification`, `VerifyEventPayloadsOptions`.
 
 ### `createAuditMiddleware(options)`
 
@@ -431,7 +433,7 @@ A discriminated union on `sensitivityTier`, sharing one base record.
 |---|---|
 | `'low'` | `inputRaw`, `outputRaw` (plaintext) |
 | `'medium'` | `inputRaw`, `outputRaw` (plaintext; use `high` if the arguments or the response audit sees may hold data you must not store in the clear) |
-| `'high'` | `inputEncrypted`, `outputEncrypted` (AES-256-GCM, per-event key) |
+| `'high'` | `inputEncrypted`, `outputEncrypted` (AES-256-GCM, per-event key; the output of a call that failed by throwing is `{ thrownError: { name, message } }`) |
 
 <details>
 <summary>Show the <code>AuditEventBase</code> schema</summary>
@@ -458,7 +460,15 @@ interface AuditEventBase {
    * recorded as outcome 'error' instead.
    */
   rejectionReason?: RejectionReason;
-  /** Present when outcome is 'error': what the upstream call threw. */
+  /**
+   * The rule named by the decision on ctx.policy, whether it allowed or refused the call.
+   * Absent when no decision was stamped or the decision names no rule.
+   */
+  ruleId?: string;
+  /**
+   * Present when outcome is 'error', and never encrypted: what the call threw at the low and medium
+   * tiers, or a fixed message at the high tier, where the thrown text is in outputEncrypted.
+   */
   error?: { name: string; message: string };
   inputHash: string;             // SHA-256 over a stable serialization, or a keyed HMAC when erasable
   outputHash: string;
@@ -468,6 +478,11 @@ interface AuditEventBase {
 ```
 
 </details>
+
+`ruleId` is the refusing rule when `rejectionReason` is `POLICY_DENIED`.
+With any other reason, a later layer refused a call that the named rule had allowed.
+`@mcpose/policy` stamps the ids of your own rules, and the `@mcpose/dlp` egress guard stamps ids that start with `dlp:`.
+The field is covered by the chain, so a verifier from a release before it was added reports an event that carries one as a mismatch: upgrade the verifier with, or before, the proxy.
 
 A missing `ctx.identity` degrades to an anonymous identity rather than failing the call.
 
@@ -502,15 +517,35 @@ Odd layers duplicate the last node, and `closeSession` never signs an empty mani
 ### Verification
 
 ```ts
-import { verifyAuditChain, verifyManifestSignature } from '@mcpose/audit';
+import {
+  verifyAuditChain,
+  verifyEventPayloads,
+  verifyManifestSignature,
+} from '@mcpose/audit';
 
 const result = await verifyAuditChain(events, signingKey);
-if (!result.valid) throw new Error(`Chain broken at index ${result.firstInvalidIndex}`);
+if (!result.valid) throw new Error(`Chain broken at index ${result.index}`);
 
 if (!(await verifyManifestSignature(manifest, signingKey))) {
   throw new Error('Manifest signature does not verify');
 }
+
+// One result per event, in order. Pass keyStore for events recorded in erasable mode.
+const payloads = await verifyEventPayloads(events, { signingKey, keyStore });
+const changed = payloads.flatMap((p, i) => (p.status === 'mismatch' ? [{ i, sides: p.sides }] : []));
 ```
+
+`verifyEventPayloads` closes the gap that the chain leaves by design: it says whether each stored body is the one its hashes were made from.
+What it does not prove:
+
+- **That the hashes are the recorded ones.** Only `verifyAuditChain` does, so run both; a `match` in a chain that does not verify means nothing.
+- **Why a high-tier body does not match.** A changed ciphertext and the wrong signing key both report `mismatch` on the sides they affect.
+- **Anything about an erased payload.** An erasable event whose subject key was destroyed is `not-checkable`, and so is one where both bodies were changed, because the two look the same without the key.
+- **That a payload survived your store.** The hash was made before the event was stored, so a value that JSON drops or alters, such as a function in a local tool's result, reports `mismatch` at the low and medium tiers.
+
+A full `SubjectKeyStore` creates a fresh key when it is asked for an erased subject.
+To check a trail without that side effect, pass `{ getOrCreate }` backed by a read-only lookup that rejects for an unknown subject.
+Reasons are fixed texts: they never contain key material or a provider's own error message.
 
 These are the **keyed** verifiers and the only ones that prove authenticity.
 Use them wherever the signing secret is available: a verification job, a compliance export, an incident investigation.

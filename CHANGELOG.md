@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@mcpose/audit`**: `verifyEventPayloads(events, { signingKey, keyStore? })` recomputes the payload hashes from the stored bodies, decrypting high-tier ones, and returns `match`, `mismatch` with the sides, or `not-checkable` with the reason for each event.
+  `verifyAuditChain` covers the hashes and not the bodies, so it accepts a trail whose stored body was changed.
+  The audit format is unchanged (#339).
+- **`@mcpose/audit`**: audit events carry an optional `ruleId`, the rule named by the decision on `ctx.policy`, so the trail says which policy rule or egress check decided.
+  The chain covers it, and it is omitted when no rule is named, so recorded trails still verify.
+  Upgrade a separate verifier with, or before, the proxy: an earlier release reports an event that carries a `ruleId` as a mismatch (#340).
+
 ### Changed
 
 - **Documentation**: the README and package READMEs describe mcpose as an audit, policy, and control plane for MCP, with response redaction as one worked example (#314).
@@ -11,6 +20,10 @@
   The client still receives the reason, and rejections raised by middleware need no change.
   Upgrade both packages: the audit fix relies on a mark that core sets.
   The audit format is unchanged. See ADR-0024 (#321).
+- **`@mcpose/audit`**: behaviour change. A high-tier event for a call that threw no longer copies the thrown message into its plaintext `error` field.
+  `error.message` is a fixed text, `error.name` is kept only when it is a plain identifier, and the thrown name and message are in the encrypted output as `{ thrownError: { name, message } }`.
+  A tool that reads messages from `error` must decrypt the output of high-tier events instead.
+  Low-tier and medium-tier events are unchanged, the audit format is unchanged, and recorded trails still verify (#337).
 
 ## [@mcpose/dlp 0.1.1] - 2026-12-31
 
@@ -86,11 +99,4 @@ Peer dependency ranges are unchanged, so every package in this set installs agai
 - **`@mcpose/audit`**: a governed call whose result is nullish, a primitive, or otherwise not a `CallToolResult` is recorded as an audit error, instead of producing no event or a success event under a manifest that still verified (#247, #259).
 - **`@mcpose/audit`**: `err.data.rejectionReason` is validated against the `RejectionReason` union, so an ordinary failure carrying an unknown reason is recorded as an `error` with its real message rather than as a governance rejection (#238).
 - **`@mcpose/otel`**: both spans are created against `ROOT_CONTEXT`, so an instrumented host no longer reparents them under its own trace or drops them through its sampling decision (#271).
-- **`@mcpose/store-redis`**: a `Last-Event-ID` cursor whose stream-id halves overflow 64 bits is reported as an unknown cursor instead of reaching `XRANGE` and surfacing as a 500 (#255).
-- **`@mcpose/store-redis`**: a fractional `ttlMs` is rounded up to whole milliseconds before `PEXPIRE`, which rejects a non-integer (#232).
-- **`@mcpose/store-postgres`**: an `onError` reporter that throws or rejects is contained, so a failed background prune can no longer end the process (#248).
-
-## [3.0.0] - 2026-09-26
-
-All eight packages ship together in this release.
-... (+162 lines) [see remaining: rtk proxy git show 'HEAD:CHANGELOG.md' | tail -n +90]
+... (+8 lines) [see remaining: rtk proxy git show 'HEAD:CHANGELOG.md' | tail -n +89]
