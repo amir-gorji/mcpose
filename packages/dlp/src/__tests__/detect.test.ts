@@ -731,15 +731,34 @@ describe('detect: forms found by hold-out cases', () => {
 });
 
 describe('detect: cost on hostile input', () => {
-  it('stays fast on a long token with no boundary in it', () => {
-    const blob = 'A1b2'.repeat(60_000);
-    const started = performance.now();
-    detect(`${blob}@`);
-    detect('1.'.repeat(40_000));
-    detect('4 '.repeat(40_000));
-    detect('a + '.repeat(20_000));
-    expect(performance.now() - started).toBeLessThan(2000);
-  });
+  // Inputs built to make a careless pattern backtrack: a long token with no
+  // boundary in it, and long runs that almost match a detector.
+  const hostile = (scale: number): string[] => [
+    `${'A1b2'.repeat(60_000 * scale)}@`,
+    '1.'.repeat(40_000 * scale),
+    '4 '.repeat(40_000 * scale),
+    'a + '.repeat(20_000 * scale),
+    'a&#64;'.repeat(20_000 * scale),
+  ];
+  const cost = (inputs: string[]): number => {
+    let best = Infinity;
+    for (let run = 0; run < 3; run++) {
+      const started = performance.now();
+      for (const input of inputs) detect(input);
+      best = Math.min(best, performance.now() - started);
+    }
+    return best;
+  };
+
+  // A wall-clock limit fails on a slow runner and passes on a fast one
+  // whatever the algorithm does. The ratio between two sizes does neither:
+  // four times the input costs about 4x when the scan is linear and about
+  // 16x when it is quadratic.
+  it('grows linearly with the input, not quadratically', () => {
+    const small = cost(hostile(0.25));
+    const large = cost(hostile(1));
+    expect(large / small).toBeLessThan(10);
+  }, 120_000);
 });
 
 describe('classes found by the fourth hold-out set', () => {
