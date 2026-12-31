@@ -69,11 +69,18 @@ Two invariants are load-bearing and must never silently break:
 
 A report that demonstrates either invariant is bypassed is high severity.
 
+## Allow tools rather than block them
+
+Without `allowedTools`, every tool that is not hidden is offered and forwarded, including one that the upstream adds after you reviewed its catalog.
+Set `allowedTools` to the tools you reviewed: any other is absent from `tools/list` and refused with `TOOL_HIDDEN`, and the next major works that way by default ([ADR-0027](./docs/adr/0027-allowed-tools-and-a-closed-default.md)).
+It matches names, not behavior, so an upstream that changes what an allowed tool does is outside its reach.
+
 ## Hidden tools and dispatcher (meta) tools
 
 A name-only `hiddenTools` array cannot see through a dispatcher: an upstream meta-tool that takes the real tool name as an argument, such as `execute_sentry_tool({ name, arguments })`.
 Hiding `update_issue` by name does nothing against `execute_sentry_tool({ name: 'update_issue' })`.
 If your upstream exposes a dispatcher, pass a `HiddenToolPredicate`; `dispatcherAwareBlock` covers the common case and fails closed on malformed target arguments ([ADR-0006](./docs/adr/0006-hidden-tools-accept-a-predicate.md)).
+The same holds for `allowedTools`: a list that names the dispatcher allows every target behind it, and `dispatcherAwareAllow` checks the target.
 
 ## The tool catalog is an egress channel
 

@@ -9,6 +9,12 @@
   - `createRedactionMiddleware`: redacts every payload channel of a tool result, and drops content it cannot scan unless told to keep it.
   - `createEgressGuard`: refuses a tool call whose destination is not on a trusted list, and redacts or refuses private data in the arguments of the calls it allows. A refusal is a `POLICY_DENIED` rejection with a `dlp:` rule id on `ctx.policy`, which `@mcpose/audit` records.
   - `bench/data-leakage`: adapters and committed scorecards for the public Drawerrr data-leakage benchmark.
+- **`mcpose`**: `allowedTools` on `ProxyOptions`, a list of exposed tool names or a predicate, makes the proxy closed: only an allowed tool exists for the client.
+  Any other is left out of `tools/list` and refused with `TOOL_HIDDEN`, on every path where a hidden tool is, and also when middleware re-routes a call to it.
+  `dispatcherAwareAllow` applies the list to the targets of dispatcher tools.
+  Without the option nothing changes in 3.x. The next major is closed by default. See ADR-0027 (#345).
+- **`mcpose`**: `onError` on `ProxyOptions`, for problems with the configuration that show only while the proxy runs, such as an allowed name that matches no listed tool.
+  `startHttpProxy` uses it when `HttpProxyOptions.onError` is not set (#345).
 
 ### Changed
 

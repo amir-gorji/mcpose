@@ -33,7 +33,7 @@ export interface DispatcherAwareBlockOptions {
  * Traversing a non-object, an array, or a prototype key (e.g.
  * `constructor`) resolves to `undefined` — the caller fails closed.
  */
-function resolveArgPath(
+export function resolveArgPath(
   args: Readonly<Record<string, unknown>>,
   path: string,
 ): unknown {

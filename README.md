@@ -247,16 +247,31 @@ For each tool or resource, mcpose picks exactly one path:
 
 | Path | Option | Behavior |
 |---|---|---|
-| **Hidden** | `hiddenTools` / `hiddenResources` | Omitted from list responses, and rejected at call time with `TOOL_HIDDEN` / `RESOURCE_HIDDEN`. `hiddenTools` also takes a predicate, so a dispatcher (meta-tool) cannot reach a hidden tool by argument; see `dispatcherAwareBlock`. |
+| **Hidden** | not on `allowedTools`, or on `hiddenTools` / `hiddenResources` | Omitted from list responses, and rejected at call time with `TOOL_HIDDEN` / `RESOURCE_HIDDEN`. Both tool options also take a predicate, so a dispatcher (meta-tool) cannot reach a hidden tool by argument; see `dispatcherAwareAllow` and `dispatcherAwareBlock`. |
 | **Pass-through** | `passThroughTools` / `passThroughResources` | Forwarded to the upstream untouched. Transforming middleware is skipped. |
 | **Local** | `localTools` | Served by the proxy itself instead of the upstream, still through the full `toolMiddleware` pipeline. Hidden beats local; local beats an upstream tool of the same name; pass-through does not apply. |
 | **Middleware** | everything else | Routed through the full `toolMiddleware` / `resourceMiddleware` pipeline. A `prompts/get` call runs the `promptMiddleware` pipeline the same way. |
+
+**Close the proxy with `allowedTools`.**
+Without it, every tool that nobody hid is offered and forwarded, a tool that the upstream adds next month included.
+With it, only the tools you list exist for the client:
+
+```ts
+await startProxy(backend, {
+  name: 'my-proxy',
+  allowedTools: ['search', 'get_issue'], // everything else is hidden; [] allows nothing
+});
+```
+
+A tool must be allowed *and* not hidden, whether it is an upstream tool, a pass-through tool, or a local one.
+The next major is closed by default, so a proxy that sets `allowedTools` today already runs the way that one will.
+The list compares names exactly and refuses a wildcard at startup; see [`allowedTools`](./packages/core/README.md#proxy-options-proxyoptions) for groups and dispatchers, and [ADR-0027](./docs/adr/0027-allowed-tools-and-a-closed-default.md) for the decision.
 
 Three consequences worth knowing up front:
 
 - A hidden tool is rejected *inside* the pipeline, so observing middleware such as audit still records the attempt.
   The upstream is never called.
-- A tool listed in both `hiddenTools` and `passThroughTools` stays hidden.
+- A tool listed in both `hiddenTools` and `passThroughTools` stays hidden, and so does a pass-through tool that is not on `allowedTools`.
 - Pass-through skips *transforming* middleware only.
   Middleware wrapped in `markPassThroughObserver()` still runs, which is how audit and telemetry keep full coverage.
   The middleware from `createAuditMiddleware` is wrapped for you.
@@ -344,7 +359,7 @@ End to end, mcpose:
 - relays upstream progress updates back to the client,
 - advertises and fans out list-changed notifications when the upstream supports them,
 - forwards `prompts/list` as-is when the upstream supports prompts, and runs `prompts/get` through `promptMiddleware`,
-- applies `hiddenTools` filtering both before *and* after `listToolsMiddleware`, so middleware cannot re-add a hidden tool.
+- applies `allowedTools` and `hiddenTools` filtering both before *and* after `listToolsMiddleware`, so middleware cannot re-add a hidden tool.
 
 One deliberate exception to transparency, in both directions: `params._meta` is stripped from every forwarded request, and top-level `_meta` from every upstream result, by default.
 Clients put correlation identifiers in request `_meta` (`traceparent`, `vscode/conversationId`) and the upstream is frequently a third party; upstreams stamp their own into result `_meta` (the SDK stamps `io.modelcontextprotocol/related-task`) and the client is a third party to those.
@@ -355,7 +370,7 @@ See [ADR-0008](./docs/adr/0008-strip-request-meta.md) and [ADR-0009](./docs/adr/
 
 ### Identity, policy, consent, and audit together
 
-A governed endpoint over HTTP: the caller is identified once per session, policy decides what they may do, the consent gate checks your consent source, and audit records every call, refused ones included.
+A governed endpoint over HTTP: only the listed tools exist for the client, the caller is identified once per session, policy decides what they may do, the consent gate checks your consent source, and audit records every call, refused ones included.
 
 ```ts
 import { startHttpProxy } from 'mcpose';
@@ -392,6 +407,8 @@ await startHttpProxy(
   backend,
   {
     name: 'my-proxy',
+    // Any other tool is neither listed nor reachable, whatever the upstream adds.
+    allowedTools: ['search', 'transfer'],
     // The last element is outermost: audit wraps policy, which wraps consent.
     toolMiddleware: [consent.middleware, policy.middleware, audit.middleware],
     promptMiddleware: [
@@ -433,7 +450,7 @@ const enrichDescriptions: ListToolsMiddleware = async (req, next) => {
 };
 ```
 
-`hiddenTools` stays authoritative: filtering is applied after this middleware too, so it cannot re-add a hidden tool.
+`allowedTools` and `hiddenTools` stay authoritative: filtering is applied after this middleware too, so it cannot re-add a hidden tool.
 
 For the common security case, the shipped `sanitizeToolDescriptions()` middleware strips URLs and configured patterns from tool and schema descriptions, because the catalog is an egress channel into model context ([ADR-0010](./docs/adr/0010-tool-catalog-egress-sanitizer.md)):
 
@@ -513,7 +530,7 @@ Runnable, commented examples live in [`examples/`](./examples/).
 
 | Example | What it shows | Needs an upstream? |
 |---|---|---|
-| [`governance-proxy.ts`](./examples/governance-proxy.ts) | `hiddenTools`, `passThroughTools`, and `onTelemetry`, against a mock backend. | No |
+| [`governance-proxy.ts`](./examples/governance-proxy.ts) | `allowedTools`, `hiddenTools`, `passThroughTools`, and `onTelemetry`, against a mock backend. | No |
 | [`pii-redaction-audit.ts`](./examples/pii-redaction-audit.ts) | A response-transforming middleware (redaction) composed with audit over HTTP/SSE, with per-session identity. | Yes |
 | [`oauth-upstream-client.ts`](./examples/oauth-upstream-client.ts) | Connecting to an OAuth-protected upstream: dynamic registration, PKCE, persisted tokens with refresh. | Yes, OAuth-capable |
 

@@ -1,13 +1,15 @@
 /**
  * Governance proxy: tool visibility and telemetry with a mock backend.
  *
- * This example demonstrates mcpose's governance features: hiding tools,
- * passing tools straight through the pipeline, and emitting telemetry on
- * every call, without requiring an external MCP server.
+ * This example demonstrates mcpose's governance features: allowing only the
+ * tools you list, hiding tools, passing tools straight through the pipeline,
+ * and emitting telemetry on every call, without requiring an external MCP
+ * server.
  *
  * Architecture:
  *   LLM client → mcpose proxy (mock backend)
  *                  │
+ *                  ├── not allowedTools  : does not exist for the client
  *                  ├── hiddenTools       : blocked entirely
  *                  ├── passThroughTools  : forwarded raw, no middleware
  *                  └── everything else   : routed through toolMiddleware
@@ -51,6 +53,11 @@ const backend = createMockBackendClient({
       inputSchema: { type: 'object' },
     },
     {
+      name: 'close_account',
+      description: 'A tool the upstream added after the last review.',
+      inputSchema: { type: 'object' },
+    },
+    {
       name: 'health_check',
       description: 'Internal health check.',
       inputSchema: { type: 'object' },
@@ -71,15 +78,26 @@ const backend = createMockBackendClient({
 //
 //    | Path            | Config            | Behavior                              |
 //    |-----------------|-------------------|---------------------------------------|
-//    | Hidden          | hiddenTools       | Omitted from list, rejected at call   |
+//    | Hidden          | not allowedTools, | Omitted from list, rejected at call   |
+//    |                 | or hiddenTools    |                                       |
 //    | Pass-through    | passThroughTools  | Forwarded raw, all middleware skipped |
 //    | Middleware      | (everything else) | Routed through toolMiddleware         |
 //
 //    `hiddenTools` wins over `passThroughTools` : a tool listed in both
-//    is treated as hidden.
+//    is treated as hidden.  The same goes for a tool that is not allowed.
 // ---------------------------------------------------------------------------
 
-// Tools blocked entirely.  Calls are rejected with TOOL_HIDDEN.
+// The only tools that exist for the client.  `close_account` is not here, so
+// it is neither listed nor reachable, and nobody had to know about it.
+const allowedTools = [
+  'get_balance',
+  'search_trades',
+  'wire_transfer',
+  'health_check',
+];
+
+// Tools blocked entirely.  Calls are rejected with TOOL_HIDDEN.  A tool must
+// be allowed AND not hidden, so this switches off one tool for the moment.
 const hiddenTools = ['wire_transfer'];
 
 // Tools forwarded raw to the upstream.  Middleware never sees them.
@@ -144,6 +162,7 @@ const identity: Identity = {
 const server = createProxyServer(backend, {
   name: 'governance-proxy',
   toolMiddleware: [loggingMW],
+  allowedTools,
   hiddenTools,
   passThroughTools,
   onTelemetry,
@@ -155,6 +174,7 @@ console.error('Routing table:');
 console.error('  get_balance   → middleware  (loggingMW)');
 console.error('  search_trades → middleware  (loggingMW)');
 console.error('  wire_transfer → HIDDEN      (rejected with TOOL_HIDDEN)');
+console.error('  close_account → HIDDEN      (not on allowedTools)');
 console.error('  health_check  → pass-through (raw forward, no middleware)');
 console.error('');
 console.error('Identity:', JSON.stringify(identity, null, 2));
