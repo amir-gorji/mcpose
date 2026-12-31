@@ -36,6 +36,7 @@ It then prints what to do next: the configuration for your MCP client, and the c
 No file has to be edited before the first call is recorded.
 
 - The draft is in observe mode, so every call is let through.
+  Set `"mode"` to `"enforce"` and activate the policy again, and only the tools that you opened are offered and called.
 - It lists every tool as a `change` with the decision `deny`, whatever the server says about it.
   What the server says is quoted in the `note` of the tool, and nothing reads it: only you can say that a tool is a `read`.
 - A tool with a name that a policy cannot hold, such as one with a `*`, is left out with a message, which also means `deny`.
@@ -202,7 +203,7 @@ It is closed by default and lists only what is open: a tool that it does not nam
 | `mcpose-hold policy activate` | Validates the file, records it in the ledger as the active policy, and voids every pending hold |
 
 The state directory is `--state <dir>`, or else `mcpose-hold` under `$XDG_STATE_HOME` or `~/.local/state`.
-A wrapper that is running keeps the policy that it started with, so restart the client after an activation.
+A wrapper that is running goes by the new policy from its next call, and the client sees the tools that it offers when it asks for them again, at the latest after a restart.
 The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong command line, policy or key file, and 70 when the ledger fails during the write.
 
 ## Keys

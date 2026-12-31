@@ -80,7 +80,10 @@ The server offers ${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}. Every call
    ${shell('policy', 'activate', ...state)}
 
    and restart the client. The records say what the policy would have done.
-   This version cannot refuse or hold a call yet.
+
+4. When that is what you want, set "mode" to "enforce" and activate again.
+   A closed tool is then neither offered nor called. "ask" holds a call for
+   approval, but no command can approve one yet, so held calls expire.
 `;
 }
 

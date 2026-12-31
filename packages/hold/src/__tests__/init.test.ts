@@ -105,6 +105,13 @@ describe('a newcomer', () => {
     expect(said).toContain('the policy is active in observe mode');
   });
 
+  it('reads how to enforce the policy, and what cannot be done yet', async () => {
+    const { stdout } = await init(newBench());
+    expect(stdout).toContain('set "mode" to "enforce" and activate again');
+    expect(stdout).toContain('no command can approve one yet');
+    expect(stdout).not.toContain('cannot refuse');
+  });
+
   it('reads it all on one screen', async () => {
     const { stdout } = await init(newBench());
     expect(stdout.split('\n').length).toBeLessThanOrEqual(36);
