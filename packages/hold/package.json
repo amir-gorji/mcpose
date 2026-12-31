@@ -1,0 +1,69 @@
+{
+  "name": "@mcpose/hold",
+  "version": "0.0.0",
+  "description": "Experimental: a wrapper for one MCP server that holds changing calls for approval and records them. Nothing is enforced yet",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "mcpose-hold": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "mcp",
+    "approval",
+    "human-in-the-loop",
+    "audit",
+    "policy"
+  ],
+  "author": "Amir Gorji",
+  "license": "MIT",
+  "homepage": "https://github.com/amir-gorji/mcpose#readme",
+  "bugs": {
+    "url": "https://github.com/amir-gorji/mcpose/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amir-gorji/mcpose.git",
+    "directory": "packages/hold"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "ts:ci": "tsc --noEmit",
+    "test": "node ./scripts/test.mjs",
+    "prepublishOnly": "pnpm run ts:ci && pnpm run test && pnpm run build"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "peerDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0"
+  },
+  "devDependencies": {
+    "@mcpose/audit": "workspace:*",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@types/node": "^26.6.6",
+    "@vitest/coverage-v8": "5.1.2",
+    "fast-check": "4.11.0",
+    "mcpose": "workspace:*",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

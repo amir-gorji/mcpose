@@ -146,6 +146,7 @@ Each package publishes independently and carries its own README on npm.
 | [`@mcpose/otel`](./packages/otel/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/otel)](https://www.npmjs.com/package/@mcpose/otel) | Preview | OpenTelemetry span adapter for the `onTelemetry` hook. |
 | [`@mcpose/store-redis`](./packages/store-redis/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/store-redis)](https://www.npmjs.com/package/@mcpose/store-redis) | Beta | Redis-backed `EventStore` and `SessionRegistry`: SSE reconnect replay that survives a restart. |
 | [`@mcpose/store-postgres`](./packages/store-postgres/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/store-postgres)](https://www.npmjs.com/package/@mcpose/store-postgres) | Beta | Postgres-backed `EventStore` and `SessionRegistry`: SSE reconnect replay that survives a restart. |
+| [`@mcpose/hold`](./packages/hold/README.md) | Not yet published | Experimental | Will hold changing calls for approval and record them. Enforces nothing yet. Needs Node.js 22.13 or newer. |
 
 A fintech identity package was considered and rejected; identity mapping is host `resolveIdentity` code ([ADR-0020](./docs/adr/0020-no-fintech-identity-package.md)).
 

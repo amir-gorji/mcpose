@@ -14,6 +14,7 @@ This is a pnpm + Turborepo monorepo.
 | `packages/core` | The `mcpose` package: proxy pipeline, transports, identity, governance. |
 | `packages/audit` | The `@mcpose/audit` package: HMAC audit chain, Merkle `ReplayManifest`, sensitivity tiers. |
 | `packages/testing` | The `@mcpose/testing` package: runner-agnostic compliance assertions. |
+| `packages/hold` | The `@mcpose/hold` package, experimental: will hold changing calls for approval. Nothing is enforced yet. |
 | `examples/` | Runnable examples (type-checked in CI). |
 | `docs/adr/` | Architecture Decision Records. |
 | `CONTEXT.md` | The ubiquitous-language glossary for the domain. |
@@ -21,6 +22,7 @@ This is a pnpm + Turborepo monorepo.
 ## Prerequisites
 
 - Node.js 20 or newer (CI runs on Node 20, 22, and 24).
+  `packages/hold` needs Node.js 22.13 or newer, and its tests are skipped with a notice on older versions.
 - pnpm 11.x (the workspace pins `pnpm@11.0.8`).
 - A git checkout of this repository.
 

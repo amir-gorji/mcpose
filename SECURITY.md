@@ -27,7 +27,7 @@ Please include as much of the following as you can:
 - A description of the issue and its impact.
 - The exact version (or commit) you tested against.
 - Steps to reproduce, or a proof of concept.
-- Any affected package: `mcpose`, `@mcpose/audit`, `@mcpose/testing`, `@mcpose/policy`, `@mcpose/consent`, `@mcpose/dlp`, `@mcpose/otel`, `@mcpose/store-redis`, or `@mcpose/store-postgres`.
+- Any affected package: `mcpose`, `@mcpose/audit`, `@mcpose/testing`, `@mcpose/policy`, `@mcpose/consent`, `@mcpose/dlp`, `@mcpose/otel`, `@mcpose/store-redis`, `@mcpose/store-postgres`, or `@mcpose/hold`.
 
 We will acknowledge your report within **3 business days** and aim to send an initial assessment within **7 days**.
 We will coordinate a fix and disclosure timeline with you before publishing any details.
@@ -45,6 +45,7 @@ In scope:
   The [package README](./packages/dlp/README.md#what-it-protects-and-what-it-does-not) lists the limits that are already known.
 - The OpenTelemetry span adapter (`@mcpose/otel`).
 - The Redis and Postgres event stores and session registries (`@mcpose/store-redis`, `@mcpose/store-postgres`).
+- The approval hold (`@mcpose/hold`). Its 0.x versions are experimental, and it enforces nothing yet.
 
 Out of scope:
 
