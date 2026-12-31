@@ -72,6 +72,9 @@ Homoglyphs (a Cyrillic letter standing in for a Latin one), zero-width character
 - **A tool you did not list.** Its arguments are scanned, its destination is not checked. See [rules that match no tool](#rules-that-match-no-tool).
 - **Paths around the proxy.** A tool that reaches the network on its own, or a client that talks to the upstream directly, is outside anything a proxy can see.
 
+The text classes in this list that `detect` misses are pinned in [`known-misses.test.ts`](https://github.com/amir-gorji/mcpose/blob/main/packages/dlp/src/__tests__/known-misses.test.ts): names, postal addresses, secrets with no recognizable form, bare national-format phone numbers, and values nested in encodings, reversed, or split across sentences.
+A test there fails when the detector starts to catch its class, and the entry above is then removed.
+
 Detection is pattern-based and deterministic.
 It will miss some real data and it will, rarely, redact something harmless.
 Treat it as one control in a layered design, next to `@mcpose/policy` and least-privilege upstream credentials, not as a guarantee.
