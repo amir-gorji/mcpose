@@ -54,7 +54,7 @@ describe('mcpose-hold', () => {
     expect(result.stderr).toBe('');
   });
 
-  it.each(['--enforce', 'approve'])(
+  it.each(['--enforce', 'aprove'])(
     'refuses the unknown argument %s',
     async (arg) => {
       const result = await run(arg);

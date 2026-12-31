@@ -8,7 +8,7 @@ import { version } from './index.js';
 
 const HELP = `Usage: mcpose-hold <command> [options]
 
-Experimental. Calls can be recorded, refused and held. No command approves yet.
+Experimental. Calls can be recorded, refused, held and approved.
 
 Commands:
   init (-- <server command> | --url <url>)
@@ -26,6 +26,15 @@ Commands:
     --allow-insecure-upstream      Accept plain http to another machine
   policy activate  Validate policy.json and make it the active policy
     --check                  Only validate it
+    --state <dir>            The state directory
+  holds            List the calls that wait for approval
+    --state <dir>            The state directory
+  approve <hold>   Show one held call, and approve exactly that call
+    --yes                    Do not ask whether to approve it
+    --state <dir>            The state directory
+  deny <hold>      Say no to one held call
+    --all                    Say no to every one that waits
+    --identity <name>        With --all, only to those of this agent
     --state <dir>            The state directory
   export           Write the trail to standard output as JSON Lines
     --with-payloads <file>   Also write arguments, results and their keys
@@ -56,6 +65,12 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
   ['init', async () => (await import('./commands/init.js')).initCommand],
   ['wrap', async () => (await import('./commands/wrap.js')).wrapCommand],
   ['policy', async () => (await import('./commands/policy.js')).policyCommand],
+  ['holds', async () => (await import('./commands/holds.js')).holdsCommand],
+  [
+    'approve',
+    async () => (await import('./commands/approve.js')).approveCommand,
+  ],
+  ['deny', async () => (await import('./commands/approve.js')).denyCommand],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
   ['verify', async () => (await import('./commands/verify.js')).verifyCommand],
 ]);
@@ -66,6 +81,7 @@ const EXIT_CODES = new Map([
   ['KeyError', 2],
   ['StateError', 2],
   ['PolicyError', 2],
+  ['SummaryError', 1],
   ['LedgerError', 1],
   ['LedgerBusy', 1],
   ['LedgerLowSpace', 1],
