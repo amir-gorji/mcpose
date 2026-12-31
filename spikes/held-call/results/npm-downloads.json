@@ -1,0 +1,90 @@
+{
+  "start": "2026-12-24",
+  "end": "2026-12-30",
+  "packages": [
+    {
+      "project": "Vercel AI SDK",
+      "name": "ai",
+      "downloads": 42712687,
+      "result": "selected"
+    },
+    {
+      "project": "Claude Agent SDK",
+      "name": "@anthropic-ai/claude-agent-sdk",
+      "downloads": 22036673,
+      "result": "selected"
+    },
+    {
+      "project": "OpenCode SDK",
+      "name": "@opencode-ai/sdk",
+      "downloads": 17969029,
+      "result": "excluded: an HTTP client for a separate server, with no MCP client in the package"
+    },
+    {
+      "project": "Pi",
+      "name": "@earendil-works/pi-agent-core",
+      "downloads": 11156421,
+      "result": "selected"
+    },
+    {
+      "project": "TanStack AI",
+      "name": "@tanstack/ai",
+      "downloads": 5275752,
+      "result": "not in the top three, timing measured as an extra"
+    },
+    {
+      "project": "LangChain",
+      "name": "@langchain/langgraph",
+      "downloads": 4515504,
+      "result": "not in the top three, timing measured as an extra"
+    },
+    {
+      "project": "LangChain",
+      "name": "langchain",
+      "downloads": 3430824,
+      "result": "not in the top three"
+    },
+    {
+      "project": "Mastra",
+      "name": "@mastra/core",
+      "downloads": 3421783,
+      "result": "not in the top three"
+    },
+    {
+      "project": "Cloudflare Agents",
+      "name": "agents",
+      "downloads": 3399549,
+      "result": "not in the top three"
+    },
+    {
+      "project": "OpenAI Agents SDK",
+      "name": "@openai/agents",
+      "downloads": 1948277,
+      "result": "not in the top three"
+    },
+    {
+      "project": "Strands Agents",
+      "name": "@strands-agents/sdk",
+      "downloads": 972256,
+      "result": "not in the top three"
+    },
+    {
+      "project": "Google ADK",
+      "name": "@google/adk",
+      "downloads": 335043,
+      "result": "not in the top three"
+    },
+    {
+      "project": "Genkit",
+      "name": "genkit",
+      "downloads": 225347,
+      "result": "not in the top three"
+    },
+    {
+      "project": "LlamaIndex",
+      "name": "llamaindex",
+      "downloads": 150728,
+      "result": "not in the top three"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "name": "held-call-spike",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway measurements for issue #331. Not published and not part of the workspace.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test spike.test.mjs",
+    "timing": "node timing.mjs",
+    "model": "node model.mjs",
+    "tables": "node tables.mjs",
+    "downloads": "node downloads.mjs"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "4.0.129",
+    "@ai-sdk/mcp": "2.0.122",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "@earendil-works/pi-mcp": "1.12.0",
+    "@langchain/core": "1.5.7",
+    "@langchain/mcp-adapters": "2.0.3",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@tanstack/ai": "1.17.0",
+    "@tanstack/ai-mcp": "1.6.0",
+    "ai": "7.1.23",
+    "zod": "4.6.7"
+  }
+}
