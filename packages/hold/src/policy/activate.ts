@@ -1,3 +1,5 @@
+import { settleOverdue } from '../engine/recovery.js';
+import { randomId } from '../ids.js';
 import type { Ledger } from '../ledger/store.js';
 import { policyDigest } from './load.js';
 import { type Policy, PolicyError } from './schema.js';
@@ -16,6 +18,7 @@ export function activatePolicy(
 ): { digest: string; voided: number } {
   const digest = policyDigest(policy);
   return ledger.transaction((tx) => {
+    settleOverdue(tx, Date.now(), randomId('w'));
     const previous = tx.get('SELECT v FROM meta WHERE k = ?', ACTIVE)?.['v'];
     const { at } = tx.append({
       kind: 'policy',

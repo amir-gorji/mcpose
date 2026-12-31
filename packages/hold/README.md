@@ -48,6 +48,9 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
 - **An error is not proof that nothing happened.**
   A call that ends in an error, a timeout or a lost connection is recorded as `unknown`, and the client is told not to repeat it.
   It is recorded as `failed` only when it was never sent, when the server answered with the JSON-RPC code for an unknown method or invalid parameters, or when the tool's rule says `"onReportedError": "no-effect"` and the result is an error.
+- A wrapper that was killed leaves an intent without an outcome.
+  Once its deadline has passed, which is `defaults.upstreamTimeout` plus 5 seconds after the intent, the next wrapper or policy activation on the same ledger records it as `unknown`.
+  Until then no other process touches it, so several wrappers can share one state directory.
 - When the server's process ends, the wrapper ends too, so the client can start both again.
 - Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
   `_meta` is removed from requests and results, and progress notifications still arrive.

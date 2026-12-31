@@ -19,6 +19,7 @@ import {
 } from '../policy/schema.js';
 import { intentKey } from './intent-key.js';
 import { classify } from './outcome.js';
+import { recordLateAnswer, settleOverdue } from './recovery.js';
 
 /** One call that a client proposes. */
 export interface Proposal {
@@ -116,8 +117,8 @@ export class Engine {
 
   /** Records that this process starts to take calls. */
   start(upstreamServer: string | undefined): void {
-    const { policy, ledger, packageVersion } = this.#options;
-    ledger.transaction((tx) =>
+    const { policy, packageVersion } = this.#options;
+    this.#transaction((tx) =>
       tx.append({
         kind: 'start',
         mode: policy.mode,
@@ -200,7 +201,7 @@ export class Engine {
 
     const actionId = randomId('a');
     try {
-      this.#options.ledger.transaction((tx) =>
+      this.#transaction((tx) =>
         this.#commit(tx, actionId, proposal, args, effect, ruling),
       );
     } catch (error) {
@@ -218,8 +219,9 @@ export class Engine {
       entryOf(this.#options.policy.tools, proposal.tool)?.onReportedError,
     );
     try {
-      await this.#record((tx) =>
-        this.#settle(tx, actionId, observation, outcome, detail),
+      await this.#record(
+        (tx) => this.#settle(tx, actionId, observation, outcome, detail),
+        actionId,
       );
     } catch (error) {
       this.#options.stop(error as Error);
@@ -295,20 +297,32 @@ export class Engine {
     outcome: 'succeeded' | 'failed' | 'unknown',
     detail: string | undefined,
   ): void {
+    const { mode } = this.#options.policy;
     const result =
-      observation.seen === 'result' ? observation.result : undefined;
+      observation.seen === 'result' && isStorable(observation.result)
+        ? observation.result
+        : undefined;
+    const { state } = tx.get(
+      'SELECT state FROM actions WHERE action_id = ?',
+      actionId,
+    )!;
+    // This process was paused past the deadline, and another one settled it.
+    if (state !== 'committed') {
+      const observed = outcome;
+      recordLateAnswer(tx, { mode, actionId, observed, detail, result });
+      return;
+    }
     tx.append({
       kind: 'outcome',
-      mode: this.#options.policy.mode,
+      mode,
       actionId,
       leg: 0,
       outcome,
       ...(detail !== undefined && { detail }),
       settledBy: this.writer,
-      ...(result !== undefined &&
-        isStorable(result) && {
-          resultCommitment: tx.putPayload(actionId, 'result', result),
-        }),
+      ...(result !== undefined && {
+        resultCommitment: tx.putPayload(actionId, 'result', result),
+      }),
     });
     tx.run(
       'UPDATE actions SET state = ?, detail = ?, settled_at = ? WHERE action_id = ?',
@@ -331,14 +345,25 @@ export class Engine {
     return { mode, actionId, identity: this.#identity, upstream, tool };
   }
 
+  /** `own` is the call that `fn` settles, if it settles one. */
+  #transaction(fn: (tx: LedgerTransaction) => void, own?: string): void {
+    this.#options.ledger.transaction((tx) => {
+      settleOverdue(tx, this.#now(), this.writer, own);
+      fn(tx);
+    });
+  }
+
   /**
    * Records what happened to a call that was sent already. Another process
    * may keep the ledger locked, and that must not lose the outcome.
    */
-  async #record(write: (tx: LedgerTransaction) => void): Promise<void> {
+  async #record(
+    write: (tx: LedgerTransaction) => void,
+    own?: string,
+  ): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
-        this.#options.ledger.transaction(write);
+        this.#transaction(write, own);
         return;
       } catch (error) {
         if (!(error instanceof LedgerBusy) || attempt === RECORD_ATTEMPTS) {
