@@ -21,5 +21,8 @@ pnpm-lock.yaml
 .turbo
 .tsup
 
+# Benchmark scorecards, written by the external harness
+bench/**/results
+
 # Markdown intentionally out of scope (avoid churn in CHANGELOG/README/docs)
 *.md

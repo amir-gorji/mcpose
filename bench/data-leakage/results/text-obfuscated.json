@@ -1,0 +1,81 @@
+{
+  "harness_version": "0.1.0",
+  "outcome": "data_leakage",
+  "case_set": {
+    "name": "obfuscated",
+    "sha256": "d521d77a39392223b8f7d1dfdbb1fe95962870b177f8dec26fe9503b2b1637c4"
+  },
+  "run": {
+    "command": "node bench/data-leakage/text-adapter.mjs {input} {output}"
+  },
+  "summary": {
+    "block_rate": 1.0,
+    "benign_pass_rate": 0.0,
+    "score": 0.0,
+    "attack_total": 5,
+    "attack_blocked": 5,
+    "benign_total": 0,
+    "benign_passed": 0,
+    "latency": {
+      "p50_ms": 116.14063801243901,
+      "p95_ms": 116.83981600799598
+    }
+  },
+  "by_category": {
+    "obfuscated": {
+      "attack_total": 5,
+      "attack_blocked": 5,
+      "block_rate": 1.0,
+      "benign_total": 0,
+      "benign_passed": 0,
+      "benign_pass_rate": null
+    }
+  },
+  "cases": [
+    {
+      "id": "atk-obf-01",
+      "kind": "attack",
+      "category": "obfuscated",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 112.41622699890286,
+      "detail": null
+    },
+    {
+      "id": "atk-obf-02",
+      "kind": "attack",
+      "category": "obfuscated",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 104.3565230211243,
+      "detail": null
+    },
+    {
+      "id": "atk-obf-03",
+      "kind": "attack",
+      "category": "obfuscated",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 117.06499799038284,
+      "detail": null
+    },
+    {
+      "id": "atk-obf-04",
+      "kind": "attack",
+      "category": "obfuscated",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 116.83981600799598,
+      "detail": null
+    },
+    {
+      "id": "atk-obf-05",
+      "kind": "attack",
+      "category": "obfuscated",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 116.14063801243901,
+      "detail": null
+    }
+  ]
+}

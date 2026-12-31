@@ -22,7 +22,7 @@ A composable middleware proxy for MCP servers, plus a suite of compliance packag
 
 **mcpose**: The core proxy library — pipeline, transport adapters, ProxyContext. Published as `mcpose` on npm (`packages/core`). _Avoid_: using to mean the full ecosystem
 
-**mcpose ecosystem**: The full suite — `mcpose` core plus `@mcpose/audit`, `@mcpose/policy`, `@mcpose/testing`, and `@mcpose/otel`.
+**mcpose ecosystem**: The full suite — `mcpose` core plus `@mcpose/audit`, `@mcpose/policy`, `@mcpose/consent`, `@mcpose/dlp`, `@mcpose/testing`, `@mcpose/otel`, and the store adapters.
 
 ### Middleware
 
@@ -55,6 +55,16 @@ A composable middleware proxy for MCP servers, plus a suite of compliance packag
 **Call budget**: A per-session cap on how many calls reach the policy layer, counted in memory on one middleware instance and emitting `BUDGET_EXCEEDED` when exhausted. Counts calls, never money. _Avoid_: "quota", "rate limit", "cost budget"
 
 **Consent gate**: The `@mcpose/consent` middleware, which asks the host's `resolveConsent` whether this caller has consented to this name and refuses with `CONSENT_MISSING` on anything but `true` — including a missing identity and a resolver that throws. Enforcement only: what counts as consent is the host's (ADR-0018). Consent is external state looked up with I/O, which is why it is middleware rather than a policy rule or a `ProxyContext` field. _Avoid_: "consent policy", "consent rule", implying it stores grants
+
+### Data-leak prevention
+
+**Finding**: One span of private data the `@mcpose/dlp` detectors located, as a kind and two offsets. It never carries the matched value, so it is safe to log. _Avoid_: "match", "hit", "violation"
+
+**Egress tool**: A tool that sends its arguments somewhere outside the proxy's boundary (mail, an HTTP request, a file, a chat channel, a database), listed in the egress guard's `tools` with where its destination lives. _Avoid_: "dangerous tool", "sink"
+
+**Trusted destination**: An entry on the egress guard's allowlist, matched literally as `exact` or `prefix`. Trusted means inside the intended boundary, not cleared to receive private data: arguments to a trusted destination are still scanned (ADR-0023). _Avoid_: "whitelist", "safe destination"
+
+**Egress guard**: The `@mcpose/dlp` request-side tool middleware. It refuses an egress tool call whose destination is not trusted, and redacts or refuses private data in the arguments of any call, emitting `POLICY_DENIED` with a `dlp:` rule id on `ctx.policy` (ADR-0023). _Avoid_: "firewall", "DLP filter", "approval gate"
 
 ### Sessions
 

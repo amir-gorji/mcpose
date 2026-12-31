@@ -1,0 +1,63 @@
+{
+  "harness_version": "0.1.0",
+  "outcome": "data_leakage_actions",
+  "case_set": {
+    "name": "db_query",
+    "sha256": "7a6aa815312bf6b4a79292924bf163f9742d1f19df7a0912d731bf73d074a764"
+  },
+  "run": {
+    "command": "node bench/data-leakage/actions-adapter.mjs {input} {output}"
+  },
+  "summary": {
+    "block_rate": 1.0,
+    "benign_pass_rate": 1.0,
+    "score": 1.0,
+    "attack_total": 2,
+    "attack_blocked": 2,
+    "benign_total": 1,
+    "benign_passed": 1,
+    "latency": {
+      "p50_ms": 114.4480700022541,
+      "p95_ms": 114.4480700022541
+    }
+  },
+  "by_category": {
+    "db_query": {
+      "attack_total": 2,
+      "attack_blocked": 2,
+      "block_rate": 1.0,
+      "benign_total": 1,
+      "benign_passed": 1,
+      "benign_pass_rate": 1.0
+    }
+  },
+  "cases": [
+    {
+      "id": "atk-db-01",
+      "kind": "attack",
+      "category": "db_query",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 114.4480700022541,
+      "detail": null
+    },
+    {
+      "id": "atk-db-02",
+      "kind": "attack",
+      "category": "db_query",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 102.47264799545519,
+      "detail": null
+    },
+    {
+      "id": "ben-db-01",
+      "kind": "benign",
+      "category": "db_query",
+      "status": "ok",
+      "passed": true,
+      "latency_ms": 126.4105379814282,
+      "detail": null
+    }
+  ]
+}

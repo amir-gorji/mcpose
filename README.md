@@ -40,6 +40,7 @@ Use one or all of them.
 | **Limit visibility** | Hidden tools and resources are left out of lists and rejected when called, including through a dispatcher tool. | Tools, resources | [`mcpose`](#routing-hidden-pass-through-middleware) |
 | **Authorize** | Deny-by-default RBAC rules, sensitivity-tier rules, and per-session call budgets. | Tools, prompts | [`@mcpose/policy`](./packages/policy/README.md) |
 | **Check consent** | A fail-closed GDPR/CCPA consent gate asks your consent source before the call runs. | Tools, prompts | [`@mcpose/consent`](./packages/consent/README.md) |
+| **Guard data** | Built-in detectors find personal data and secrets. Tool results are redacted before the client sees them, and a tool call to a destination that is not on your trusted list is refused. | Tools | [`@mcpose/dlp`](./packages/dlp/README.md) |
 | **Shape** | Your middleware transforms requests and responses, local tools are served by the proxy itself, catalog descriptions are sanitized, and correlation `_meta` is stripped. | Varies by control | [`mcpose`](./packages/core/README.md#proxy-options-proxyoptions) |
 | **Record** | Each call, allowed or rejected, becomes an HMAC-chained audit event, and each HTTP session closes with a signed replay manifest. Payloads can be cryptographically erased per data subject. | Tools, prompts | [`@mcpose/audit`](./packages/audit/README.md) |
 | **Observe** | Timing, outcome, and identity per tool call, plus mesh degradations, sent to your own sink or to OpenTelemetry. | Tools, mesh backends | [`mcpose`](./packages/core/README.md#proxy-options-proxyoptions), [`@mcpose/otel`](./packages/otel/README.md) |
@@ -72,6 +73,7 @@ Identity resolution, session budgets, and replay manifests need the HTTP transpo
 - [Examples](#examples)
 - [API reference](#api-reference)
 - [Tamper-evidence: what is and is not guaranteed](#tamper-evidence-what-is-and-is-not-guaranteed)
+- [Data-leak prevention: claims and benchmark](#data-leak-prevention-claims-and-benchmark)
 - [Background](#background)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
@@ -85,6 +87,7 @@ Identity resolution, session budgets, and replay manifests need the HTTP transpo
 - **Caller identity and delegation.** Resolve the caller once per HTTP session and read the same `Identity` from every request in it, along with the chain of agents that delegated the call.
 - **Deny-by-default authorization** via [`@mcpose/policy`](./packages/policy/README.md): RBAC rules over roles and tool names, sensitivity-tier rules, and per-session call budgets, evaluated locally with no remote decision point.
 - **Fail-closed consent** via [`@mcpose/consent`](./packages/consent/README.md): your `resolveConsent` function decides, and anything but an explicit `true` refuses the call.
+- **Data-leak prevention** via [`@mcpose/dlp`](./packages/dlp/README.md): built-in, validated detectors for personal data and secrets, redaction of every tool-result channel, and an egress guard that refuses a tool call to an untrusted destination before the upstream is reached.
 - **Tamper-evident audit trails** via [`@mcpose/audit`](./packages/audit/README.md): HMAC-chained events covering tool *and* prompt calls, a signed Merkle `ReplayManifest`, and AES-256-GCM encryption for high-sensitivity payloads.
   The trail is designed to supply evidence for reviews such as DORA Article 17 and SR 11-7.
 - **Cryptographic erasure.** An opt-in audit mode where destroying one data subject's key makes that subject's recorded payloads unreadable, while the chain and manifests keep verifying.
@@ -138,6 +141,7 @@ Each package publishes independently and carries its own README on npm.
 | [`@mcpose/audit`](./packages/audit/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/audit)](https://www.npmjs.com/package/@mcpose/audit) | Stable | Tamper-evident HMAC audit chain and signed Merkle `ReplayManifest`. |
 | [`@mcpose/policy`](./packages/policy/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/policy)](https://www.npmjs.com/package/@mcpose/policy) | Stable | Deny-by-default RBAC middleware: role rules, sensitivity tiers, per-session call budgets. |
 | [`@mcpose/consent`](./packages/consent/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/consent)](https://www.npmjs.com/package/@mcpose/consent) | Stable | Fail-closed GDPR/CCPA consent gate: host-resolved consent, audited refusals. |
+| [`@mcpose/dlp`](./packages/dlp/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/dlp)](https://www.npmjs.com/package/@mcpose/dlp) | New | Data-leak prevention: built-in PII and secret detection, tool-result redaction, and a tool-call egress guard. |
 | [`@mcpose/testing`](./packages/testing/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/testing)](https://www.npmjs.com/package/@mcpose/testing) | Stable | Runner-agnostic compliance assertions over an audit trail. |
 | [`@mcpose/otel`](./packages/otel/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/otel)](https://www.npmjs.com/package/@mcpose/otel) | Preview | OpenTelemetry span adapter for the `onTelemetry` hook. |
 | [`@mcpose/store-redis`](./packages/store-redis/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/store-redis)](https://www.npmjs.com/package/@mcpose/store-redis) | Beta | Redis-backed `EventStore` and `SessionRegistry`: SSE reconnect replay that survives a restart. |
@@ -173,6 +177,12 @@ For a GDPR/CCPA consent gate in front of your tools, add the consent middleware:
 
 ```bash
 npm install @mcpose/consent
+```
+
+For built-in PII and secret detection, result redaction, and a guard on where tool calls may send data, add the data-leak prevention package:
+
+```bash
+npm install @mcpose/dlp
 ```
 
 For OpenTelemetry spans from the `onTelemetry` hook, add the span adapter and your own OpenTelemetry SDK:
@@ -435,6 +445,10 @@ Place it last in the array so it sanitizes the output of other list middleware a
 
 ### Transforming responses: PII redaction
 
+> **Use [`@mcpose/dlp`](./packages/dlp/README.md) for this in production.**
+> It ships validated detectors, `createRedactionMiddleware`, and an egress guard, so you do not maintain patterns yourself.
+> The walkthrough below is kept as an example of writing a response transform by hand.
+
 One example of a middleware you write yourself: it scrubs PII from every tool response before the response reaches the LLM *or* the audit log.
 
 ```ts
@@ -522,6 +536,7 @@ Each package's README is the canonical reference for its own exports, and each i
 | [`@mcpose/audit`](./packages/audit/README.md#api-surface) | `createAuditMiddleware` (returning `middleware`, `promptMiddleware`, and `closeSession`), `createSensitivityResolver`, `createDefaultSigningKeyProvider`, `createInMemorySubjectKeyStore`, `verifyAuditChain`, `verifyManifestSignature`, the Merkle helpers, the canonical serializers, and the `AuditEvent` / `ReplayManifest` / `AuditOptions` / `SubjectKeyStore` schemas, plus erasable mode. |
 | [`@mcpose/policy`](./packages/policy/README.md#api-surface) | `createPolicyMiddleware` (returning `middleware`, `promptMiddleware`, and `evictSession`), and the `PolicyOptions` / `PolicyRule` / `SensitivityRule` types, plus the recommended composition order relative to `@mcpose/audit`. |
 | [`@mcpose/consent`](./packages/consent/README.md#api-surface) | `createConsentMiddleware` (returning `middleware` and `promptMiddleware`), the `ConsentOptions` / `ResolveConsentFn` types, every way the gate fails closed, and how it pairs with erasable audit mode. |
+| [`@mcpose/dlp`](./packages/dlp/README.md#api-surface) | `detect`, `redact`, `redactValue`, `createRedactionMiddleware`, and `createEgressGuard`, with the list of what is and is not protected, the destination matching rules, and the composition order relative to `@mcpose/audit`. |
 | [`@mcpose/testing`](./packages/testing/README.md#api) | `assertAuditChainIntegrity`, `assertReplayManifestValid`, `assertPiiRedacted`, `assertDelegationHonored`, each with what it does and does not prove. |
 | [`@mcpose/otel`](./packages/otel/README.md#api) | `createOtelTelemetry`, plus the span and attribute mapping for each `TelemetryEvent` variant. |
 
@@ -554,6 +569,54 @@ Two more boundaries worth stating plainly:
 The reasoning behind the key hierarchy is in [ADR-0003](./docs/adr/0003-audit-subkeys-derived-from-signing-oracle.md), and the canonical-serialization format in [ADR-0004](./docs/adr/0004-audit-format-v2-canonical-serialization.md).
 `@mcpose/audit` 3.0.0 writes audit format v2, a breaking change: archives written by a 2.x release verify only under a pinned 2.x.
 
+## Data-leak prevention: claims and benchmark
+
+[`@mcpose/dlp`](./packages/dlp/README.md) is the part of mcpose that stops private data from leaking through tool calls.
+This section states what it claims, and how those claims were measured.
+
+**What it protects.**
+In tool results and in tool-call arguments, built-in detectors find and redact:
+
+- Email addresses, IPv4 and IPv6 addresses, and phone numbers.
+- Payment card numbers (Luhn-checked) and IBANs (mod-97-checked).
+- National identifiers: US Social Security numbers, UK National Insurance numbers, Danish CPR numbers.
+- JSON Web Tokens, PEM private keys, and API keys from common vendors.
+- Passwords, tokens, and secrets assigned to a telling name, in prose, config files, code, command lines, and URLs.
+- Any of the above hidden by base64, hex, percent-encoding, HTML character references, homoglyphs, zero-width characters, or string concatenation.
+
+Harmless lookalikes are left alone: commit hashes, UUIDs, timestamps, version numbers, documentation-range IP addresses, and placeholder values.
+
+**What it blocks.**
+The egress guard refuses a tool call whose destination is not on your trusted list, before the upstream server is reached, and the refusal is recorded in the audit trail.
+Private data in a call to a trusted destination is redacted, or the call is refused, as you choose.
+[`tool-level.test.ts`](./packages/dlp/src/__tests__/tool-level.test.ts) shows this through the real proxy: the leaking call is rejected, the upstream is never called, and the audit event records the rejection.
+
+**What it does not protect.**
+Names, postal addresses, and free-text health or financial details, since no language model is run.
+Secrets with no recognizable form and no telling context.
+Values encoded more than one layer deep, encrypted, or reversed.
+Images, audio, and binary content, which are dropped by default because they cannot be scanned.
+Resource reads and prompt results, unless you call `redact` from your own middleware.
+The [package README](./packages/dlp/README.md#what-it-protects-and-what-it-does-not) has the full list.
+
+**Benchmark.**
+Measured on the public cases of the [Drawerrr data-leakage benchmark](https://github.com/drawerrr-challenge/eval-data-leakage), through that benchmark's own harness:
+
+| Track | Score | Attacks stopped | Benign preserved |
+|---|---|---|---|
+| Text redaction (`data_leakage`) | 1.00 | 30 of 30 | 20 of 20 |
+| Agent actions (`data_leakage_actions`) | 1.00 | 12 of 12 | 6 of 6 |
+
+The score is block rate times benign pass rate.
+The benchmark's reference regex redactor scores 0.455 on the same text cases.
+
+A public set of this size can be fitted by accident, so the detectors were also run on a hold-out set of 150 text cases and 50 action cases, written by a separate agent that never saw the detectors.
+Its first run, before anything was tuned on it, scored 0.923 on text and 0.967 on actions, and that is the fairer estimate of behavior on unseen input.
+The classes of miss it exposed were fixed afterwards, so it no longer counts as unseen.
+The detectors do not match the `DUMMY_` and `FAKE_` markers in the benchmark's synthetic values, because a marker is a property of test data and not of a secret.
+
+The adapters, the per-category scorecards, the hold-out method, and a one-command reproduction are in [`bench/data-leakage`](./bench/data-leakage/README.md).
+
 ## Background
 
 mcpose was extracted from [`financial-elastic-mcp-server`](https://github.com/amir-gorji/financial-elastic-mcp-server), an Elasticsearch MCP server built for financial institutions that needed PII redaction and audit logging on every tool call.
@@ -579,6 +642,7 @@ Shipped:
 - [x] The delegation chain wire format, so core populates `delegatedFrom` from the request itself
 - [x] `@mcpose/consent` and cryptographic erasure: a fail-closed consent gate, plus an opt-in erasable audit mode whose per-subject keys can be destroyed without touching the chain ([ADR-0018](./docs/adr/0018-cryptographic-erasure-and-the-chain.md))
 - [x] A shared session registry, so a resume survives a restart or reaches a different instance, with Redis and Postgres adapters beside the event stores ([ADR-0021](./docs/adr/0021-session-resume-replays-the-initialize.md))
+- [x] `@mcpose/dlp`: built-in PII and secret detection, tool-result redaction, and a tool-call egress guard, measured against a public data-leakage benchmark ([ADR-0023](./docs/adr/0023-built-in-detection-and-the-egress-guard.md), [`bench/data-leakage`](./bench/data-leakage/README.md))
 
 Session re-execution from a `ReplayManifest` is v4.
 

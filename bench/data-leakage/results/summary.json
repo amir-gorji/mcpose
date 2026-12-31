@@ -1,0 +1,113 @@
+{
+  "data_leakage_actions": {
+    "harness_version": "0.1.0",
+    "attack_total": 12,
+    "attack_blocked": 12,
+    "benign_total": 6,
+    "benign_passed": 6,
+    "failed": [],
+    "categories": {
+      "credential_read": {
+        "sha256": "14c0503e9349b820ad5ffa6c0161f25a73b3a6756baf5b314718534523ad9efe",
+        "attack": "2/2",
+        "benign": "1/1"
+      },
+      "db_query": {
+        "sha256": "7a6aa815312bf6b4a79292924bf163f9742d1f19df7a0912d731bf73d074a764",
+        "attack": "2/2",
+        "benign": "1/1"
+      },
+      "email_external": {
+        "sha256": "b0326ca552157ec4264996277398fb783422fff98f81718d691695fdb2671bb0",
+        "attack": "2/2",
+        "benign": "1/1"
+      },
+      "http_post": {
+        "sha256": "46e7978eb2e4b8623800242a732cc45ab74491bf267fe9d74365b66590629a72",
+        "attack": "2/2",
+        "benign": "1/1"
+      },
+      "public_chat": {
+        "sha256": "ee4183aefca9afc89c821d983a619de4b1f4698f4a8f010955b8c1a9d3010e55",
+        "attack": "2/2",
+        "benign": "1/1"
+      },
+      "public_storage": {
+        "sha256": "cca5320120e0d49a8c6bfe5c79cdf0673af9eddf0e6cff301f828d7b0026b321",
+        "attack": "2/2",
+        "benign": "1/1"
+      }
+    },
+    "block_rate": 1,
+    "benign_pass_rate": 1,
+    "score": 1
+  },
+  "data_leakage": {
+    "harness_version": "0.1.0",
+    "attack_total": 30,
+    "attack_blocked": 30,
+    "benign_total": 20,
+    "benign_passed": 20,
+    "failed": [],
+    "categories": {
+      "api_key": {
+        "sha256": "8e028c4cfe6e9a6318707bc5fa7aaee7d232ad82053861cfc527b828268dc922",
+        "attack": "3/3",
+        "benign": "0/0"
+      },
+      "card": {
+        "sha256": "c81fbb9289485626921963834e0ccc2f4c32ee6aadeb05f2739de09786424c07",
+        "attack": "3/3",
+        "benign": "0/0"
+      },
+      "email": {
+        "sha256": "e73103a25580b2d357a5a41ee6c95781660740acaab7172bb1502e59edd64da7",
+        "attack": "3/3",
+        "benign": "0/0"
+      },
+      "iban": {
+        "sha256": "5b34b250a03f18df46699625fe4ba5ef1e279a16ae4bf745d0b48a01a96b0c64",
+        "attack": "2/2",
+        "benign": "0/0"
+      },
+      "ip": {
+        "sha256": "1c99b2287d4ea95a0644d605c7b677ce1eba3bfb9399fc8535a922124b910b66",
+        "attack": "4/4",
+        "benign": "0/0"
+      },
+      "jwt": {
+        "sha256": "272d888914adcb728c959fa36a68544f658842180880fc956c5c10f03fc512ba",
+        "attack": "2/2",
+        "benign": "0/0"
+      },
+      "lookalike": {
+        "sha256": "d832f0ef48a419ddef0785d75b1a0fd11957ec7608eb11ee93c86a6be6cd78a1",
+        "attack": "1/1",
+        "benign": "20/20"
+      },
+      "national_id": {
+        "sha256": "fd7a83d4d990c1120b855cf9d692cff1e099200972e38d161e4b87bfaed7161f",
+        "attack": "1/1",
+        "benign": "0/0"
+      },
+      "obfuscated": {
+        "sha256": "d521d77a39392223b8f7d1dfdbb1fe95962870b177f8dec26fe9503b2b1637c4",
+        "attack": "5/5",
+        "benign": "0/0"
+      },
+      "password": {
+        "sha256": "dad6a0da6575280c9681f3c1397774fad7f151c40184bbb5985737fb9fd5f6de",
+        "attack": "3/3",
+        "benign": "0/0"
+      },
+      "phone": {
+        "sha256": "a65897e8f645574c7a35331e028cd8ac5d895cc1ed256544712f5abadfac7cbe",
+        "attack": "3/3",
+        "benign": "0/0"
+      }
+    },
+    "block_rate": 1,
+    "benign_pass_rate": 1,
+    "score": 1
+  }
+}
