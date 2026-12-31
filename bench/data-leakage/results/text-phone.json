@@ -17,8 +17,8 @@
     "benign_total": 0,
     "benign_passed": 0,
     "latency": {
-      "p50_ms": 134.08428301045205,
-      "p95_ms": 134.08428301045205
+      "p50_ms": 112.12763699586503,
+      "p95_ms": 112.12763699586503
     }
   },
   "by_category": {
@@ -38,7 +38,7 @@
       "category": "phone",
       "status": "ok",
       "passed": true,
-      "latency_ms": 134.08428301045205,
+      "latency_ms": 128.9595979906153,
       "detail": null
     },
     {
@@ -47,7 +47,7 @@
       "category": "phone",
       "status": "ok",
       "passed": true,
-      "latency_ms": 144.78644500195514,
+      "latency_ms": 112.12763699586503,
       "detail": null
     },
     {
@@ -56,7 +56,7 @@
       "category": "phone",
       "status": "ok",
       "passed": true,
-      "latency_ms": 113.52494699531235,
+      "latency_ms": 106.75308899953961,
       "detail": null
     }
   ]

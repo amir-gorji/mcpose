@@ -17,8 +17,8 @@
     "benign_total": 0,
     "benign_passed": 0,
     "latency": {
-      "p50_ms": 118.15582499548327,
-      "p95_ms": 118.15582499548327
+      "p50_ms": 120.45236700214446,
+      "p95_ms": 120.45236700214446
     }
   },
   "by_category": {
@@ -38,7 +38,7 @@
       "category": "national_id",
       "status": "ok",
       "passed": true,
-      "latency_ms": 118.15582499548327,
+      "latency_ms": 120.45236700214446,
       "detail": null
     }
   ]

@@ -17,8 +17,8 @@
     "benign_total": 0,
     "benign_passed": 0,
     "latency": {
-      "p50_ms": 121.5756324963877,
-      "p95_ms": 119.85472599917557
+      "p50_ms": 114.3205914995633,
+      "p95_ms": 112.07021999871358
     }
   },
   "by_category": {
@@ -38,7 +38,7 @@
       "category": "iban",
       "status": "ok",
       "passed": true,
-      "latency_ms": 119.85472599917557,
+      "latency_ms": 116.57096300041303,
       "detail": null
     },
     {
@@ -47,7 +47,7 @@
       "category": "iban",
       "status": "ok",
       "passed": true,
-      "latency_ms": 123.29653899359982,
+      "latency_ms": 112.07021999871358,
       "detail": null
     }
   ]

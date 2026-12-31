@@ -17,8 +17,8 @@
     "benign_total": 0,
     "benign_passed": 0,
     "latency": {
-      "p50_ms": 133.40533599694027,
-      "p95_ms": 121.78728300204966
+      "p50_ms": 131.65807900077198,
+      "p95_ms": 129.2621250031516
     }
   },
   "by_category": {
@@ -38,7 +38,7 @@
       "category": "jwt",
       "status": "ok",
       "passed": true,
-      "latency_ms": 145.02338899183087,
+      "latency_ms": 134.05403299839236,
       "detail": null
     },
     {
@@ -47,7 +47,7 @@
       "category": "jwt",
       "status": "ok",
       "passed": true,
-      "latency_ms": 121.78728300204966,
+      "latency_ms": 129.2621250031516,
       "detail": null
     }
   ]

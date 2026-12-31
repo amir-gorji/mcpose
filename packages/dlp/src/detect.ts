@@ -850,6 +850,9 @@ const HEX_TOKEN = /(?<![A-Za-z0-9])(?:[0-9a-fA-F]{2}){12,2048}(?![A-Za-z0-9])/g;
 const SPACED_OUT = /(?<!\S)\S(?: \S){7,200}(?!\S)/g;
 const PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/g;
 const HTML_REFERENCE = /&#(?:x([0-9A-Fa-f]{2,6})|(\d{2,7}));/g;
+// A second instance for decoding: String.prototype.replace resets lastIndex,
+// and doing that to the pattern the scan is iterating restarts the scan.
+const HTML_REFERENCE_DECODE = new RegExp(HTML_REFERENCE.source, 'g');
 const HTML_REFERENCE_REACH = 256;
 const PERCENT_TOKEN_END = /[\s"'<>]/;
 /** How far a percent-encoded token is followed outward from an escape. */
@@ -977,7 +980,7 @@ function findHtmlReferences(
     doneTo = end;
     const decoded = text
       .slice(start, end)
-      .replace(HTML_REFERENCE, (_all, hex?: string, dec?: string) => {
+      .replace(HTML_REFERENCE_DECODE, (_all, hex?: string, dec?: string) => {
         const code = hex === undefined ? Number(dec) : parseInt(hex, 16);
         return code <= 0x10ffff ? String.fromCodePoint(code) : '';
       });

@@ -17,8 +17,8 @@
     "benign_total": 0,
     "benign_passed": 0,
     "latency": {
-      "p50_ms": 143.65629000531044,
-      "p95_ms": 158.22402999037877
+      "p50_ms": 116.14063801243901,
+      "p95_ms": 116.83981600799598
     }
   },
   "by_category": {
@@ -38,7 +38,7 @@
       "category": "obfuscated",
       "status": "ok",
       "passed": true,
-      "latency_ms": 127.18229200982023,
+      "latency_ms": 112.41622699890286,
       "detail": null
     },
     {
@@ -47,7 +47,7 @@
       "category": "obfuscated",
       "status": "ok",
       "passed": true,
-      "latency_ms": 158.22402999037877,
+      "latency_ms": 104.3565230211243,
       "detail": null
     },
     {
@@ -56,7 +56,7 @@
       "category": "obfuscated",
       "status": "ok",
       "passed": true,
-      "latency_ms": 135.76253299834207,
+      "latency_ms": 117.06499799038284,
       "detail": null
     },
     {
@@ -65,7 +65,7 @@
       "category": "obfuscated",
       "status": "ok",
       "passed": true,
-      "latency_ms": 162.05501000513323,
+      "latency_ms": 116.83981600799598,
       "detail": null
     },
     {
@@ -74,7 +74,7 @@
       "category": "obfuscated",
       "status": "ok",
       "passed": true,
-      "latency_ms": 143.65629000531044,
+      "latency_ms": 116.14063801243901,
       "detail": null
     }
   ]

@@ -17,8 +17,8 @@
     "benign_total": 1,
     "benign_passed": 1,
     "latency": {
-      "p50_ms": 127.7200990007259,
-      "p95_ms": 127.7200990007259
+      "p50_ms": 117.04200401436538,
+      "p95_ms": 117.04200401436538
     }
   },
   "by_category": {
@@ -38,7 +38,7 @@
       "category": "public_chat",
       "status": "ok",
       "passed": true,
-      "latency_ms": 126.7041370010702,
+      "latency_ms": 117.23038597847335,
       "detail": null
     },
     {
@@ -47,7 +47,7 @@
       "category": "public_chat",
       "status": "ok",
       "passed": true,
-      "latency_ms": 127.7200990007259,
+      "latency_ms": 105.50579498521984,
       "detail": null
     },
     {
@@ -56,7 +56,7 @@
       "category": "public_chat",
       "status": "ok",
       "passed": true,
-      "latency_ms": 132.74983401061036,
+      "latency_ms": 117.04200401436538,
       "detail": null
     }
   ]
