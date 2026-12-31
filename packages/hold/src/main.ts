@@ -3,11 +3,11 @@ import { version } from './index.js';
 
 const HELP = `Usage: mcpose-hold <command> [options]
 
-Experimental. Calls can be recorded, and nothing is enforced yet.
+Experimental. Calls can be recorded and refused, and not held yet.
 
 Commands:
   wrap -- <server command>
-                   Run an MCP server and record its tool calls
+                   Run an MCP server behind the policy, and record its calls
     --state <dir>            The state directory
   policy activate  Validate policy.json and make it the active policy
     --check                  Only validate it

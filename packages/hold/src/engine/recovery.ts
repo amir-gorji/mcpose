@@ -47,7 +47,7 @@ export function settleOverdue(
 export interface LateAnswer {
   readonly mode: Policy['mode'];
   readonly actionId: string;
-  readonly observed: 'succeeded' | 'failed' | 'unknown';
+  readonly observed: 'succeeded' | 'failed' | 'not-sent' | 'unknown';
   readonly detail: string | undefined;
   /** The result, when there is one that can be stored. */
   readonly result: unknown;
@@ -93,7 +93,9 @@ export function recordLateAnswer(
     );
     return;
   }
-  if (observed === 'unknown' || observed === resolution) return;
+  if (observed === 'unknown') return;
+  // A call that was not sent has had no effect, as one that failed.
+  if ((observed === 'succeeded') === (resolution === 'succeeded')) return;
   // The effect took place after all, so it counts against its limits again.
   const restored =
     observed === 'succeeded' &&

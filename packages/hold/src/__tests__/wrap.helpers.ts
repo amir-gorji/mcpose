@@ -57,9 +57,23 @@ const [stateDir, fault, ...server] = process.argv.slice(2);
 const diagnose = (text) => process.stderr.write(text + '\\n');
 const die = () => process.kill(process.pid, 'SIGKILL');
 const keys = loadKeys({ stateDir, env: {} });
+const ledger = openLedger({ stateDir, keys });
+const { transaction } = ledger;
+if (fault === 'pause-after-commit') {
+  // Stops the whole process, until the test lets it go on.
+  ledger.transaction = (fn) => {
+    const committed = () =>
+      ledger.get("SELECT count(*) AS n FROM actions WHERE state = 'committed'").n;
+    const before = committed();
+    const result = transaction.call(ledger, fn);
+    if (committed() > before) process.kill(process.pid, 'SIGSTOP');
+    return result;
+  };
+}
 await runWrapper({
   policy: loadPolicy(stateDir),
-  ledger: openLedger({ stateDir, keys }),
+  reload: () => loadPolicy(stateDir),
+  ledger,
   keys,
   stopping: new AbortController().signal,
   diagnose,
@@ -78,7 +92,11 @@ await runWrapper({
 });
 `;
 
-type Fault = 'die-before-send' | 'close-before-send' | 'die-after-answer';
+type Fault =
+  | 'die-before-send'
+  | 'close-before-send'
+  | 'die-after-answer'
+  | 'pause-after-commit';
 
 /** Compiles the sources, so that the processes of a test run plain Node.js. */
 function buildCommand(): { root: string; remove: () => void } {
@@ -127,6 +145,11 @@ class Bench {
     };
     this.keys = newKeys(this.dir);
     createLedger({ stateDir: this.dir, keys: this.keys }).close();
+    this.activate(policy);
+  }
+
+  /** Writes the policy file and makes it the active one. */
+  activate(policy: Partial<Policy>): void {
     const text = this.writePolicy(policy);
     this.withLedger((ledger) =>
       activatePolicy(parsePolicy(text), ledger, 'os:test'),

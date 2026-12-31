@@ -8,21 +8,15 @@ import {
   serveStdio,
   StdioServerTransport,
 } from '@modelcontextprotocol/server/stdio';
-import type { Reply, Send } from '../engine/engine.js';
+import type { Engine } from '../engine/engine.js';
+import { isObject } from '../json.js';
 import type { Progress, Upstream } from './upstream.js';
 
 export interface ClientSideOptions {
   readonly upstream: Upstream;
   /** The name to give when the upstream gives none. */
   readonly upstreamName: string;
-  readonly timeoutMs: number;
-  readonly call: (
-    params: {
-      readonly name: string;
-      readonly arguments: Readonly<Record<string, unknown>> | undefined;
-    },
-    send: Send,
-  ) => Promise<Reply>;
+  readonly engine: Pick<Engine, 'call' | 'offered'>;
   readonly diagnose: (text: string) => void;
 }
 
@@ -41,7 +35,7 @@ export interface ClientSide {
  * nothing else, and says of itself what the upstream says.
  */
 export function serveClient(options: ClientSideOptions): ClientSide {
-  const { upstream, upstreamName, timeoutMs, call, diagnose } = options;
+  const { upstream, upstreamName, engine, diagnose } = options;
   const inProgress = new Set<Promise<unknown>>();
   let finishing = false;
   /** The one that talks to the client. A first one can be a mere probe. */
@@ -50,10 +44,11 @@ export function serveClient(options: ClientSideOptions): ClientSide {
   const answer = async (
     params: {
       name: string;
-      arguments?: Record<string, unknown> | undefined;
+      arguments?: unknown;
     },
-    { mcpReq }: ServerContext,
+    context: ServerContext,
   ): Promise<CallToolResult> => {
+    const { mcpReq } = context;
     const progressToken = mcpReq._meta?.progressToken;
     const onProgress =
       progressToken === undefined
@@ -67,22 +62,46 @@ export function serveClient(options: ClientSideOptions): ClientSide {
               })
               .catch((error: unknown) => diagnose(String(error)));
           };
-    const { name, arguments: args } = params;
-    const reply = await call({ name, arguments: args }, ({ cancellable }) =>
-      upstream.call(
-        { name, arguments: args },
-        {
-          timeoutMs,
-          onProgress,
-          signal: cancellable ? mcpReq.signal : undefined,
-        },
-      ),
+    const { name } = params;
+    const reply = await engine.call(
+      { tool: name, arguments: params.arguments, hasMore: hasMore(context) },
+      ({ arguments: args, cancellable, timeoutMs }) =>
+        upstream.call(
+          { name, arguments: args },
+          {
+            timeoutMs,
+            onProgress,
+            signal: cancellable ? mcpReq.signal : undefined,
+          },
+        ),
     );
     if ('error' in reply) {
       const { code, message, data } = reply.error;
       throw new ProtocolError(code, message, data);
     }
     return reply.result as CallToolResult;
+  };
+
+  const handleCall = (
+    params: Parameters<typeof answer>[0],
+    context: ServerContext,
+  ): CallToolResult | Promise<CallToolResult> => {
+    if (finishing) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: 'This call was not sent: the server is stopping.',
+          },
+        ],
+        isError: true,
+      };
+    }
+    const answered = answer(params, context);
+    inProgress.add(answered);
+    const done = () => void inProgress.delete(answered);
+    answered.then(done, done);
+    return answered;
   };
 
   const newServer = (): Server => {
@@ -96,25 +115,21 @@ export function serveClient(options: ClientSideOptions): ClientSide {
       },
     );
     server.setRequestHandler('tools/list', async () => ({
-      tools: await upstream.listTools(),
+      tools: engine.offered(await upstream.listTools()),
     }));
-    server.setRequestHandler('tools/call', ({ params }, context) => {
-      if (finishing) {
-        return {
-          content: [
-            {
-              type: 'text',
-              text: 'This call was not sent: the server is stopping.',
-            },
-          ],
-          isError: true,
-        };
-      }
-      const answered = answer(params, context);
-      inProgress.add(answered);
-      const done = () => void inProgress.delete(answered);
-      answered.then(done, done);
-      return answered;
+    server.setRequestHandler('tools/call', ({ params }, context) =>
+      handleCall(params, context),
+    );
+    // The SDK answers such a call before its handler, and then no record would
+    // show it.
+    server.use('tools/call', (request, context, next) => {
+      const { name, arguments: args } = request.params ?? {};
+      const odd =
+        typeof name === 'string' &&
+        ((args !== undefined && !isObject(args)) || hasMore(context));
+      return odd
+        ? handleCall({ name, arguments: args }, context)
+        : next(request, context);
     });
     current = server;
     return server;
@@ -149,3 +164,7 @@ export function serveClient(options: ClientSideOptions): ClientSide {
     },
   };
 }
+
+/** Whether the client sent answers to questions that nobody asked it. */
+const hasMore = ({ mcpReq }: ServerContext): boolean =>
+  mcpReq.inputResponses !== undefined || mcpReq.requestState() !== undefined;

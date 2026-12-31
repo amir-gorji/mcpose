@@ -44,13 +44,15 @@ export interface Upstream {
   readonly closed: Promise<void>;
   /** Every tool, as the server lists them now. */
   listTools(): Promise<Tool[]>;
+  /** Whether the server had the tool when it last listed them. */
+  has(tool: string): boolean;
   /** The digest of a tool as the server last listed it. */
   definitionDigest(tool: string): string;
   /** Sends one tool call, once. Does not throw. */
   call(
     params: {
       readonly name: string;
-      readonly arguments?: Readonly<Record<string, unknown>> | undefined;
+      readonly arguments?: unknown;
     },
     options: CallOptions,
   ): Promise<Observation>;
@@ -125,6 +127,7 @@ export async function connectUpstream(
     instructions: undefined,
     closed,
     listTools,
+    has: (tool) => digests.has(tool),
     definitionDigest: (tool) => digests.get(tool) ?? digestOf({ name: tool }),
     async call(params, { timeoutMs, signal, onProgress }) {
       if (!connected) return { seen: 'not-written' };

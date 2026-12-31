@@ -33,7 +33,9 @@ beforeEach(() => {
   keys = newKeys(stateDir);
   now = T0;
   ledgers = [];
-  createLedger({ stateDir, keys, now: () => now }).close();
+  const ledger = createLedger({ stateDir, keys, now: () => now });
+  activatePolicy(policy, ledger, 'os:test');
+  ledger.close();
 });
 afterEach(() => {
   for (const ledger of ledgers) ledger.close();
@@ -46,12 +48,15 @@ function newProcess() {
   ledgers.push(ledger);
   const engine = new Engine({
     policy,
+    reload: () => policy,
+    tools: { has: () => true, definitionDigest: digestOf },
     ledger,
     keys,
     packageVersion: '0.0.0',
     stop: (error) => {
       throw error;
     },
+    diagnose: () => {},
     now: () => now,
   });
   return { ledger, engine };
@@ -63,10 +68,7 @@ type Process = ReturnType<typeof newProcess>;
 function send({ engine, ledger }: Process) {
   let answer!: (observation: Observation) => void;
   const answered = new Promise<Observation>((resolve) => (answer = resolve));
-  const reply = engine.call(
-    { tool: 'remove', arguments: {}, definitionDigest: digestOf('d') },
-    () => answered,
-  );
+  const reply = engine.call({ tool: 'remove', arguments: {} }, () => answered);
   const actionId = ledger.get(
     'SELECT action_id FROM actions ORDER BY rowid DESC LIMIT 1',
   )!['action_id'] as string;
@@ -80,10 +82,7 @@ function send({ engine, ledger }: Process) {
 }
 
 const look = ({ engine }: Process) =>
-  engine.call(
-    { tool: 'look', arguments: {}, definitionDigest: digestOf('d') },
-    () => Promise.resolve(success),
-  );
+  engine.call({ tool: 'look', arguments: {} }, () => Promise.resolve(success));
 
 const success: Observation = { seen: 'result', result: { content: [] } };
 const rejected: Observation = {

@@ -1,7 +1,7 @@
 import type { Observation } from './engine.js';
 
 /** What the trail says about a call that has an intent. */
-interface Outcome {
+export interface Outcome {
   readonly outcome: 'succeeded' | 'failed' | 'unknown';
   /** A code of ADR-0026. Every outcome but a success has one. */
   readonly detail?: string;

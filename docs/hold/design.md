@@ -102,6 +102,7 @@ proposed
 5. **Send.**
    The request whose digest was committed is forwarded, once.
    If sending has not started within the dispatch deadline (2 seconds on the monotonic clock), the action is settled as `not-sent` and its reservation is released.
+   The same happens when the intent's own deadline has passed by then, because another process may have settled it.
 6. **Settle.**
    The outcome record is appended (section 5).
 7. **Resolve**, for an unknown outcome.
@@ -689,6 +690,8 @@ A message names the place as a JSON pointer, and leaves out a token hash or a we
 Activation is explicit.
 `policy activate` validates the file, records a `policy` record with the new digest, and voids every pending hold.
 A wrapper refuses to start when the file's digest is not the active one, and a wrapper that finds a newer active digest at commit reloads and decides again.
+It also compares the two before each decision and each tool list, because a read has no commit.
+When the file is not the active policy by then, nothing is offered and nothing is sent.
 
 The policy is closed by default.
 It is a list of what is open, and it never depends on a list of what is blocked.

@@ -9,7 +9,7 @@ import {
   type Proposal,
   type Send,
 } from '../engine/engine.js';
-import { intentKey } from '../engine/intent-key.js';
+import { intentKey } from '../engine/digests.js';
 import type { Keys } from '../keys.js';
 import {
   createLedger,
@@ -18,6 +18,7 @@ import {
   type LedgerOptions,
   openLedger,
 } from '../ledger/store.js';
+import { activatePolicy } from '../policy/activate.js';
 import type { Policy } from '../policy/schema.js';
 import { digestOf, newKeys } from './ledger.helpers.js';
 
@@ -61,21 +62,25 @@ const options = (more: Partial<LedgerOptions> = {}): LedgerOptions => ({
   ...more,
 });
 
-const newEngine = (more: Partial<EngineOptions> = {}) =>
-  new Engine({
+const newEngine = (more: Partial<EngineOptions> = {}) => {
+  activatePolicy(more.policy ?? policy, ledger, 'os:test');
+  return new Engine({
     policy,
+    reload: () => more.policy ?? policy,
+    tools: { has: () => true, definitionDigest: digestOf },
     ledger,
     keys,
     packageVersion: '0.0.0',
     stop,
+    diagnose: () => {},
     now: () => now,
     ...more,
   });
+};
 
 const propose = (tool: string, args: Proposal['arguments'] = {}): Proposal => ({
   tool,
   arguments: args,
-  definitionDigest: digestOf(tool),
 });
 
 const seeing = (observation: Observation) =>
@@ -286,7 +291,7 @@ describe('the intent key', () => {
       upstream: 'infra',
       tool,
       identity: { iss: 'local', sub: 'ops-agent' },
-      arguments: args as Record<string, unknown>,
+      arguments: args,
       identityFields,
     });
 

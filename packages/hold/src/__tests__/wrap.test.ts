@@ -505,14 +505,6 @@ describe('wrap refuses to start', () => {
     expect(stderr()).toContain('policy activate');
   });
 
-  it('in enforce mode, which it cannot keep yet', async () => {
-    const bench = newBench();
-    bench.writePolicy({ mode: 'enforce', tools: {} });
-    const { exited, stderr } = bench.start();
-    expect(await exited).toBe(2);
-    expect(stderr()).toContain('does not support yet');
-  });
-
   it('without a server that answers', async () => {
     const bench = newBench();
     const missing = bench.start([join(bench.dir, 'missing')]);

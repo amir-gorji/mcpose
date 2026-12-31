@@ -19,12 +19,12 @@ export function activatePolicy(
   const digest = policyDigest(policy);
   return ledger.transaction((tx) => {
     settleOverdue(tx, Date.now(), randomId('w'));
-    const previous = tx.get('SELECT v FROM meta WHERE k = ?', ACTIVE)?.['v'];
+    const previous = activeDigest(tx);
     const { at } = tx.append({
       kind: 'policy',
       policyDigest: digest,
       ...(previous !== undefined && {
-        previousPolicyDigest: previous as string,
+        previousPolicyDigest: previous,
       }),
       activatedBy: operator,
     });
@@ -56,6 +56,12 @@ export function activatePolicy(
   });
 }
 
+/** The digest of the policy that is active on this ledger, if there is one. */
+export function activeDigest(ledger: Pick<Ledger, 'get'>): string | undefined {
+  const row = ledger.get('SELECT v FROM meta WHERE k = ?', ACTIVE);
+  return row?.['v'] as string | undefined;
+}
+
 /**
  * Two wrappers must not enforce different policies without the ledger knowing,
  * so a wrapper starts only with the policy that is active.
@@ -66,14 +72,14 @@ export function assertActive(
   policy: Policy,
   ledger: Pick<Ledger, 'get'>,
 ): void {
-  const active = ledger.get('SELECT v FROM meta WHERE k = ?', ACTIVE)?.['v'];
+  const active = activeDigest(ledger);
   const digest = policyDigest(policy);
   if (active === digest) return;
   throw new PolicyError(
     `policy.json has the digest ${digest}, and ${
       active === undefined
         ? 'no policy is active'
-        : `the active policy has ${active as string}`
+        : `the active policy has ${active}`
     }. The file would be enforced here and nowhere else. To make it the active policy, run: mcpose-hold policy activate`,
   );
 }

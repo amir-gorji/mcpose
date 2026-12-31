@@ -8,6 +8,8 @@ import { type Upstream, UpstreamError } from './upstream.js';
 
 export interface WrapperOptions {
   readonly policy: Policy;
+  /** Reads the policy file again, after another policy was activated. */
+  readonly reload: () => Policy;
   readonly ledger: Ledger;
   readonly keys: Pick<Keys, 'subkey'>;
   readonly connect: () => Promise<Upstream>;
@@ -25,37 +27,31 @@ export interface WrapperOptions {
  * @throws LedgerError when the ledger could no longer be written.
  */
 export async function runWrapper(options: WrapperOptions): Promise<void> {
-  const { policy, ledger, keys, connect, stopping, diagnose } = options;
+  const { policy, reload, ledger, keys, connect, stopping, diagnose } = options;
   let failure: Error | undefined;
   let stop!: () => void;
   const stopped = new Promise<void>((resolve) => (stop = resolve));
 
-  const engine = new Engine({
-    policy,
-    ledger,
-    keys,
-    packageVersion: version,
-    stop: (error) => {
-      failure ??= error;
-      stop();
-    },
-  });
   const upstream = await connect();
   try {
+    const engine = new Engine({
+      policy,
+      reload,
+      tools: upstream,
+      ledger,
+      keys,
+      packageVersion: version,
+      stop: (error) => {
+        failure ??= error;
+        stop();
+      },
+      diagnose,
+    });
     engine.start(upstream.server?.name);
     const client = serveClient({
       upstream,
       upstreamName: policy.upstream,
-      timeoutMs: engine.upstreamTimeoutMs,
-      call: ({ name, arguments: args }, send) =>
-        engine.call(
-          {
-            tool: name,
-            arguments: args,
-            definitionDigest: upstream.definitionDigest(name),
-          },
-          send,
-        ),
+      engine,
       diagnose,
     });
     stopping.addEventListener('abort', stop, { once: true });

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { canonicalJson } from '../canonical.js';
 import { randomId } from '../ids.js';
-import { isNestedAtMost } from '../json.js';
+import { isNestedAtMost, isObject } from '../json.js';
 import type { Keys } from '../keys.js';
 import {
   type Ledger,
@@ -8,26 +9,45 @@ import {
   LedgerLowSpace,
   type LedgerTransaction,
 } from '../ledger/store.js';
-import { evaluate, type Ruling } from '../policy/evaluate.js';
-import { policyDigest } from '../policy/load.js';
+import { CurrentPolicy } from '../policy/current.js';
+import { evaluate } from '../policy/evaluate.js';
 import {
-  defaultsOf,
   entryOf,
   MAX_NAME_LENGTH,
-  parseDuration,
   type Policy,
+  PolicyError,
 } from '../policy/schema.js';
-import { intentKey } from './intent-key.js';
-import { classify } from './outcome.js';
+import {
+  assertUnchanged,
+  builtin,
+  commit,
+  type DecidedCall,
+  isInFlight,
+  onCall,
+  Outdated,
+  type Refusal,
+  refuse,
+  upstreamTimeoutOf,
+} from './commit.js';
+import { intentKey } from './digests.js';
+import { classify, type Outcome } from './outcome.js';
 import { recordLateAnswer, settleOverdue } from './recovery.js';
 
 /** One call that a client proposes. */
 export interface Proposal {
   readonly tool: string;
-  /** Exactly what will be sent, and undefined when the client gave none. */
-  readonly arguments: Readonly<Record<string, unknown>> | undefined;
-  /** Of the tool as the upstream last listed it. */
-  readonly definitionDigest: string;
+  /** As the client gave them, and undefined when it gave none. */
+  readonly arguments: unknown;
+  /** Whether the request has parameters that are not passed on. */
+  readonly hasMore?: boolean;
+}
+
+/** What the engine asks about the tools of the upstream. */
+interface ToolList {
+  /** Whether the upstream had the tool when it last listed them. */
+  has(tool: string): boolean;
+  /** The digest of the tool as the upstream last listed it. */
+  definitionDigest(tool: string): string;
 }
 
 /** A tool result, as the client may see it. */
@@ -58,11 +78,15 @@ export type Observation =
   /** An answer came that is not a valid tool result. */
   | { readonly seen: 'unreadable' };
 
-/**
- * Sends the call once and reports what was seen. It does not throw.
- * `cancellable` says whether the client may still call it off.
- */
-export type Send = (options: { cancellable: boolean }) => Promise<Observation>;
+/** Sends the call once and reports what was seen. It does not throw. */
+export type Send = (options: {
+  /** To be sent as they are, and undefined for none. */
+  readonly arguments: unknown;
+  /** Whether the client may still call it off. */
+  readonly cancellable: boolean;
+  /** How long the upstream has for its answer. */
+  readonly timeoutMs: number;
+}) => Promise<Observation>;
 
 /** What the client is told. */
 export type Reply =
@@ -70,6 +94,9 @@ export type Reply =
 
 export interface EngineOptions {
   readonly policy: Policy;
+  /** Reads the policy file again, after another policy was activated. */
+  readonly reload: () => Policy;
+  readonly tools: ToolList;
   readonly ledger: Ledger;
   readonly keys: Pick<Keys, 'subkey'>;
   readonly packageVersion: string;
@@ -78,12 +105,18 @@ export interface EngineOptions {
    * more calls.
    */
   readonly stop: (error: Error) => void;
+  /** Tells the operator what the client is not told. */
+  readonly diagnose: (text: string) => void;
   /** The same clock as the ledger's, in milliseconds since the epoch. */
   readonly now?: () => number;
+  /** A clock that nobody can set, in milliseconds. */
+  readonly monotonic?: () => number;
 }
 
-/** How long the owner of a call has, after its timeout, to record the end. */
-const SETTLE_MARGIN_MS = 5_000;
+/** How long after its commit a call may still be sent. */
+const DISPATCH_MS = 2_000;
+/** A call is decided again once when what it rests on changed meanwhile. */
+const DECISIONS = 2;
 /** Each attempt has already waited for the lock of the ledger. */
 const RECORD_ATTEMPTS = 12;
 const RECORD_PAUSE_MS = 50;
@@ -97,22 +130,19 @@ const MAX_DEPTH = 1_000;
 export class Engine {
   /** Names this process in the trail. */
   readonly writer = randomId('w');
-  /** How long the upstream has for one call. */
-  readonly upstreamTimeoutMs: number;
   readonly #options: EngineOptions;
-  readonly #identity: { readonly iss: 'local'; readonly sub: string };
-  readonly #policyDigest: string;
+  readonly #current: CurrentPolicy;
   readonly #intentSubkey: Uint8Array;
   readonly #now: () => number;
+  readonly #monotonic: () => number;
 
   constructor(options: EngineOptions) {
-    const { policy, keys, now = Date.now } = options;
+    const { policy, ledger, reload, keys } = options;
     this.#options = options;
-    this.#identity = { iss: 'local', sub: policy.identity };
-    this.#policyDigest = policyDigest(policy);
+    this.#current = new CurrentPolicy(policy, ledger, reload);
     this.#intentSubkey = keys.subkey('intent');
-    this.#now = now;
-    this.upstreamTimeoutMs = parseDuration(defaultsOf(policy).upstreamTimeout)!;
+    this.#now = options.now ?? Date.now;
+    this.#monotonic = options.monotonic ?? (() => performance.now());
   }
 
   /** Records that this process starts to take calls. */
@@ -133,31 +163,172 @@ export class Engine {
     );
   }
 
+  /**
+   * The tools that the client may know of. In enforce mode a closed tool is
+   * not among them.
+   *
+   * @throws Error with a message that the client may see.
+   */
+  offered<T extends { readonly name: string }>(tools: readonly T[]): T[] {
+    try {
+      const { policy } = this.#current.get();
+      return tools.filter(
+        ({ name }) =>
+          policy.mode === 'observe' ||
+          evaluate(policy, { tool: name }).decision !== 'deny',
+      );
+    } catch (error) {
+      this.#explain(error);
+      throw new Error('The tools cannot be listed now.', { cause: error });
+    }
+  }
+
   /** Takes one call from proposal to reply. It does not throw. */
   async call(proposal: Proposal, send: Send): Promise<Reply> {
-    const { tool } = proposal;
-    const { policy } = this.#options;
     // The trail holds the name in clear, and a verifier limits the length of a
     // record, so a name of any length could make the whole trail unreadable.
-    if (tool.length > MAX_NAME_LENGTH) {
+    if (proposal.tool.length > MAX_NAME_LENGTH) {
       return notSent(
         `the tool name is longer than ${MAX_NAME_LENGTH} characters`,
       );
     }
-    const effect = entryOf(policy.tools, tool)?.effect ?? 'change';
-    const ruling = evaluate(policy, { tool });
-    return effect === 'read' && ruling.decision === 'allow'
-      ? this.#read(proposal, send)
-      : this.#govern(proposal, effect, ruling, send);
+    const given = proposal.arguments === undefined ? {} : proposal.arguments;
+    if (!isStorable(given)) {
+      return notSent('its arguments are nested too deeply to be recorded');
+    }
+    // From here on only this copy counts. It is the stored form, and nothing
+    // can change it between the decision and the send.
+    const args = freeze(JSON.parse(canonicalJson(given)));
+    const sendIt = (call: DecidedCall, cancellable: boolean) =>
+      send({
+        arguments: proposal.arguments === undefined ? undefined : args,
+        cancellable,
+        timeoutMs: upstreamTimeoutOf(call.current),
+      });
+
+    for (let i = 0; i < DECISIONS; i++) {
+      let call: DecidedCall;
+      let step: Step;
+      try {
+        call = this.#decide(proposal, args);
+        step = this.#admit(call, this.#objection(proposal, call));
+      } catch (error) {
+        return notSent(this.#explain(error));
+      }
+      if (step === 'outdated') continue;
+      if (step === 'read') {
+        return this.#read(call, () => sendIt(call, true));
+      }
+      return 'refusal' in step
+        ? refusedReply(step.refusal)
+        : this.#send(call, step, () => sendIt(call, false));
+    }
+    return notSent('the rules for it changed while it was decided');
+  }
+
+  /** Looks at the policy and the tool as they are now. */
+  #decide({ tool }: Proposal, args: unknown): DecidedCall {
+    const current = this.#current.get();
+    const { policy } = current;
+    const rule = entryOf(policy.tools, tool);
+    const identity = { iss: 'local', sub: policy.identity };
+    return {
+      current,
+      identity,
+      tool,
+      arguments: args,
+      effect: rule?.effect ?? 'change',
+      ruling: evaluate(policy, { tool }),
+      definitionDigest: this.#options.tools.definitionDigest(tool),
+      intentKey: intentKey(this.#intentSubkey, {
+        upstream: policy.upstream,
+        tool,
+        identity,
+        arguments: args,
+        identityFields: rule?.identityFields,
+      }),
+    };
+  }
+
+  /** Why the call must not be sent, whatever the ledger holds. */
+  #objection(proposal: Proposal, call: DecidedCall): Refusal | undefined {
+    const { current, effect, ruling, tool } = call;
+    if (current.policy.mode === 'observe') return undefined;
+    if (
+      !isObject(call.arguments) ||
+      (effect === 'change' && proposal.hasMore === true)
+    ) {
+      return builtin('malformed');
+    }
+    if (!this.#options.tools.has(tool)) return builtin('unknown-tool');
+    // There are no holds yet, so nobody can be asked.
+    if (ruling.decision !== 'allow') {
+      return { ruleId: ruling.ruleId, reason: 'policy' };
+    }
+    return undefined;
+  }
+
+  /**
+   * Checks every gate and commits the call, or records why not, in one
+   * transaction. An allowed read has no intent, and passes.
+   */
+  #admit(call: DecidedCall, objection: Refusal | undefined): Step {
+    const { mode } = call.current.policy;
+    if (
+      objection === undefined &&
+      call.effect === 'read' &&
+      call.ruling.decision === 'allow'
+    ) {
+      return 'read';
+    }
+    const actionId = randomId('a');
+    const refusing = (tx: LedgerTransaction, refusal: Refusal) => {
+      refuse(tx, call, actionId, refusal);
+      return { refusal };
+    };
+    try {
+      return this.#transaction((tx) => {
+        assertUnchanged(
+          tx,
+          call,
+          this.#options.tools.definitionDigest(call.tool),
+        );
+        if (objection) return refusing(tx, objection);
+        if (
+          mode === 'enforce' &&
+          call.effect === 'change' &&
+          isInFlight(tx, call)
+        ) {
+          return refusing(tx, builtin('in-progress'));
+        }
+        // Read before the commit, so that a pause during it counts too, and
+        // after the wait for the ledger, which can be long.
+        const committedAt = this.#monotonic();
+        try {
+          const now = this.#now();
+          const { writer } = this;
+          const deadline = commit(tx, call, actionId, { writer, now });
+          return { actionId, committedAt, deadline };
+        } catch (error) {
+          if (!(error instanceof LedgerLowSpace) || mode === 'observe') {
+            throw error;
+          }
+          return refusing(tx, builtin('low-space'));
+        }
+      });
+    } catch (error) {
+      if (error instanceof Outdated) return 'outdated';
+      throw error;
+    }
   }
 
   /** The short path: send, and then one record. */
-  async #read(proposal: Proposal, send: Send): Promise<Reply> {
-    const args = proposal.arguments ?? {};
-    if (!isStorable(args)) return notSent(UNSTORABLE);
-
+  async #read(
+    call: DecidedCall,
+    send: () => Promise<Observation>,
+  ): Promise<Reply> {
     const actionId = randomId('a');
-    const observation = await send({ cancellable: true });
+    const observation = await send();
     const result =
       observation.seen === 'result' ? observation.result : undefined;
     const storable = result !== undefined && isStorable(result);
@@ -165,7 +336,7 @@ export class Engine {
       await this.#record((tx) =>
         tx.append({
           kind: 'read',
-          ...this.#onCall(actionId, proposal.tool),
+          ...onCall(call, actionId),
           result:
             result === undefined
               ? observation.seen === 'error'
@@ -174,7 +345,11 @@ export class Engine {
               : result.isError === true
                 ? 'error'
                 : 'ok',
-          argumentsCommitment: tx.putPayload(actionId, 'arguments', args),
+          argumentsCommitment: tx.putPayload(
+            actionId,
+            'arguments',
+            call.arguments,
+          ),
           ...(storable && {
             resultCommitment: tx.putPayload(actionId, 'result', result),
           }),
@@ -189,119 +364,63 @@ export class Engine {
     return replyTo(observation);
   }
 
-  /** The full path: a durable intent, then the call, then its outcome. */
-  async #govern(
-    proposal: Proposal,
-    effect: 'read' | 'change',
-    ruling: Ruling,
-    send: Send,
+  /** The full path, after the intent is durable: send, and then the outcome. */
+  async #send(
+    call: DecidedCall,
+    { actionId, committedAt, deadline }: Committed,
+    send: () => Promise<Observation>,
   ): Promise<Reply> {
-    const args = proposal.arguments ?? {};
-    if (!isStorable(args)) return notSent(UNSTORABLE);
-
-    const actionId = randomId('a');
-    try {
-      this.#transaction((tx) =>
-        this.#commit(tx, actionId, proposal, args, effect, ruling),
+    const { policy } = call.current;
+    const settle = (settled: Settled) =>
+      this.#record(
+        (tx) => this.#settle(tx, policy.mode, actionId, settled),
+        actionId,
       );
-    } catch (error) {
-      const harmless =
-        error instanceof LedgerBusy || error instanceof LedgerLowSpace;
-      if (!harmless) this.#options.stop(error as Error);
-      return notSent('it could not be recorded');
+
+    // Whoever approved or allowed the call did so for now. After a pause that
+    // may no longer hold, and past the deadline others take it for settled.
+    if (
+      this.#monotonic() - committedAt > DISPATCH_MS ||
+      this.#now() > deadline
+    ) {
+      try {
+        await settle({ outcome: 'not-sent' });
+      } catch (error) {
+        this.#options.stop(error as Error);
+      }
+      return notSent('too much time passed before it could be sent');
     }
 
     // From here on the client cannot call it off: its timeout says nothing
     // about whether the call takes effect.
-    const observation = await send({ cancellable: false });
-    const { outcome, detail } = classify(
+    const observation = await send();
+    const settled = classify(
       observation,
-      entryOf(this.#options.policy.tools, proposal.tool)?.onReportedError,
+      entryOf(policy.tools, call.tool)?.onReportedError,
     );
+    const result =
+      observation.seen === 'result' && isStorable(observation.result)
+        ? observation.result
+        : undefined;
     try {
-      await this.#record(
-        (tx) => this.#settle(tx, actionId, observation, outcome, detail),
-        actionId,
-      );
+      await settle({ ...settled, result });
     } catch (error) {
       this.#options.stop(error as Error);
       return toolError(
         `The outcome of this call could not be recorded (action ${actionId}). It may have taken effect. Do not call it again; a person needs to check.`,
       );
     }
-    return outcome === 'unknown'
+    return settled.outcome === 'unknown'
       ? unknownReply(observation, actionId)
       : replyTo(observation);
   }
 
-  #commit(
-    tx: LedgerTransaction,
-    actionId: string,
-    { tool, definitionDigest }: Proposal,
-    args: Readonly<Record<string, unknown>>,
-    effect: 'read' | 'change',
-    { decision, ruleId }: Ruling,
-  ): void {
-    const { policy } = this.#options;
-    // Read inside the transaction, because the wait for it can be long.
-    const committedAt = this.#now();
-    const deadline = committedAt + this.upstreamTimeoutMs + SETTLE_MARGIN_MS;
-    const onCall = this.#onCall(actionId, tool);
-    tx.append({
-      kind: 'intent',
-      ...onCall,
-      leg: 0,
-      effect,
-      decision,
-      ruleId,
-      policyDigest: this.#policyDigest,
-      definitionDigest,
-      stopEpoch: 0,
-      deadline: new Date(deadline).toISOString(),
-      writer: this.writer,
-      argumentsCommitment: tx.putPayload(actionId, 'arguments', args),
-    });
-    const { identity, mode, upstream } = onCall;
-    tx.run(
-      `INSERT INTO actions (action_id, state, mode, effect, upstream, tool, iss,
-         sub, intent_key, policy_digest, definition_digest, writer, created_at,
-         committed_at, deadline)
-       VALUES (?, 'committed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      actionId,
-      mode,
-      effect,
-      upstream,
-      tool,
-      identity.iss,
-      identity.sub,
-      intentKey(this.#intentSubkey, {
-        upstream,
-        tool,
-        identity,
-        arguments: args,
-        identityFields: entryOf(policy.tools, tool)?.identityFields,
-      }),
-      this.#policyDigest,
-      definitionDigest,
-      this.writer,
-      committedAt,
-      committedAt,
-      deadline,
-    );
-  }
-
   #settle(
     tx: LedgerTransaction,
+    mode: Policy['mode'],
     actionId: string,
-    observation: Observation,
-    outcome: 'succeeded' | 'failed' | 'unknown',
-    detail: string | undefined,
+    { outcome, detail, result }: Settled,
   ): void {
-    const { mode } = this.#options.policy;
-    const result =
-      observation.seen === 'result' && isStorable(observation.result)
-        ? observation.result
-        : undefined;
     const { state } = tx.get(
       'SELECT state FROM actions WHERE action_id = ?',
       actionId,
@@ -331,7 +450,7 @@ export class Engine {
       this.#now(),
       actionId,
     );
-    if (outcome === 'failed') {
+    if (outcome === 'failed' || outcome === 'not-sent') {
       tx.run(
         'UPDATE reservations SET released = 1 WHERE action_id = ?',
         actionId,
@@ -339,17 +458,28 @@ export class Engine {
     }
   }
 
-  /** The fields that every record about a call carries. */
-  #onCall(actionId: string, tool: string) {
-    const { mode, upstream } = this.#options.policy;
-    return { mode, actionId, identity: this.#identity, upstream, tool };
+  /**
+   * What to tell the client about a call that was not sent because of an
+   * error. The error itself names files and commands, so it is for the
+   * operator only.
+   */
+  #explain(error: unknown): string {
+    const { stop, diagnose } = this.#options;
+    if (error instanceof PolicyError) {
+      diagnose(error.message);
+      return 'the rules for it cannot be read';
+    }
+    const harmless =
+      error instanceof LedgerBusy || error instanceof LedgerLowSpace;
+    if (!harmless) stop(error as Error);
+    return 'it could not be recorded';
   }
 
   /** `own` is the call that `fn` settles, if it settles one. */
-  #transaction(fn: (tx: LedgerTransaction) => void, own?: string): void {
-    this.#options.ledger.transaction((tx) => {
+  #transaction<T>(fn: (tx: LedgerTransaction) => T, own?: string): T {
+    return this.#options.ledger.transaction((tx) => {
       settleOverdue(tx, this.#now(), this.writer, own);
-      fn(tx);
+      return fn(tx);
     });
   }
 
@@ -375,10 +505,38 @@ export class Engine {
   }
 }
 
-const UNSTORABLE = 'its arguments are nested too deeply to be recorded';
+/** A call that has its intent. */
+interface Committed {
+  readonly actionId: string;
+  /** On the monotonic clock. */
+  readonly committedAt: number;
+  /** On the clock of the ledger. */
+  readonly deadline: number;
+}
+
+/** What became of a call that was decided. */
+type Step =
+  | { readonly refusal: Refusal }
+  | Committed
+  | 'read'
+  /** It has to be decided again. */
+  | 'outdated';
+
+type Settled = (Outcome | { outcome: 'not-sent'; detail?: undefined }) & {
+  readonly result?: unknown;
+};
 
 /** Whether a value from JSON can be written to the ledger and read back. */
 const isStorable = (value: unknown) => isNestedAtMost(MAX_DEPTH, value);
+
+/** Freezes a value from JSON at every depth. */
+function freeze(value: unknown): unknown {
+  if (typeof value === 'object' && value !== null) {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+}
 
 function replyTo(observation: Observation): Reply {
   if (observation.seen === 'error') return { error: observation.error };
@@ -435,3 +593,19 @@ const errorResult = (text: string): ToolResult => ({
 const toolError = (text: string): Reply => ({ result: errorResult(text) });
 const notSent = (why: string): Reply =>
   toolError(`This call was not sent: ${why}.`);
+
+const REFUSED: Record<Exclude<Refusal['reason'], 'policy'>, string> = {
+  malformed:
+    'its arguments are not a JSON object, or it has parameters that are not supported',
+  'unknown-tool': 'the server does not list this tool',
+  'in-progress': 'an identical call has no result yet',
+  'low-space': 'it could not be recorded',
+};
+
+function refusedReply({ ruleId, reason }: Refusal): Reply {
+  return toolError(
+    reason === 'policy'
+      ? `This call was refused by policy (rule ${ruleId}). It has not run.`
+      : `This call was refused (rule ${ruleId}): ${REFUSED[reason]}. This call has not run.`,
+  );
+}

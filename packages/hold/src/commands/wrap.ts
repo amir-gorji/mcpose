@@ -5,7 +5,6 @@ import { connectUpstream } from '../mcp/upstream.js';
 import { runWrapper } from '../mcp/wrapper.js';
 import { assertActive } from '../policy/activate.js';
 import { loadPolicy } from '../policy/load.js';
-import { PolicyError } from '../policy/schema.js';
 import { stateDirectory } from '../state-dir.js';
 
 /**
@@ -25,12 +24,6 @@ export const wrapCommand: Command = async (args, output, env) => {
 
   const stateDir = stateDirectory(values.state, env);
   const policy = loadPolicy(stateDir);
-  if (policy.mode !== 'observe') {
-    throw new PolicyError(
-      'policy.json /mode is "enforce", which wrap does not support yet. Calls would pass that the policy refuses. Set it to "observe" to record calls without deciding them.',
-    );
-  }
-
   const keys = loadKeys({ stateDir, env });
   const ledger = openLedger({ stateDir, keys });
   // Once only: a second signal ends the process at once.
@@ -43,6 +36,7 @@ export const wrapCommand: Command = async (args, output, env) => {
       void output.stderr(`mcpose-hold: ${text}\n`);
     await runWrapper({
       policy,
+      reload: () => loadPolicy(stateDir),
       ledger,
       keys,
       connect: () => connectUpstream(server, env, diagnose),

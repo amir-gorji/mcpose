@@ -1,9 +1,9 @@
 # @mcpose/hold
 
-**Experimental. It records tool calls, and it does not enforce anything yet.**
+**Experimental. It records tool calls, and it can refuse the ones that a policy closes. It does not hold a call yet.**
 
-This package is unfinished: the `mcpose-hold` command can wrap one MCP server and record its tool calls, check and activate a policy, export a trail and verify one.
-Do not rely on it to stop or hold a call.
+This package is unfinished: the `mcpose-hold` command can wrap one MCP server, record its tool calls and enforce a policy on them, check and activate a policy, export a trail and verify one.
+A tool that needs a person's approval is refused until holds are built.
 
 ## What it will do
 
@@ -35,14 +35,17 @@ mcpose-hold wrap -- <server command>
 The wrapper starts the server as a child process and passes on its tools, and it records every tool call.
 Clients of both SDK majors and of the older and newer protocol revisions work.
 
-- **Every call is let through.**
-  Only `"mode": "observe"` is supported, and `wrap` refuses to start with `"enforce"`.
+- **With `"mode": "observe"` every call is let through.**
   The record of a call says what the policy would have decided.
+- **With `"mode": "enforce"` only open tools are offered and called.**
+  See [Enforce a policy](#enforce-a-policy).
 - A call to a tool that the policy allows as a `read` gets one record, after it returned.
 - Every other call gets a sealed record of the intent before it is sent, and a record of the outcome after.
   A tool that the policy does not name counts as `change`.
 - **A call that cannot be recorded is not sent**, and the client gets an error that says so.
   That is the case when another process keeps the ledger locked for 5 seconds, when free space is below 64 MiB, or when the tool name is longer than 256 characters or the arguments are nested more than 1000 levels deep.
+- **A call that has its intent is sent within 2 seconds or not at all.**
+  A wrapper that was paused in between records `not-sent`, and the client may call again.
 - A client that gives up, disconnects or cancels does not cancel a call that has an intent.
   The wrapper waits for the answer, at most `defaults.upstreamTimeout`, and records it before it ends.
 - **An error is not proof that nothing happened.**
@@ -60,6 +63,25 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
 The policy must be the active one, and `wrap` exits with code 2 when it is not.
 The server is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.
 It gets the same environment as the wrapper, without the `MCPOSE_HOLD_*` variables.
+
+## Enforce a policy
+
+With `"mode": "enforce"` a tool that the policy does not open is left out of the tool list, and a call to it is refused.
+That includes a tool that the server adds while the wrapper runs.
+
+| Rule in the reply and the trail | The call is refused because |
+|---|---|
+| `tools.<name>` or `defaults.undeclared` | The policy says `deny`, or `ask`, which nobody can answer yet |
+| `builtin.unknown-tool` | The server does not list the tool |
+| `builtin.malformed` | The arguments are not a JSON object, or a call to a `change` tool carries `inputResponses` or `requestState` |
+| `builtin.in-progress` | An identical call to a `change` tool has no outcome yet |
+| `builtin.low-space` | Free space is below 64 MiB |
+
+- Each refusal is one record with the rule, the digest of the policy and a commitment to the arguments.
+- The policy and the tool's definition are checked again in the transaction that records the intent, and a call whose policy or tool changed is decided again.
+- Another policy applies to running wrappers from the moment it is activated.
+  When `policy.json` is not the active policy at that point, no call is sent until it is.
+- What is sent is the value that was decided and recorded, with its keys in sorted order.
 
 ## Policy
 

@@ -18,6 +18,8 @@ export interface Script {
   silent?: boolean;
   /** Send this many progress notifications first. */
   progress?: number;
+  /** List one more tool from now on, and announce it unless told not to. */
+  add?: { name: string; quietly?: boolean };
 }
 
 /** One line of the log. */
@@ -38,7 +40,7 @@ if (!LOG_FILE) throw new Error('LOG_FILE is not set');
 
 const serverInfo = { name: 'scripted', title: 'Scripted', version: '1.2.3' };
 const capabilities = {
-  tools: {},
+  tools: { listChanged: true },
   prompts: {},
   resources: {},
   logging: {},
@@ -51,6 +53,8 @@ const tool = (name: string) => ({
   inputSchema: { type: 'object' },
   _meta: { 'example/of': name },
 });
+
+const added: string[] = [];
 
 function send(message: object): void {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
@@ -99,7 +103,7 @@ function answer({ id, method, params }: Logged['message']): void {
     case 'tools/list': {
       const first = params?.['cursor'] === undefined;
       return reply({
-        tools: [tool(first ? 'lookup' : 'change')],
+        tools: first ? [tool('lookup')] : ['change', ...added].map(tool),
         ...(first && { nextCursor: 'two' }),
         ...(ERA === 'modern' && { ttlMs: 0, cacheScope: 'private' }),
         _meta: { 'example/trace': 'list' },
@@ -116,6 +120,12 @@ function answer({ id, method, params }: Logged['message']): void {
             message: `step ${i}`,
           },
         });
+      }
+      if (script.add) {
+        added.push(script.add.name);
+        if (!script.add.quietly) {
+          send({ method: 'notifications/tools/list_changed' });
+        }
       }
       if (script.silent) return;
       if (script.answer) return send({ id, ...script.answer });
