@@ -138,7 +138,7 @@ With `@mcpose/audit`, write:
 toolMiddleware: [createRedactionMiddleware(), egressGuard, audit.middleware]
 ```
 
-- **Redaction first**, so the audit middleware records the redacted result and never the raw one. This matters most for a call that fails: the `error` field of an audit event holds the error message in the clear at every sensitivity tier, `high` included, so the redaction inside it is the only thing that keeps private data out. What the detectors miss in an error message is therefore stored in plaintext.
+- **Redaction first**, so the audit middleware records the redacted result and never the raw one. This matters most for a call that fails: the `error` field of an audit event holds the error message in the clear at the low and medium sensitivity tiers, so the redaction inside it is the only thing that keeps private data out there. At the high tier audit withholds the text and keeps it only encrypted. What the detectors miss in a low-tier or medium-tier error message is therefore stored in plaintext.
 - **The guard inside audit**, so a refusal propagates out through the audit middleware and is recorded as a rejected call with `rejectionReason: 'POLICY_DENIED'`. Placed outside audit, the guard still refuses the call, and the trail has no record of the attempt.
 
 One consequence to know about: the audit middleware sits outside the guard, so it records the arguments as the client sent them, before the guard redacted them.

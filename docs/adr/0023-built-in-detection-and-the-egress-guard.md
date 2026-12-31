@@ -83,7 +83,7 @@ A listed tool does fail closed: no destination, or an untrusted one, is a refusa
 ## Consequences
 
 - `createRedactionMiddleware` relies on `mapToolResult` for the content blocks only. That helper preserves unknown result keys by design, so the middleware scans them itself.
-- An audit event keeps an error message in plaintext at every tier. Redaction inside audit cleans what the detectors recognize, and what they miss is stored readable.
+- At the low and medium tiers an audit event keeps an error message in plaintext. Redaction inside audit cleans what the detectors recognize, and what they miss is stored readable. At the high tier the text is withheld and kept only encrypted (#337).
 - Tool middleware only. Resource reads and prompt results are not covered; `redact` is exported so a host can cover them from its own middleware.
 - Detection is one layer deep on encodings and blind to images, audio, and binary content, which the redaction middleware drops by default.
 - The detectors will need maintenance as credential formats change. The benchmark adapters under `bench/data-leakage` and the hold-out method described there are the regression check for that work.
