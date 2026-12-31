@@ -450,6 +450,7 @@ export function createAuditMiddleware(
             duration_ms: Math.round(performance.now() - start),
             outcome,
             rejectionReason,
+            threw,
             error:
               outcome !== 'error'
                 ? undefined
@@ -462,7 +463,9 @@ export function createAuditMiddleware(
                           : String(thrown),
                     }
                   : // A fixed message: `error` is never encrypted, so copying the
-                    // tool's own text here would leak a high-tier payload.
+                    // tool's own text here would leak a high-tier payload. A
+                    // thrown text is withheld by `buildEvent`, which alone
+                    // knows the tier the event ships with.
                     noToolResult
                     ? {
                         name: 'InvalidToolResult',
@@ -709,6 +712,8 @@ interface BuildParams {
   outcome: AuditEvent['outcome'];
   rejectionReason: RejectionReason | undefined;
   error: { name: string; message: string } | undefined;
+  /** The call threw, so `error` holds upstream text and not a fixed message. */
+  threw: boolean;
   position: number;
   prevChainHash: string;
   tier: SensitivityTier;
@@ -722,6 +727,22 @@ interface BuildParams {
   subjectKey: Buffer | undefined;
 }
 
+/**
+ * What the plaintext record of a high-tier event says about a thrown error.
+ * The name is kept only as a plain identifier, because an upstream sets it as
+ * freely as the message.
+ */
+function withheldError(name: unknown): { name: string; message: string } {
+  return {
+    name:
+      typeof name === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(name)
+        ? name
+        : 'Error',
+    message:
+      'The error text is withheld from the plaintext record of a high-tier event',
+  };
+}
+
 /** Fully synchronous — position allocation relies on that (no await between read and append). */
 function buildEvent(p: BuildParams): AuditEvent {
   // Fail CLOSED: only explicit low/medium get plaintext; any other tier
@@ -730,6 +751,16 @@ function buildEvent(p: BuildParams): AuditEvent {
   // field and must be the one the event actually ships with (ADR-0015).
   const sensitivityTier =
     p.tier === 'low' || p.tier === 'medium' ? p.tier : 'high';
+
+  // `error` is plaintext at every tier, and a thrown message often quotes the
+  // data the call failed on. At the high tier the text therefore moves into the
+  // encrypted output, which a throwing call otherwise leaves empty (#337).
+  const withheld =
+    sensitivityTier === 'high' && p.threw && p.error !== undefined
+      ? p.error
+      : undefined;
+  const error = withheld ? withheldError(withheld.name) : p.error;
+  const output = withheld ? { thrownError: withheld } : p.result;
 
   // Erasable mode: one subkey off the subject key keys both payload hashes.
   // Derived per event rather than held anywhere, so it dies with the subject
@@ -761,9 +792,9 @@ function buildEvent(p: BuildParams): AuditEvent {
     ...(p.rejectionReason !== undefined
       ? { rejectionReason: p.rejectionReason }
       : {}),
-    ...(p.error !== undefined ? { error: p.error } : {}),
+    ...(error !== undefined ? { error } : {}),
     inputHash: payloadHash(p.args, hashSubkey),
-    outputHash: payloadHash(p.result ?? null, hashSubkey),
+    outputHash: payloadHash(output ?? null, hashSubkey),
     replayManifestPosition: p.position,
   };
 
@@ -802,7 +833,7 @@ function buildEvent(p: BuildParams): AuditEvent {
       `${DOMAIN_AAD}${base.id}\0input`,
     ),
     outputEncrypted: aesEncrypt(
-      stableStringify(p.result ?? null),
+      stableStringify(output ?? null),
       eventKey,
       `${DOMAIN_AAD}${base.id}\0output`,
     ),

@@ -19,6 +19,10 @@
   The client still receives the reason, and rejections raised by middleware need no change.
   Upgrade both packages: the audit fix relies on a mark that core sets.
   The audit format is unchanged. See ADR-0024 (#321).
+- **`@mcpose/audit`**: behaviour change. A high-tier event for a call that threw no longer copies the thrown message into its plaintext `error` field.
+  `error.message` is a fixed text, `error.name` is kept only when it is a plain identifier, and the thrown name and message are in the encrypted output as `{ thrownError: { name, message } }`.
+  A tool that reads messages from `error` must decrypt the output of high-tier events instead.
+  Low-tier and medium-tier events are unchanged, the audit format is unchanged, and recorded trails still verify (#337).
 
 ## [3.1.0] - 2026-10-19
 

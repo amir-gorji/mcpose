@@ -180,6 +180,7 @@ An independently written verifier must track the current field set: one pinned t
 
 Stating the boundaries precisely is the point of an audit trail, so:
 
+- **`error` is plaintext at every tier.** At the low and medium tiers it holds the name and message of what the call threw. At the high tier an upstream message could repeat the data the tier protects, so the event records a fixed message, keeps the name only when it is a plain identifier, and stores what was thrown as `{ thrownError: { name, message } }` in `outputEncrypted`. Events written before this rule keep their original text.
 - **Payloads are bound only by hash.** `inputHash` / `outputHash` commit to the payload; the raw and encrypted bodies themselves are not in the preimage.
 - **The keyless assertions in `@mcpose/testing` do not prove authenticity.** They prove internal consistency, catching reordering, renumbering, duplication, head or middle deletion, and a swapped Merkle root. A forger who rewrites every event and regenerates the root and proofs produces a document they accept, and does not need the signing secret to do it, because the forger supplies the hashes. See [that package's README](https://www.npmjs.com/package/@mcpose/testing) for the per-assertion limits.
 - **Tail truncation leaves a valid prefix.** Head and middle deletion renumber everything after them and are caught; truncating the tail is not, so `assertAuditChainIntegrity` accepts it on its own. The manifest's `eventCount` is what catches it.
@@ -431,7 +432,7 @@ A discriminated union on `sensitivityTier`, sharing one base record.
 |---|---|
 | `'low'` | `inputRaw`, `outputRaw` (plaintext) |
 | `'medium'` | `inputRaw`, `outputRaw` (plaintext; use `high` if the arguments or the response audit sees may hold data you must not store in the clear) |
-| `'high'` | `inputEncrypted`, `outputEncrypted` (AES-256-GCM, per-event key) |
+| `'high'` | `inputEncrypted`, `outputEncrypted` (AES-256-GCM, per-event key; the output of a call that failed by throwing is `{ thrownError: { name, message } }`) |
 
 <details>
 <summary>Show the <code>AuditEventBase</code> schema</summary>
@@ -458,7 +459,10 @@ interface AuditEventBase {
    * recorded as outcome 'error' instead.
    */
   rejectionReason?: RejectionReason;
-  /** Present when outcome is 'error': what the upstream call threw. */
+  /**
+   * Present when outcome is 'error', and never encrypted: what the call threw at the low and medium
+   * tiers, or a fixed message at the high tier, where the thrown text is in outputEncrypted.
+   */
   error?: { name: string; message: string };
   inputHash: string;             // SHA-256 over a stable serialization, or a keyed HMAC when erasable
   outputHash: string;

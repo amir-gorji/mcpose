@@ -128,8 +128,15 @@ export interface AuditEventBase {
    */
   rejectionReason?: RejectionReason;
   /**
-   * Present when outcome is 'error': what the upstream call threw, or a fixed
-   * message when the call failed without throwing -- `{ name: 'ToolError' }`
+   * Present when outcome is 'error'. Never encrypted, at any tier.
+   *
+   * What the call threw, at the low and medium tiers. At the high tier the
+   * message is a fixed text, and the name is kept only when it is a plain
+   * identifier (letters, digits and underscore, at most 64 characters) and is
+   * `Error` otherwise; the thrown name and message are in `outputEncrypted`,
+   * as `{ thrownError: { name, message } }`.
+   *
+   * A fixed message when the call failed without throwing -- `{ name: 'ToolError' }`
    * for a tool result that carried `isError: true` in-band, and
    * `{ name: 'InvalidToolResult' }` when the call resolved to a value that is
    * not the shape its `kind` expects.
