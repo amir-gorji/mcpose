@@ -1,34 +1,109 @@
-import { parseArgs } from 'node:util';
+import {
+  type CliOutput,
+  type Command,
+  parseCommandLine,
+  splitAtServer,
+} from './command.js';
 import { version } from './index.js';
 
-const HELP = `Usage: mcpose-hold [options]
+const HELP = `Usage: mcpose-hold <command> [options]
 
-Experimental. No command is available yet, and nothing is enforced.
+Experimental. Calls can be recorded, refused and held. No command approves yet.
+
+Commands:
+  init (-- <server command> | --url <url>)
+                   Set up a state directory for an MCP server
+    --identity <name>        The name that records give to the agent
+    --upstream <name>        The name that records give to the server
+    --state <dir>            The state directory
+  wrap (-- <server command> | --url <url>)
+                   Run an MCP server behind the policy, and record its calls
+    --state <dir>            The state directory
+  init and wrap, for a server that runs already
+    --url <url>                    Its address, https or on this machine
+    --header-env <header>=<VAR>    Send a header, read from the environment
+    --header-file <header>=<file>  Send a header, read from a private file
+    --allow-insecure-upstream      Accept plain http to another machine
+  policy activate  Validate policy.json and make it the active policy
+    --check                  Only validate it
+    --state <dir>            The state directory
+  export           Write the trail to standard output as JSON Lines
+    --with-payloads <file>   Also write arguments, results and their keys
+    --state <dir>            The state directory
+  verify <file>    Check an exported trail offline
+    --public-key <file>      The operator's signing.pub (required)
+    --checkpoints <file>     A checkpoints.jsonl kept outside the ledger
+    --expect-head <h>        The "h" of a record, noted outside the ledger
+    --payloads <file>        The file from export --with-payloads
+    --secret-file <file>     Also check the keyed chain
 
 Options:
   --version  Print the version
   --help     Print this help
+
+The state directory is $XDG_STATE_HOME/mcpose-hold by default.
+
+Exit codes: 0 success, 1 verification or command failure,
+2 usage or configuration error, 70 fatal ledger error
 `;
 
-export interface CliOutput {
-  stdout: (text: string) => void;
-  stderr: (text: string) => void;
-}
+/**
+ * Loaded on use. What needs `node:sqlite` must not load for the others:
+ * Node.js 22 prints a warning when it loads, and a machine that only verifies
+ * a file has no use for it.
+ */
+const COMMANDS = new Map<string, () => Promise<Command>>([
+  ['init', async () => (await import('./commands/init.js')).initCommand],
+  ['wrap', async () => (await import('./commands/wrap.js')).wrapCommand],
+  ['policy', async () => (await import('./commands/policy.js')).policyCommand],
+  ['export', async () => (await import('./commands/export.js')).exportCommand],
+  ['verify', async () => (await import('./commands/verify.js')).verifyCommand],
+]);
 
-/** Runs the command line and returns the process exit code. */
-export function main(args: string[], output: CliOutput): number {
-  let values: { version?: boolean; help?: boolean };
+/** By name, because the class of a ledger error comes with `node:sqlite`. */
+const EXIT_CODES = new Map([
+  ['UsageError', 2],
+  ['KeyError', 2],
+  ['StateError', 2],
+  ['PolicyError', 2],
+  ['LedgerError', 1],
+  ['LedgerBusy', 1],
+  ['LedgerLowSpace', 1],
+  ['LedgerDamaged', 1],
+  ['LedgerFatal', 70],
+  ['UpstreamError', 1],
+]);
+
+/**
+ * Runs the command line and returns the process exit code. An error that no
+ * command is expected to end with is a defect, and it is thrown.
+ */
+export async function main(
+  args: string[],
+  output: CliOutput,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<number> {
   try {
-    ({ values } = parseArgs({
-      args,
-      options: { version: { type: 'boolean' }, help: { type: 'boolean' } },
-    }));
+    const load = COMMANDS.get(args[0] ?? '');
+    if (load && !splitAtServer(args).own.includes('--help')) {
+      const command = await load();
+      return await command(args.slice(1), output, env);
+    }
+    const { values } = parseCommandLine(
+      load ? ['--help'] : args,
+      { version: { type: 'boolean' }, help: { type: 'boolean' } },
+      { allowPositionals: false },
+    );
+    await output.stdout(values.version ? `${version}\n` : HELP);
+    return 0;
   } catch (error) {
-    // parseArgs throws a TypeError that names the offending argument.
-    output.stderr(`mcpose-hold: ${(error as Error).message}\n\n${HELP}`);
-    return 2;
+    const { name, message, syscall } = error as NodeJS.ErrnoException;
+    // A file that cannot be read or written has a system call in its error.
+    const code =
+      EXIT_CODES.get(name) ?? (syscall === undefined ? undefined : 1);
+    if (code === undefined) throw error;
+    const usage = name === 'UsageError' ? `\n${HELP}` : '';
+    output.stderr(`mcpose-hold: ${message}\n${usage}`);
+    return code;
   }
-
-  output.stdout(values.version ? `${version}\n` : HELP);
-  return 0;
 }

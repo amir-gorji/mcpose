@@ -113,7 +113,7 @@ Notes on the fields:
   A command that settles has no `start` record.
 - The `reason` of a hold is written by the package from fixed wording and may name rule ids, action ids and times, never an argument value.
 - Fields marked "code" are open strings.
-  Used today: for `refusal.reason`, `policy`, `limit`, `malformed`, `unknown-tool`, `in-progress`, `too-many-pending`, `unshowable` and `low-space`; for `void.cause`, `expired`, `policy-changed` and `definition-changed`; for `detail`, `timeout`, `disconnect`, `internal-error`, `reported-error`, `input-required` and `deadline`.
+  Used today: for `refusal.reason`, `policy`, `limit`, `malformed`, `unknown-tool`, `in-progress`, `too-many-pending`, `unshowable` and `low-space`; for `void.cause`, `expired`, `policy-changed` and `definition-changed`; for `detail`, `timeout`, `disconnect`, `internal-error`, `reported-error`, `input-required` and `deadline`, and for a `failed` outcome also `not-written` and `rejected`.
   A verifier prints a code it does not know and does not fail on it.
 - An `outcome`, a `refusal`, an `approval` with `deny` and a `void` are terminal records.
   A `resolution`, a `late-answer` and a `conflict` follow a terminal record and are not one.
@@ -157,6 +157,30 @@ The first release has no erase command and stores payloads in clear in the ledge
 
 A verifier fails on an unknown format, and on an unknown kind unless it is told to tolerate it.
 It lists an optional field that it does not know.
+
+## Exported payloads
+
+A second file can hold the payloads, one per line: `canonical({actionId, key?, part, value})`, in any order.
+`key` is the action key as 64 lowercase hex characters, and it is absent once it was erased.
+The same line may appear again, and two lines that differ for one `actionId` and `part` are rejected.
+A payload that no record names is rejected, because nothing vouches for it.
+
+## Reading a trail
+
+These rules settle what the sections above leave open to a verifier.
+
+- A failure names the position of the line, counted from 0, which is the `seq` expected there.
+- Bytes that are not UTF-8, blank lines, a carriage return and a byte order mark are rejected.
+  The line break after the last record may be missing.
+- A member of a record beside `body`, `h`, `m`, `seal` and `seq` is rejected, because nothing covers it.
+- Only the first record is a `genesis`, and `ledger` is the same on every record.
+- Required fields, closed sets and the forms of digests, ids and times are checked, and so is the form of `m` without the secret.
+  The reserved values of `leg`, `stopEpoch` and `channel` are accepted.
+- Commit boundaries cannot be seen in a file, so only the last record must have a seal.
+- A checkpoint file may be out of order, repeat lines and lack some, and it may hold lines of other ledgers.
+  A line that a crash cut short is counted and not used.
+  Every checkpoint of this ledger is compared, not only the newest, so an older one still exposes a history that was sealed again.
+  A file without any usable checkpoint for this ledger fails.
 
 ## What verification claims
 

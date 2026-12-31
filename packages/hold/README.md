@@ -1,9 +1,9 @@
 # @mcpose/hold
 
-**Experimental. Nothing is enforced yet.**
+**Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval. No command can approve a call yet.**
 
-This package is a scaffold: the `mcpose-hold` command prints its version and its help, and does nothing else.
-Do not rely on it to stop, hold, or record a call.
+This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, check and activate a policy, export a trail and verify one.
+Until the approval commands are built, every held call expires without being sent.
 
 ## What it will do
 
@@ -24,9 +24,192 @@ The work is tracked in [issue #325](https://github.com/amir-gorji/mcpose/issues/
 
 Versions 0.x are experimental: anything may change between releases, the format of the trail included.
 
+## Start
+
+```bash
+mcpose-hold init -- <server command>
+mcpose-hold init --url <address of a server that runs already>
+```
+
+`init` starts the server once, asks it for its tools, and creates the state directory with keys, a ledger and a draft policy that is active at once.
+It then prints what to do next: the configuration for your MCP client, and the commands to look at the trail and to change the policy.
+No file has to be edited before the first call is recorded.
+
+- The draft is in observe mode, so every call is let through.
+  Set `"mode"` to `"enforce"` and activate the policy again, and only the tools that you opened are offered and called.
+- It lists every tool as a `change` with the decision `deny`, whatever the server says about it.
+  What the server says is quoted in the `note` of the tool, and nothing reads it: only you can say that a tool is a `read`.
+- A tool with a name that a policy cannot hold, such as one with a `*`, is left out with a message, which also means `deny`.
+- `--identity` and `--upstream` set the names that the records give to the agent and to the server.
+  The defaults are `agent` and the name that the server gives itself.
+- One state directory belongs to one server.
+  For a second server, give `init` another directory with `--state`.
+- `init` refuses a directory that already has keys, a ledger or a policy, and changes nothing there.
+  When the server does not start, nothing is created.
+- Relative paths in the server command are written in full in the printed configuration, because a client starts the server in a directory of its own choice.
+
+## Wrap a server
+
+Your MCP client starts this command in place of the server's own command:
+
+```bash
+mcpose-hold wrap -- <server command>
+```
+
+The wrapper starts the server as a child process and passes on its tools, and it records every tool call.
+For a server that runs already, see [A server over HTTP](#a-server-over-http).
+Clients of both SDK majors and of the older and newer protocol revisions work.
+
+- **With `"mode": "observe"` every call is let through.**
+  The record of a call says what the policy would have decided.
+- **With `"mode": "enforce"` only open tools are offered and called.**
+  See [Enforce a policy](#enforce-a-policy).
+- A call to a tool that the policy allows as a `read` gets one record, after it returned.
+- Every other call gets a sealed record of the intent before it is sent, and a record of the outcome after.
+  A tool that the policy does not name counts as `change`.
+- **A call that cannot be recorded is not sent**, and the client gets an error that says so.
+  That is the case when another process keeps the ledger locked for 5 seconds, when free space is below 64 MiB, or when the tool name is longer than 256 characters or the arguments are nested more than 1000 levels deep.
+- **A call that has its intent is sent within 2 seconds or not at all.**
+  A wrapper that was paused in between records `not-sent`, and the client may call again.
+- A client that gives up, disconnects or cancels does not cancel a call that has an intent.
+  The wrapper waits for the answer, at most `defaults.upstreamTimeout`, and records it before it ends.
+- **An error is not proof that nothing happened.**
+  A call that ends in an error, a timeout or a lost connection is recorded as `unknown`, and the client is told not to repeat it.
+  It is recorded as `failed` only when it was never sent, when the server answered with the JSON-RPC code for an unknown method or invalid parameters, or when the tool's rule says `"onReportedError": "no-effect"` and the result is an error.
+- A wrapper that was killed leaves an intent without an outcome.
+  Once its deadline has passed, which is `defaults.upstreamTimeout` plus 5 seconds after the intent, the next wrapper or policy activation on the same ledger records it as `unknown`.
+  Until then no other process touches it, so several wrappers can share one state directory.
+- When the process of a server that the wrapper started ends, the wrapper ends too, so the client can start both again.
+- Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
+  `_meta` is removed from requests and results, and progress notifications still arrive.
+- A message from the server may have up to 10 MiB, the limit of the SDK over stdio.
+  A call with a larger answer is recorded as `unknown`.
+  Over stdio such an answer also ends the connection to the server, and over HTTP the wrapper goes on.
+
+The policy must be the active one, and `wrap` exits with code 2 when it is not.
+A server command is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.
+It gets the same environment as the wrapper, without the `MCPOSE_HOLD_*` variables.
+
+## Enforce a policy
+
+With `"mode": "enforce"` a tool that the policy does not open is left out of the tool list, and a call to it is refused.
+That includes a tool that the server adds while the wrapper runs.
+
+| Rule in the reply and the trail | The call is refused because |
+|---|---|
+| `tools.<name>` or `defaults.undeclared` | The policy says `deny` |
+| `builtin.unknown-tool` | The server does not list the tool, or lists more than one with this name |
+| `builtin.malformed` | The arguments are not a JSON object, or a call to a `change` tool carries `inputResponses` or `requestState` |
+| `builtin.in-progress` | An identical call to a `change` tool has no outcome yet |
+| `builtin.low-space` | Free space is below 64 MiB |
+| `builtin.too-many-pending` | The identity has `approval.pendingPerIdentity` pending holds already, and the tool is not marked `recovery` |
+| `builtin.unshowable` | The call needs approval, and its arguments are too large to be shown to an approver in full |
+
+- Each refusal is one record with the rule, the digest of the policy and a commitment to the arguments.
+- The policy and the tool's definition are checked again in the transaction that records the intent, and a call whose policy or tool changed is decided again.
+- Another policy applies to running wrappers from the moment it is activated.
+  When `policy.json` is not the active policy at that point, no call is sent until it is.
+- What is sent is the value that was decided and recorded, with its keys in sorted order.
+
+### Calls that need approval
+
+A call to a tool whose decision is `ask` is held.
+The wrapper records the hold and waits up to `defaults.holdWait`, 45 seconds by default, for an answer.
+
+- When an approver says yes in time, the call is sent and the client gets the real result.
+- When nobody has answered by then, the client gets an error that says the call is held and has not run.
+  Calling the same tool again with the same arguments joins that hold.
+- **Nothing is sent without a client request that carries the arguments.**
+  An approval that arrives later is used by the next identical call, and without one it expires after `defaults.approvalTtl`, 15 minutes by default.
+- **One approval sends one call at most**, and only that exact call: another argument, another policy or a changed definition of the tool needs a new approval.
+  The server is asked for its tools again before an approval is used.
+- A client that cancels, times out or disconnects does not end the hold.
+- Set `holdWait` below the tool timeout of your client.
+  Many clients give up after 60 seconds, and some after 30.
+- A loop can read `_meta["mcpose/hold"]` in the reply: `status`, `holdId`, `retryAfterMs` and `expiresAt`.
+- Expiry goes by the clock of this host.
+
+## A server over HTTP
+
+```bash
+API_AUTH="Bearer <token>" mcpose-hold wrap --url https://mcp.example.com/mcp --header-env Authorization=API_AUTH
+mcpose-hold wrap --url https://mcp.example.com/mcp --header-file Authorization=/run/secrets/api-auth
+```
+
+`init` takes the same options.
+The server has to speak streamable HTTP, in a protocol revision up to 2025-11-25 or in 2026-07-28.
+
+**The wrapper governs only the calls that go through it.**
+An agent process that holds the credential of the server, and can make requests of its own, has a path around the wrapper.
+Give the credential to the wrapper only, and run the wrapper as another user when the agent can run commands or read files.
+
+- `--header-env <header>=<variable>` reads the value from an environment variable, and `--header-file <header>=<file>` from a file with mode 0600 or 0400.
+  Both can be repeated.
+  The value is the whole header, so a bearer token starts with `Bearer `.
+- A value is never taken from the command line, which other processes can read.
+  A user name, a password or a token in the `--url` would be there too: the first two are refused, and nothing can tell that a part of the address is a token.
+- The value is read once, at the start, and it is in no record, payload or message.
+  When the server repeats it, or a part of 8 characters or more between spaces, the wrapper puts `[credential removed]` in its place.
+  It does not recognise the value in another encoding.
+- Plain `http:` is accepted only to `localhost`, `127.0.0.0/8` and `[::1]`.
+  `--allow-insecure-upstream` accepts it elsewhere, and then anyone on the way can read the credential and change the calls.
+- A redirect is not followed, not even on the same host.
+  Give the final address.
+- The records name the server as the policy does, and not by its address.
+- OAuth is not supported.
+
+What a lost connection means for a call:
+
+- When no connection could be opened, the call was not sent, and it is recorded as `failed`.
+  When the connection was lost later, or the server answered with an HTTP error, it is `unknown`.
+- The wrapper goes on when the server is away, and uses it again when it is back.
+- A server can end a session at any time.
+  After 5 seconds of silence the wrapper asks for a sign of life before it sends a call, and opens a new session when the old one is gone.
+  A call that still meets an ended session is recorded as `unknown` and is not sent again.
+- A server that sends nothing at all for 5 minutes loses the connection, whatever `defaults.upstreamTimeout` says.
+  That is a limit of the HTTP client in Node.js.
+
+## Policy
+
+The policy is one JSON file, `policy.json` in the state directory.
+It is closed by default and lists only what is open: a tool that it does not name is denied, also one that the server adds later.
+
+```json
+{
+  "version": 1,
+  "mode": "enforce",
+  "identity": "ops-agent",
+  "upstream": "infra",
+  "tools": {
+    "volume_list": { "effect": "read", "decision": "allow" },
+    "volume_delete": { "effect": "change", "decision": "ask" }
+  },
+  "approvers": {
+    "dana": { "tokenSha256": "<SHA-256 of a random token, in hex>" }
+  }
+}
+```
+
+- `effect` is `read` or `change`, and `decision` is `allow`, `ask` or `deny`.
+- `defaults.undeclared` is what happens to a tool that the file does not name.
+  It is `deny` when left out, and `ask` is the only other value.
+- There are no wildcards and no "everything except" rules.
+- A `note` string is allowed on every object and changes no decision.
+- A name has at most 256 characters.
+- Every key, with its default, and every case that the loader refuses is in the [design document](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/design.md), section "Policy file".
+
+| Command | What it does |
+|---|---|
+| `mcpose-hold policy activate --check` | Validates the file and changes nothing |
+| `mcpose-hold policy activate` | Validates the file, records it in the ledger as the active policy, and voids every pending hold |
+
+The state directory is `--state <dir>`, or else `mcpose-hold` under `$XDG_STATE_HOME` or `~/.local/state`.
+A wrapper that is running goes by the new policy from its next call, and the client sees the tools that it offers when it asks for them again, at the latest after a restart.
+The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong command line, policy or key file, and 70 when the ledger fails during the write.
+
 ## Keys
 
-No command creates or reads keys yet; this is the layout that the commands will use.
+`init` creates the keys.
 
 | File in the state directory | Content | Mode |
 |---|---|---|
@@ -45,7 +228,7 @@ No command creates or reads keys yet; this is the layout that the commands will 
 
 ## Ledger
 
-No command creates or reads a ledger yet; this is the layout that the commands will use.
+`init` creates the ledger.
 
 | File in the state directory | Content | Mode |
 |---|---|---|
@@ -57,6 +240,39 @@ No command creates or reads a ledger yet; this is the layout that the commands w
 - Keep both files on a local disk: network filesystems are not supported.
 - SQLite keeps recent commits in `ledger.db-wal` while a process has the ledger open.
   A copy of `ledger.db` alone can therefore miss the newest records.
+
+## Verify a trail
+
+```bash
+mcpose-hold export > trail.jsonl
+mcpose-hold verify trail.jsonl --public-key signing.pub --checkpoints checkpoints.jsonl
+```
+
+`verify` works offline and needs only the exported file and the operator's public key.
+Get the key from the operator and not from whoever gave you the file.
+It exits with 0 when the trail verifies and with 1 when it does not, and then names the record and the kind of mismatch.
+
+What it can prove depends on what you give it.
+
+| You give | It also finds |
+|---|---|
+| The public key | A changed, inserted, reordered or removed record, unless the file was cut after a sealed record or sealed again with the signing key |
+| `--checkpoints` or `--expect-head`, kept outside the ledger | Both of those, up to the newest one given |
+| `--payloads` | An argument, result, summary or note that is not the one recorded |
+| `--secret-file` | A record written without the secret |
+
+- **Copy `checkpoints.jsonl` often to a place that the ledger's writer cannot change.**
+  The copy beside the ledger proves nothing.
+  Without one, `verify` warns that removal of the newest records cannot be detected.
+- The result line never claims more than was proved, so read it to the end: "as far as this file goes" is a limit.
+- `export --with-payloads <file>` writes arguments and results in clear, with the keys of their actions.
+  The file is created with mode 0600 and is never overwritten.
+- A record line may have up to 16 MiB and a payload line up to 64 MiB, and a longer one fails.
+- No trail shows a call that did not pass through the wrapper.
+
+In code, `verifyTrail(lines, options)` returns the same result as an object.
+Give it the lines as text: a repeated key or a respelled number cannot be seen in parsed values.
+The format is specified in [ADR-0026](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0026-the-hold-trail-two-chains-a-seal-per-commit-and-commitments.md).
 
 ## License
 

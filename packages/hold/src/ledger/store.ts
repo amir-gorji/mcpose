@@ -16,6 +16,7 @@ import {
   type SQLOutputValue,
 } from 'node:sqlite';
 import { canonicalJson } from '../canonical.js';
+import { syncDirectory } from '../directory.js';
 import type { Keys } from '../keys.js';
 import {
   assertRecordInput,
@@ -89,7 +90,7 @@ interface LedgerQueries {
  * catches it. The one exception is `LedgerLowSpace`, which leaves room to
  * record a refusal in place of the intent.
  */
-interface LedgerTransaction extends LedgerQueries {
+export interface LedgerTransaction extends LedgerQueries {
   /**
    * Appends one record. The ledger adds `v`, `seq`, `at` and `ledger`.
    *
@@ -147,7 +148,8 @@ export interface LedgerOptions {
  * Creates `ledger.db` in an existing state directory, with its genesis record,
  * and opens it. An existing ledger is never touched. The tables and the
  * genesis record are one commit, so a crash leaves nothing that has to be
- * cleaned up before the next attempt.
+ * cleaned up before the next attempt. When this returns, the names of the new
+ * files are on disk too, so a power loss cannot take the ledger away again.
  *
  * @throws LedgerError when there is a ledger already.
  */
@@ -176,6 +178,15 @@ export function createLedger(
       publicKeyFingerprint: keys.publicKeyFingerprint(),
       ...(previous && { previous }),
     });
+    try {
+      syncDirectory(stateDir);
+    } catch (error) {
+      ledger.close();
+      throw new LedgerError(
+        `${path} was created, but its directory could not be flushed to disk`,
+        { cause: error },
+      );
+    }
     return ledger;
   });
 }

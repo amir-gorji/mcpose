@@ -88,6 +88,7 @@ proposed
 1. **Propose.**
    The wrapper builds the proposal from the request: identity, upstream, tool, arguments.
    In enforce mode, arguments that are not a JSON object are refused as malformed, and so is a tool that the upstream does not list.
+   A name that the upstream gives to more than one tool counts as not listed, because an approval could not say which of them it means: in enforce mode it is neither offered nor called until it names one tool again, and the wrapper tells the operator on standard error.
    Request parameters the wrapper does not forward, such as `inputResponses` and `requestState`, are also a refusal there for a tool declared `change`.
 2. **Decide.**
    Every source of a decision is evaluated and the most restrictive wins: `deny` over `ask` over `allow`.
@@ -102,6 +103,7 @@ proposed
 5. **Send.**
    The request whose digest was committed is forwarded, once.
    If sending has not started within the dispatch deadline (2 seconds on the monotonic clock), the action is settled as `not-sent` and its reservation is released.
+   The same happens when the intent's own deadline has passed by then, because another process may have settled it.
 6. **Settle.**
    The outcome record is appended (section 5).
 7. **Resolve**, for an unknown outcome.
@@ -155,6 +157,7 @@ The identity's canonical form is issuer plus subject and nothing else.
 Claims never enter a digest, and the only time in one is the expiry of the hold.
 
 The **definition digest** is SHA-256 over the canonical form of the tool's name, description, input schema, output schema and annotations as the upstream last listed them.
+For a tool that the upstream does not list, or lists more than once under one name, it covers the name alone, and only observe mode forwards such a call.
 For an approved hold the wrapper lists the upstream's tools again immediately before commit.
 
 The **policy digest** is SHA-256 over the canonical form of the validated policy document.
@@ -168,7 +171,7 @@ The **policy digest** is SHA-256 over the canonical form of the validated policy
 2. The wrapper waits up to `holdWait` (default 45 seconds) for a decision, sending a progress notification at intervals when the request carries a progress token.
 3. If an approver says yes in time, the wrapper commits, sends, and returns the real result.
 4. If not, the client receives a tool result with `isError: true`:
-   "This call is held for approval by a person and has not run (hold H-7F3K-Q2). Call the same tool again later with exactly the same arguments to continue. Changing the arguments starts a new request."
+   "This call is held for approval by a person and has not run (hold H-7F3K-Q2MB-9XTD). Call the same tool again later with exactly the same arguments to continue. Changing the arguments starts a new request."
    The result also carries `_meta["mcpose/hold"] = { status: "pending", holdId, retryAfterMs, expiresAt }` for loops that want to handle it in code.
 5. A later call by the same identity with identical arguments joins the pending or approved hold and waits again if it is still pending.
    The reply to a joined call says that it joined hold H.
@@ -180,8 +183,13 @@ The **policy digest** is SHA-256 over the canonical form of the validated policy
 8. A declined, expired or voided hold is terminal.
    A hold is voided when the policy digest or the tool definition digest changes.
    Activating a policy voids the pending holds at once, and an approved hold is voided when a call next tries to use it.
+   A call whose hold is voided is decided again as a new proposal, so it can open a new hold in the same request.
+9. When two requests wait on one hold, the approval sends one of them.
+   The other is told that an identical call is in progress, or that the approval was used, and it has not run.
+10. If the upstream does not list its tools within 10 seconds, the call is not sent and the approval stays unused.
 
-Ids are shortened in the examples of this document: a real hold id carries at least 60 random bits.
+A hold id has 60 random bits: 12 characters from an alphabet of 32 without `I`, `L`, `O` and `U`.
+Action ids are shortened in the examples of this document.
 The held reply never names the command, the endpoint or any other part of the approval mechanism.
 
 ### Who may approve, and through which channel
@@ -189,6 +197,8 @@ The held reply never names the command, the endpoint or any other part of the ap
 Approvers are listed in the policy file by id, each with the SHA-256 of a random token that `approver add` prints once.
 A tool's rule may restrict which approvers count.
 An approver id equal to the wrapper's own identity fails to load.
+When a rule names its approvers, an operating-system user is none of them, so the same-user channel cannot approve that tool even with the opt-in.
+A refusal over the same-user channel always counts, because it opens nothing.
 
 | Channel | How | Recorded as | Allowed for `change` tools |
 |---|---|---|---|
@@ -215,20 +225,30 @@ The summary is included only when `notify.includeSummary` is true, because it co
 The summary is rendered by the wrapper from the stored arguments, in a fixed layout.
 
 ```
-HOLD H-7F3K-Q2                         expires in 14 min
-tool        volume_delete              upstream  infra
-identity    local/ops-agent            rule      tools.volume_delete
+HOLD H-7F3K-Q2MB-9XTD                  expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+tool        volume_delete              upstream    infra
+identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask
-fields      /id      "vol-0a91"
+fields      /id  "vol-0a91"
 arguments   {"force":true,"id":"vol-0a91"}
 flags       none
-server text (untrusted) "Deletes a block storage volume."
+server text (untrusted)  "Deletes a block storage volume."
 ```
 
 - Declared identity fields and the limit quantity come first.
-- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape and listed under `flags`.
-- Text supplied by the upstream is labelled untrusted.
-- A summary longer than 8 KiB is never shown truncated.
+- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape, except for common Latin letters.
+  Each is listed under `flags` with its place and kind, also when it is shown.
+- In argument values, keys and names, the letters from U+00C0 to U+017F are shown as they are, so that "Søren" and "Łódź" can be read.
+  The signs U+00D7 and U+00F7, and the letters U+0131, U+0138, U+0149 and U+017F, which are easily taken for others, stay escaped.
+  A string that is not in Unicode normalization form C is escaped in full.
+- Text supplied by the upstream is always shown in printable ASCII.
+- A name of plain letters, digits and `_ . : @ -` stands bare, and any other name is shown as a JSON string.
+- Two or more spaces in a row inside a value are escaped and flagged too.
+  The layout itself puts two spaces or more after a label, so a long value that a terminal wraps cannot look like the next field.
+- A declared field that the arguments do not have is shown as `(not in the arguments)`, without quotes.
+- The expiry is a time and a span from the opening, because the text is stored and read later.
+- Text supplied by the upstream is labelled untrusted, and is the only part that is cut: to 200 characters, with a note that it was.
+- A summary longer than 8 KiB, or with arguments nested more than 64 levels deep, is never shown truncated.
   The call is refused under rule `builtin.unshowable` instead, because a person cannot approve what they cannot see in full.
 - The hold record carries a keyed commitment to the rendered text and the renderer version.
 
@@ -294,6 +314,15 @@ The process that committed an intent writes its outcome before the deadline, bec
   There is no automatic retry.
 - A crash after the upstream answered but before the outcome was written looks the same, which is the conservative reading.
 - No process settles another process's intent before its deadline, so two wrappers on one ledger cannot contradict each other.
+- Over HTTP, a connection that could not be opened means `failed`, and one that was lost after the request, or an HTTP error, means `unknown`.
+  The wrapper goes on, because the upstream can come back.
+- An answer over HTTP has the size limit that the SDK sets over stdio, 10 MiB for one message.
+  A larger one is not read to its end and not asked for again, and the call is `unknown`.
+- An upstream over HTTP can end its session at any time.
+  The wrapper checks a session that was silent for 5 seconds before it sends a call, and opens a new one when it is gone.
+  A call that met an ended session is `unknown` and is not sent again: an HTTP status can come from anything on the way, so it is no proof that nothing ran.
+- When the upstream's process ends, the wrapper settles the calls in flight, answers them and ends too.
+  Its client then sees what it would see without the wrapper, and can start both again.
 - A process that was paused past its deadline and then receives an answer appends a `late-answer` record.
   If the answer is a success and no resolution exists, it also becomes the resolution.
   Any other late answer leaves the outcome `unknown` for an operator to resolve.
@@ -449,6 +478,8 @@ The database and the checkpoint file are created with mode 0600, because payload
   The transaction can be in the ledger all the same, when the error came at or after its commit.
 - A process stops writing when the ledger file it opened is no longer the one under that name.
 - The ledger accepts only the record kinds and fields of ADR-0026, so an argument cannot reach a record by mistake.
+- A name in a record has at most 256 characters, because a verifier limits the size of a record.
+  A call with a longer tool name is not sent and not recorded, a policy with a longer name does not load, and the name that the upstream gives itself is cut.
 - A process that dies right after a commit leaves that commit without a line in `checkpoints.jsonl`.
   The line of the next commit covers it.
 - New intents are refused when free space falls below a reserve (default 64 MiB), so that outcomes, approvals and resolutions can still be written.
@@ -495,6 +526,9 @@ Honest limits, each stated in the documentation in these terms:
   When the agent can run commands as the user that owns the state directory, it can read the keys, write the ledger and run the approve command.
   On such a machine an approval guards against a misled model, not a hostile program.
   Run the wrapper under its own user to get a real boundary: the client's stdio command can be `sudo -u holduser mcpose-hold wrap ...`.
+- **The clock.**
+  Holds and deadlines go by the clock of this host.
+  Setting it back lets an approval live longer, and it still sends one call at most.
 - **The operator.**
   Whoever holds the signing key and the ledger can rewrite history, unless checkpoints were copied somewhere that person cannot rewrite.
 - **Rollback.**
@@ -523,14 +557,14 @@ Honest limits, each stated in the documentation in these terms:
 | Command | Purpose |
 |---|---|
 | `init [-- <cmd> / --url <u>]` | Create the state directory and keys, list the upstream's tools, and write a draft policy in observe mode |
-| `wrap [-- <cmd> / --url <u>]` | Run the wrapper as a stdio MCP server |
+| `wrap [-- <cmd> / --url <u>]` | Run the wrapper as a stdio MCP server; with `--url`, `--header-env` and `--header-file` name where a credential is read |
 | `policy activate [--check]` | Validate the policy file and make it the active one |
 | `approver add <id>` | Create an approver token, print it once, and store its hash |
 | `approvals serve` | Run the approval endpoint |
 | `holds`, `approve <hold>`, `deny <hold>` | List and decide holds, locally or against the endpoint with `--url` and `--token-file` |
 | `resolve <action>` | Record the real outcome of an unknown call |
 | `report [--share]` | Summarise what happened, and print a run card with counts only |
-| `export` | Write the trail as JSON Lines, with payloads only on request |
+| `export [--with-payloads <file>]` | Write the trail as JSON Lines, with payloads and their keys in a second file only on request |
 | `verify <file>` | Verify an exported trail offline |
 | `ledger rotate` | Start a new ledger linked to the old one |
 
@@ -540,17 +574,18 @@ Exit codes: 0 success, 1 verification or command failure, 2 usage or configurati
 
 ```
 $ mcpose-hold holds --url http://127.0.0.1:7465 --token-file ~/.dana-token
-HOLD        TOOL           IDENTITY          OPENED   EXPIRES  STATE
-H-7F3K-Q2   volume_delete  local/ops-agent   10:01    10:16    pending (client waiting)
+HOLD               TOOL           IDENTITY          OPENED   EXPIRES  STATE
+H-7F3K-Q2MB-9XTD   volume_delete  local/ops-agent   10:01    10:16    pending (client waiting)
 
-$ mcpose-hold approve H-7F3K-Q2 --url http://127.0.0.1:7465 --token-file ~/.dana-token
-HOLD H-7F3K-Q2                         expires in 14 min
-tool        volume_delete              upstream  infra
-identity    local/ops-agent            rule      tools.volume_delete
+$ mcpose-hold approve H-7F3K-Q2MB-9XTD --url http://127.0.0.1:7465 --token-file ~/.dana-token
+HOLD H-7F3K-Q2MB-9XTD                  expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+tool        volume_delete              upstream    infra
+identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask
-fields      /id      "vol-0a91"
+fields      /id  "vol-0a91"
 arguments   {"force":true,"id":"vol-0a91"}
 flags       none
+server text (untrusted)  "Deletes a block storage volume."
 Approve exactly this call? [y/N] y
 approved by dana over separate-principal. It is sent when the client next asks, once.
 ```
@@ -560,15 +595,19 @@ approved by dana over separate-principal. It is sent when the client next asks, 
 ```
 $ mcpose-hold verify trail.jsonl --public-key signing.pub --checkpoints checkpoints.jsonl
 ledger       4f2a…c9   format t1
+public key   sha256 91d0…7e
 records      1,564     sealed through seq 1563
 checkpoint   newest outside checkpoint: seq 1563, matches
 chain        ok        hash chain and 1,561 seals verified with the public key
 keyed chain  not checked (no secret given)
-payloads     not checkable (the export has no payloads)
+payloads     not checkable (no payload file given)
 calls        311 changing, 902 reads, 14 refused
 holds        9 opened: 6 approved (6 separate-principal, 0 same-user), 1 declined, 2 expired
-open         1 unknown outcome: action a-7Q2M (credit_issue), needs resolve
-settled      1 action settled unknown by deadline
+open         unknown outcome: action a-7Q2M (credit_issue) at seq 1502, needs resolve
+settled      1 action settled unknown by deadline, 0 resolved
+conflicts    0, late answers 0
+not checked  authorization digests, the writer's clock, and the ledger's state tables
+relies on    the public key being the operator's, and the checkpoint or head having been kept outside the ledger
 not covered  traffic that did not pass through this wrapper
 result       VERIFIED up to seq 1563
 ```
@@ -584,6 +623,10 @@ $ mcpose-hold verify trail.jsonl --public-key signing.pub
 warning      no outside checkpoint given: removal of the newest records cannot be detected
 result       VERIFIED up to seq 1563, as far as this file goes
 ```
+
+The last two examples show only the lines that matter.
+A trail that fails gets no counts.
+When the newest checkpoint is older than the end of the file, the result is limited to that checkpoint: "VERIFIED up to seq 1200, and from there to seq 1563 only as far as this file goes".
 
 ### Example: the run card
 
@@ -604,6 +647,8 @@ It is printed to the terminal and sent nowhere.
 
 JSON, validated on load, with no comments and no expressions.
 A `note` string is allowed on every object and has no effect on any decision.
+Under `tools`, `limits` and `approvers`, a string named `note` is a note, and an object named `note` is an entry with that name.
+The scope of a limit is `{ "arg": "/customer" }` for one total per value, or `{ "identity": true }` for one total per identity.
 
 ```
 {
@@ -653,11 +698,23 @@ The loader refuses, with a message that explains the consequence:
 - `recovery: true` together with `limits`;
 - in `enforce` mode, a rule for a `change` tool with `decision: "ask"` that no approver could ever answer: no approvers listed and `sameUser` set to refuse;
 - an approver id equal to `identity`;
-- a duration it cannot parse, or `holdWait` longer than `approvalTtl`.
+- a duration it cannot parse, or `holdWait` longer than `approvalTtl`;
+- text that JSON parsing would change without a word: a key that is there twice in one object, or a number that is not written in its plain, exact form;
+- `"undeclared": "ask"`, or an `askAbove`, that no approver could ever answer, for the same reason as a rule;
+- a tool name with a `*` in it, a pointer with a `*` as a key, or an empty name, because there are no wildcards and the entry would match less than it seems to;
+- a name longer than 256 characters;
+- an empty or repeating list in a rule, or a rule that names an approver who is not listed;
+- an approver id that starts with `os:`, which is how the trail writes an operator, or two approvers with one token;
+- a limit that no tool uses, a limit on a tool that is an allowed `read` (it is sent without a reservation), or a `max` or `askAbove` with more decimals than the quantity;
+- a zero `window`, `approvalTtl` or `upstreamTimeout`, or a `holdWait` or `upstreamTimeout` longer than a Node.js timer can hold (24 days).
+
+A message names the place as a JSON pointer, and leaves out a token hash or a webhook URL, which can be a secret put in the wrong place.
 
 Activation is explicit.
 `policy activate` validates the file, records a `policy` record with the new digest, and voids every pending hold.
 A wrapper refuses to start when the file's digest is not the active one, and a wrapper that finds a newer active digest at commit reloads and decides again.
+It also compares the two before each decision and each tool list, because a read has no commit.
+When the file is not the active policy by then, nothing is offered and nothing is sent.
 
 The policy is closed by default.
 It is a list of what is open, and it never depends on a list of what is blocked.
@@ -669,6 +726,10 @@ A tool that the upstream adds later stays closed until an operator opens it.
 `"ask"` is the only other value, and there is no way to write a default that allows.
 Observe mode is not a policy decision and closes nothing: it forwards everything and records what the policy would have done.
 The draft that `init` writes lists every tool as `deny`, so turning on `enforce` opens only the tools that the operator has opened.
+
+`init` asks the upstream for its tools before it creates anything, activates the draft, and refuses a state directory that already has keys, a ledger or a policy.
+What it prints names only commands that exist in that version.
+Without `--identity` and `--upstream`, the identity is `agent` and the upstream has the name that it gives itself, or `upstream` when that name is more than letters, digits and `_ . -`.
 
 Tool annotations from the upstream are shown as notes in the draft that `init` writes and are never read at run time.
 The draft declares every tool as `change`, because only the operator can say that a tool is a read.

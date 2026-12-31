@@ -13,9 +13,7 @@ import {
   chmodSync,
   closeSync,
   constants,
-  fchmodSync,
   fstatSync,
-  fsyncSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -23,10 +21,10 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { hmacHex, LABEL_KEYID, subkeyLabel } from './digest.js';
+import { syncDirectory, writeDurably } from './directory.js';
 
 const SECRET_BYTES = 32;
 const SECRET_VARIABLE = 'MCPOSE_HOLD_SECRET_FILE';
@@ -129,19 +127,7 @@ export function loadKeys(options: {
     SIGNING_KEY_VARIABLE,
   );
 
-  const secret = readKeyFile(secretSource, true);
-  if (secret.length < SECRET_BYTES) {
-    throw new KeyError(
-      `the secret in ${secretSource.path} has ${secret.length} bytes, and it needs at least ${SECRET_BYTES}`,
-    );
-  }
-  // A public key given here by mistake would make every keyed value forgeable.
-  if (secret.includes('-----BEGIN ')) {
-    throw new KeyError(
-      `${secretSource.path} holds a PEM file, and the secret must be random bytes`,
-    );
-  }
-
+  const secret = readSecret(secretSource);
   const privateKey = parsePrivateKey(signingSource);
   const publicKey = createPublicKey(privateKey);
 
@@ -156,9 +142,8 @@ export function loadKeys(options: {
 
   return {
     publicKey,
-    subkey: (name) =>
-      createHmac('sha256', secret).update(subkeyLabel(name)).digest(),
-    keyId: () => hmacHex(secret, LABEL_KEYID),
+    subkey: (name) => subkeyOf(secret, name),
+    keyId: () => keyIdOf(secret),
     publicKeyFingerprint: () => publicKeyFingerprint(publicKey),
     seal: (payload) =>
       sign(null, Buffer.from(payload), privateKey).toString('base64'),
@@ -168,6 +153,26 @@ export function loadKeys(options: {
 /** Loads only a public key, for a verifier that has no secret. */
 export function loadPublicKey(path: string): KeyObject {
   return parsePublicKey({ path, name: 'the public key file' });
+}
+
+/** Loads only the secret, for a verifier that checks the keyed chain as well. */
+export function loadSecret(path: string): Uint8Array {
+  return readSecret({ path, name: 'the secret file' });
+}
+
+/** Reads a file with something secret in it, under the rules for key files. */
+export function readPrivateFile(path: string, name: string): Buffer {
+  return readKeyFile({ path, name }, true);
+}
+
+/** The 32-byte subkey of the secret for one use. */
+export function subkeyOf(secret: Uint8Array, name: string): Buffer {
+  return createHmac('sha256', secret).update(subkeyLabel(name)).digest();
+}
+
+/** Names a secret in public. Not a plain hash of it. */
+export function keyIdOf(secret: Uint8Array): string {
+  return hmacHex(secret, LABEL_KEYID);
 }
 
 /** SHA-256 of the SPKI DER form of a public key, in lowercase hex. */
@@ -241,7 +246,7 @@ function readKeyFile({ path, name }: Source, isPrivate: boolean): Buffer {
     ) {
       const mode = (stat.mode & 0o777).toString(8).padStart(4, '0');
       throw new KeyError(
-        `${path} has mode ${mode}, which gives group or others access to a private key file. Run: chmod 600 '${path}'`,
+        `${path} has mode ${mode}, which gives group or others access to a private file. Run: chmod 600 '${path}'`,
       );
     }
     return readFileSync(fd);
@@ -251,6 +256,22 @@ function readKeyFile({ path, name }: Source, isPrivate: boolean): Buffer {
   } finally {
     closeSync(fd);
   }
+}
+
+function readSecret(source: Source): Buffer {
+  const secret = readKeyFile(source, true);
+  if (secret.length < SECRET_BYTES) {
+    throw new KeyError(
+      `the secret in ${source.path} has ${secret.length} bytes, and it needs at least ${SECRET_BYTES}`,
+    );
+  }
+  // A public key given here by mistake would make every keyed value forgeable.
+  if (secret.includes('-----BEGIN ')) {
+    throw new KeyError(
+      `${source.path} holds a PEM file, and the secret must be random bytes`,
+    );
+  }
+  return secret;
 }
 
 function parsePrivateKey(source: Source): KeyObject {
@@ -289,32 +310,6 @@ function parsePublicKey(source: Source): KeyObject {
     );
   }
   return key;
-}
-
-function writeDurably(
-  path: string,
-  content: string | Uint8Array,
-  mode: number,
-): void {
-  const fd = openSync(path, 'wx', mode);
-  try {
-    fchmodSync(fd, mode);
-    writeFileSync(fd, content);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-/** Makes the names in a directory durable. Windows cannot open one. */
-function syncDirectory(path: string): void {
-  if (process.platform === 'win32') return;
-  const fd = openSync(path, 'r');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
 }
 
 /** Whether the name is taken, by a dangling symbolic link too. */
