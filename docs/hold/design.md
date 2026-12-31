@@ -134,7 +134,7 @@ Two values do two different jobs.
 Using one value for both would make an unknown outcome forgettable whenever the policy changes.
 
 **Intent key.**
-`HMAC(K_intent, canonical({d, v, upstream, tool, identity: {iss, sub}, fields}))`.
+`HMAC(K_intent, canonical({d: "mcpose-hold/t1/intent", v: 1, upstream, tool, identity: {iss, sub}, fields}))`.
 `fields` is the whole arguments object, or only the paths the operator lists in `identityFields` for that tool.
 It is stable across policy changes, definition changes and restarts.
 It is used for recognising a repeat, for the block on an in-flight call, for friction after an unknown outcome, and for finding a hold that a call may join.
@@ -142,7 +142,7 @@ It never decides a join by itself: with `identityFields` declared, two calls wit
 It lives only in the mutable state tables, is pruned when its window has passed, and never enters the chained records.
 
 **Authorization digest.**
-`HMAC(K_action, canonical({d, v, actionId, upstream, tool, identity: {iss, sub}, arguments, definitionDigest, policyDigest, stopEpoch, expiresAt}))`.
+`HMAC(K_action, canonical({d: "mcpose-hold/t1/authz", v: 1, actionId, upstream, tool, identity: {iss, sub}, arguments, definitionDigest, policyDigest, stopEpoch, expiresAt}))`.
 It always covers the whole arguments object.
 It is used only for approval and commit: the hold stores it, and the commit recomputes it from the request in hand and the gates as they stand.
 A call with a different tool or different arguments cannot use the approval and is a new proposal.
@@ -343,6 +343,9 @@ An upstream that answers a call with `input_required` gets no second leg: the ac
 
 ### Shape
 
+The exact format, with every label, kind and field, is in [ADR-0026](../adr/0026-the-hold-trail-two-chains-a-seal-per-commit-and-commitments.md).
+This section is the overview, and the ADR decides where the two differ.
+
 Each record is a canonical JSON body plus three values outside the body.
 
 ```
@@ -353,6 +356,8 @@ Each record is a canonical JSON body plus three values outside the body.
 
 - `h = SHA-256(canonical({d: "mcpose-hold/t1/h", prev: h of the previous record, body}))`, an unkeyed hash chain that anyone can recompute.
 - `m = HMAC(K_chain, canonical({d: "mcpose-hold/t1/m", prev: m of the previous record, body}))`, a keyed chain that only a holder of the secret can extend.
+  `prev` is the empty string for the first record, in both chains.
+  Nothing else covers `m`, so a changed `m` is found only when the verifier has the secret, and without it the report says that the keyed chain was not checked.
 - `seal` is an Ed25519 signature over `canonical({d: "mcpose-hold/t1/seal", ledger, seq, h})`, written on the last record of every commit transaction.
   `seq` is dense from 0, so a seal also signs the record count.
 - A **checkpoint** is `{ledger, seq, h, seal, at}` of a sealed record, appended to `checkpoints.jsonl`, a file outside the database.
@@ -363,31 +368,31 @@ One chain per ledger, serialized by the database's write lock.
 
 | Kind | Written when | Main fields |
 |---|---|---|
-| `genesis` | The ledger is created | ledger id, format, key id, public key fingerprint, optional link to a previous ledger |
+| `genesis` | The ledger is created | format, key id, public key fingerprint, optional link to a previous ledger |
 | `policy` | A policy is activated | policy digest, previous digest, who activated |
-| `start` | A wrapper process starts | writer id, package version, upstream name, mode |
+| `start` | A wrapper process starts | writer id, package version, upstream name, the name the upstream reports for itself |
 | `read` | A read call returned | action id, identity, tool, result class, commitments |
 | `refusal` | A proposal is refused | action id, identity, tool, rule id, reason, policy digest, commitment to arguments |
-| `hold` | A hold opens | hold id, action id, authorization digest, rule id, reason, expiry, summary commitment, renderer version |
-| `approval` | An approver decides | hold id, approve or deny, approver id, channel |
-| `void` | A hold ends unused | hold id, cause |
-| `intent` | A call is committed | action id, leg, identity, upstream, tool, effect, decision, rule id, policy digest, definition digest, stop epoch, hold id, authorization digest, limit ids, deadline, writer id, mode, commitment to arguments |
+| `hold` | A hold opens | hold id, action id, identity, upstream, tool, effect, authorization digest, rule id, reason, policy digest, definition digest, expiry, commitments to the arguments and the summary, renderer version |
+| `approval` | An approver decides | hold id, action id, approve or deny, approver id, channel |
+| `void` | A hold ends unused | hold id, action id, cause |
+| `intent` | A call is committed | action id, leg, identity, upstream, tool, effect, decision, rule id, policy digest, definition digest, stop epoch, hold id, authorization digest, limit ids, deadline, writer id, commitment to arguments |
 | `outcome` | A call is settled | action id, leg, outcome, detail, settled by, commitment to the result |
 | `resolution` | An unknown outcome is resolved | action id, to, by, commitment to the note |
 | `late-answer`, `conflict` | An answer arrives after settlement | action id, what was observed |
 
 `leg` is always 0 in the first release and is reserved for calls that take more than one round trip.
-In observe mode the `intent` record carries `mode: "observe"` and what the decision would have been.
+Every record except `genesis` and `policy` carries `mode`, and in observe mode the `intent` record says what the decision would have been.
 
 ### What the record hides, and what can be erased
 
 - **In clear, covered by the chains:** tool and upstream names, the identity's issuer and subject, approver ids, rule ids, policy and definition digests, times, outcome classes.
 - **Hidden:** arguments, results, rendered summaries and resolution notes.
-  The chains cover only a commitment to each: `HMAC(K_action, canonical({d, part, value}))` under the action's own random key.
+  The chains cover only a commitment to each: `HMAC(K_action, canonical({d: "mcpose-hold/t1/payload", part, value}))` under the action's own random key.
   The values themselves sit in a side table that the chains do not cover directly.
 - **Erasable by design:** deleting an action's key and its side rows leaves every chain value intact and makes the commitments unconfirmable, even for the holder of the secret.
   Intent keys and limit tags live only in state tables and are pruned when their windows pass.
-- **Not erasable:** identity subject, approver id, tool name.
+- **Not erasable:** identity subject, approver id, the operating-system user of a local command, tool name, the reason given for a ledger rotation.
   Do not put personal data in them.
 
 The first release stores payloads in clear in the ledger file and ships no erase command.
@@ -701,6 +706,7 @@ At each point the harness sends `SIGKILL`, restarts the wrapper, lets deadlines 
 ### Tamper matrix
 
 For the trail: change one byte in a body, in `h`, in `m` and in a seal, remove a record in the middle, reorder two records, insert a record, cut the tail with and without an outside checkpoint, swap a payload, delete an action key, and restore an older copy of the ledger.
+The case that changes `m` is judged with the secret given, because the public key does not cover that value.
 Twins: the untouched trail verifies, and a trail with an erased action still verifies with that action reported as not checkable.
 
 ### Pass criteria

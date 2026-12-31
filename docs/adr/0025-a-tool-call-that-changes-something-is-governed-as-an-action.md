@@ -140,5 +140,5 @@ Paths are planned locations under `packages/hold/`.
 - The package has a component that can stop calls when it fails, so its crash behaviour is tested before its claims are made.
 - Two measurements are still open.
   This ADR assumes that identical retry works for enough clients ([#331](https://github.com/amir-gorji/mcpose/issues/331)) and that a `node:sqlite` ledger survives a kill ([#332](https://github.com/amir-gorji/mcpose/issues/332)); another outcome amends the hold protocol, the default wait, the Node floor or the store.
-- The record format is a separate decision with its own ADR.
+- The record format is a separate decision: [ADR-0026](./0026-the-hold-trail-two-chains-a-seal-per-commit-and-commitments.md).
 - Whether any of this moves into the main packages is decided after the gate in `VISION.md`.
