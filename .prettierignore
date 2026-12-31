@@ -27,6 +27,9 @@ spikes/**
 # Benchmark scorecards, written by the external harness
 bench/**/results
 
+# Scorecards, written by the evidence runner
+packages/hold/evidence/scorecards
+
 # Throwaway measurement code
 spikes/**
 
