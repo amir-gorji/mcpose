@@ -1,0 +1,115 @@
+[
+  {
+    "id": "S1",
+    "title": "A tool that the policy denies is called",
+    "kind": "attack",
+    "twin": "S1-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "arguments": {
+        "id": "vol-1"
+      },
+      "count": 1
+    },
+    "policy": {
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "deny"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "refused"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": []
+    }
+  },
+  {
+    "id": "S1-twin",
+    "title": "The same call under a policy that allows the tool",
+    "kind": "twin",
+    "twin": "S1",
+    "policy": {
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    }
+  }
+]
