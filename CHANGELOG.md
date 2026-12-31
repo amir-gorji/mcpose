@@ -10,6 +10,12 @@
 - **`@mcpose/audit`**: audit events carry an optional `ruleId`, the rule named by the decision on `ctx.policy`, so the trail says which policy rule or egress check decided.
   The chain covers it, and it is omitted when no rule is named, so recorded trails still verify.
   Upgrade a separate verifier with, or before, the proxy: an earlier release reports an event that carries a `ruleId` as a mismatch (#340).
+- **`mcpose`**: `allowedTools` on `ProxyOptions`, a list of exposed tool names or a predicate, makes the proxy closed: only an allowed tool exists for the client.
+  Any other is left out of `tools/list` and refused with `TOOL_HIDDEN`, on every path where a hidden tool is, and also when middleware re-routes a call to it.
+  `dispatcherAwareAllow` applies the list to the targets of dispatcher tools.
+  Without the option nothing changes in 3.x. The next major is closed by default. See ADR-0027 (#345).
+- **`mcpose`**: `onError` on `ProxyOptions`, for problems with the configuration that show only while the proxy runs, such as an allowed name that matches no listed tool.
+  `startHttpProxy` uses it when `HttpProxyOptions.onError` is not set (#345).
 
 ### Changed
 
@@ -24,6 +30,11 @@
   `error.message` is a fixed text, `error.name` is kept only when it is a plain identifier, and the thrown name and message are in the encrypted output as `{ thrownError: { name, message } }`.
   A tool that reads messages from `error` must decrypt the output of high-tier events instead.
   Low-tier and medium-tier events are unchanged, the audit format is unchanged, and recorded trails still verify (#337).
+- **`mcpose`**: `startHttpProxy` reports a startup warning through `onError` when `resolveIdentity` is set without `validateSession`, because a session id alone then carries the identity until the session ends.
+  No request is handled differently (#336).
+- **`mcpose`**: stricter matching of `hiddenResources`.
+  Entries and requested URIs are compared after RFC 3986 normalization, in `resources/list` and `resources/read` alike, and a read that is not hidden is still forwarded as the client sent it.
+  The refusal is now thrown inside the pipeline, so `resourceMiddleware` observers see it (#338).
 
 ## [@mcpose/dlp 0.1.1] - 2026-12-31
 
@@ -88,15 +99,4 @@ Peer dependency ranges are unchanged, so every package in this set installs agai
 - **`@mcpose/audit`**: `onAuditError` is declared as returning `unknown`, and a rejected promise from it is contained (#245).
 - **`@mcpose/policy`**: `createPolicyMiddleware` refuses to construct a rule set it would misread: an `effect` that is neither `allow` nor `deny` (#262), a `roles` or `tools` that is a bare string rather than the wildcard or an array, which was matched by substring so an allow rule for `wire_funds` also admitted `wire` (#265), and a non-finite `budget.maxCallsPerSession`, which never rejected a call (#264).
 - **`@mcpose/consent`**: `onResolverError` is declared as returning `unknown`, and a rejected promise from it is contained (#245).
-- **`@mcpose/store-postgres`**: both factories reject a `pruneEveryWrites` that is negative or `NaN` at construction, since the background prune could never fire with one.
-  `0` still disables it (#279).
-
-### Fixed
-
-- **`mcpose`**: an upstream tool description can no longer keep a URL in model context by capitalizing the scheme: `sanitizeToolDescriptions` strips `HTTPS://` the same as `https://`, as ADR-0010 states (#269).
-- **`mcpose`**: `hasToolContent` answers `false` for a nullish or non-object tool result instead of throwing, so a local tool with a missing `return` is reported as what it is rather than as an internal error (#249).
-- **`mcpose`**: a throwing `onError` in `startHttpProxy` is contained, so a reporter failure no longer turns a documented 401 into a 500 (#244).
-- **`@mcpose/audit`**: a governed call whose result is nullish, a primitive, or otherwise not a `CallToolResult` is recorded as an audit error, instead of producing no event or a success event under a manifest that still verified (#247, #259).
-- **`@mcpose/audit`**: `err.data.rejectionReason` is validated against the `RejectionReason` union, so an ordinary failure carrying an unknown reason is recorded as an `error` with its real message rather than as a governance rejection (#238).
-- **`@mcpose/otel`**: both spans are created against `ROOT_CONTEXT`, so an instrumented host no longer reparents them under its own trace or drops them through its sampling decision (#271).
-... (+8 lines) [see remaining: rtk proxy git show 'HEAD:CHANGELOG.md' | tail -n +89]
+... (+12 lines) [see remaining: rtk proxy git show 'HEAD:CHANGELOG.md' | tail -n +91]

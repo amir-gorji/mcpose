@@ -23,7 +23,7 @@ const BACKEND_KEY = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
  * authority and the upstream URI follows verbatim as the path, so the
  * original is recovered by stripping a fixed prefix and never parsed.
  */
-const RESOURCE_SCHEME = 'mcpose://';
+export const RESOURCE_SCHEME = 'mcpose://';
 
 /**
  * Pages drained from one backend before the proxy gives up on it. A backend

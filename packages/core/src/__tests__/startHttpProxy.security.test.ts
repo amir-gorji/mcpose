@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as http from 'node:http';
-import { startHttpProxy } from '../core.js';
+import { startHttpProxy, type HttpProxyOptions } from '../core.js';
+import type { Identity } from '../identity.js';
 import { makeMockBackend, getPort, closeServer } from './_helpers.js';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -235,6 +236,7 @@ describe('startHttpProxy() — non-loopback bind without resolveIdentity warns o
           resolvedAt: new Date().toISOString(),
           source: 'custom',
         }),
+        validateSession: () => true,
       },
     );
     try {
@@ -262,6 +264,7 @@ describe('startHttpProxy() — non-loopback bind without resolveIdentity warns o
           resolvedAt: new Date().toISOString(),
           source: 'custom',
         }),
+        validateSession: () => true,
       },
     );
     try {
@@ -278,6 +281,58 @@ describe('startHttpProxy() — non-loopback bind without resolveIdentity warns o
       makeMockBackend(),
       { name: 'test-server' },
       { port: 0, onError },
+    );
+    try {
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
+
+// ── The unbound-session warning ─────────────────────────────────────────────
+
+describe('startHttpProxy() — resolveIdentity without validateSession warns once via onError', () => {
+  const resolveIdentity = (req: http.IncomingMessage): Identity => ({
+    sub: String(req.headers.authorization),
+    type: 'service',
+    roles: [],
+    claims: {},
+    resolvedAt: new Date().toISOString(),
+    source: 'custom',
+  });
+
+  it('reports what follows and what to do, and serves as before', async () => {
+    const onError = vi.fn();
+    const server = await startHttpProxy(
+      makeMockBackend(),
+      { name: 'test-server' },
+      { port: 0, onError, resolveIdentity },
+    );
+    try {
+      expect(onError).toHaveBeenCalledOnce();
+      const warning = String(onError.mock.calls[0]?.[0]);
+      expect(warning).toContain('session id alone');
+      expect(warning).toContain('Pass validateSession');
+
+      expect(await rawInitialize(getPort(server))).toBe(200);
+      expect(await rawInitialize(getPort(server))).toBe(200);
+      expect(onError).toHaveBeenCalledOnce();
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it.each<[string, HttpProxyOptions]>([
+    ['both are set', { resolveIdentity, validateSession: () => true }],
+    ['neither is set', {}],
+    ['only validateSession is set', { validateSession: () => true }],
+  ])('stays quiet when %s', async (_label, httpOptions) => {
+    const onError = vi.fn();
+    const server = await startHttpProxy(
+      makeMockBackend(),
+      { name: 'test-server' },
+      { port: 0, onError, ...httpOptions },
     );
     try {
       expect(onError).not.toHaveBeenCalled();

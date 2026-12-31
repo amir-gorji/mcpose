@@ -35,6 +35,11 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { pipe, isPassThroughObserver, type Middleware } from './middleware.js';
 import type { HiddenToolPredicate } from './hiddenTools.js';
+import {
+  createToolAllowlist,
+  type AllowedToolPredicate,
+  type ToolAllowlist,
+} from './allowedTools.js';
 import type { BackendClient } from './backendClient.js';
 import {
   createProxyContext,
@@ -62,6 +67,7 @@ import {
   detectDelegationLoop,
   readInboundDelegation,
 } from './delegation.js';
+import { normalizeResourceUri } from './resourceUri.js';
 import { createInMemoryEventStore, scopeEventStore } from './eventStore.js';
 import {
   initializeParamsOf,
@@ -238,8 +244,9 @@ export interface HttpProxyOptions {
   /**
    * Called on unhandled errors instead of console.error, and on every auth
    * hook that throws: the request still fails closed, and the operator still
-   * sees why. If this hook itself throws or returns a rejected promise, the
-   * failure is contained and changes nothing the caller sees.
+   * sees why. Default: `ProxyOptions.onError`, then `console.error`. If this
+   * hook itself throws or returns a rejected promise, the failure is contained
+   * and changes nothing the caller sees.
    */
   onError?: (err: unknown) => unknown;
   /**
@@ -344,6 +351,13 @@ export interface HttpProxyOptions {
    * Use to bind sessions to their original credential — e.g. re-check the
    * bearer token — so a leaked `mcp-session-id` alone cannot take over a
    * session.
+   *
+   * Leaving this out while {@link resolveIdentity} is set reports a startup
+   * warning through {@link onError}.
+   *
+   * @example
+   * validateSession: async (req, { identity }) =>
+   *   (await verifyJwt(req)).sub === identity?.sub,
    */
   validateSession?: (
     req: http.IncomingMessage,
@@ -461,6 +475,29 @@ export interface ProxyOptions {
   passThroughResources?: ReadonlyArray<string>;
 
   /**
+   * The only tools that exist for the client. Any other tool is left out of
+   * `tools/list` and rejected with `TOOL_HIDDEN`, exactly like a hidden one,
+   * and so is a tool the upstream adds later. `[]` allows nothing. Left out,
+   * every tool is open.
+   *
+   * Matched against the exposed name: `<backendKey>__<tool>` in a mesh, the
+   * plain name for a local tool. A tool must be allowed AND not in
+   * {@link hiddenTools}. Names are compared exactly; pass an
+   * {@link AllowedToolPredicate} for a group.
+   *
+   * A list allows a dispatcher (meta-tool) with every target it can reach.
+   * Pass {@link dispatcherAwareAllow} to check the target as well.
+   *
+   * Unlike `hiddenTools`, this is checked again on what middleware passes to
+   * the innermost `next`, so re-routing a call needs an allowed target. Keep
+   * a predicate cheap and free of side effects. See ADR-0027.
+   *
+   * @throws At construction, on a value that cannot mean what was intended,
+   * an explicit `undefined` included.
+   */
+  allowedTools?: ReadonlyArray<string> | AllowedToolPredicate;
+
+  /**
    * Tools hidden from list_tools and rejected at runtime with
    * MethodNotFound. Precedence: a tool listed here AND in
    * `passThroughTools` stays hidden. Hidden filtering is applied both
@@ -479,6 +516,11 @@ export interface ProxyOptions {
    * Resources hidden from list_resources and rejected at runtime with
    * InvalidRequest. Matched against the URI the client sees, which in mesh
    * mode is `mcpose://<backendKey>/<uri>` (ADR-0022).
+   *
+   * Compared after RFC 3986 normalization (case, percent-encoding, dot
+   * segments), and forwarded as the client sent it. The proxy cannot know how
+   * an upstream reads a URI, so protect a resource that must stay private at
+   * the upstream as well.
    */
   hiddenResources?: ReadonlyArray<string>;
 
@@ -525,10 +567,11 @@ export interface ProxyOptions {
    * their handler instead of the upstream, from inside the innermost
    * `next`, so the full `toolMiddleware` pipeline still runs.
    *
-   * Precedence: `hiddenTools` beats a local tool; a local tool beats (and
-   * shadows) an upstream tool of the same name; `passThroughTools` has no
-   * effect on a local tool, because pass-through means "forward the
-   * upstream response as-is" and a local tool has no upstream.
+   * Precedence: `allowedTools` and `hiddenTools` beat a local tool; a local
+   * tool beats (and shadows) an upstream tool of the same name;
+   * `passThroughTools` has no effect on a local tool, because pass-through
+   * means "forward the upstream response as-is" and a local tool has no
+   * upstream.
    *
    * The proxy advertises the `tools` capability when this is non-empty
    * even if the upstream has none. A duplicate local tool name throws at
@@ -545,6 +588,19 @@ export interface ProxyOptions {
    * the call either.
    */
   onTelemetry?: (event: TelemetryEvent) => unknown;
+
+  /**
+   * Called with a problem in this configuration that shows only while the
+   * proxy runs: an {@link allowedTools} name that matches no listed tool
+   * (once per name), an `allowedTools` predicate that throws or does not
+   * return a boolean, and middleware that re-routes a call to a tool that is
+   * not allowed. Default: `console.error`. Under `startHttpProxy`, `HttpProxyOptions.onError` is
+   * used instead when it is set.
+   *
+   * If this hook itself throws or returns a rejected promise, the failure is
+   * contained.
+   */
+  onError?: (err: unknown) => unknown;
 }
 
 type ProgressToken = string | number;
@@ -572,6 +628,34 @@ function callTelemetrySink(
   } catch (err) {
     console.error(err);
   }
+}
+
+/**
+ * Wraps an `onError` hook so that its own failure changes nothing.
+ *
+ * `onError` is observability, the same containment `onAuditError` applies to
+ * `@mcpose/audit`'s reporter (#172) and `createConsentMiddleware` applies to
+ * its resolver hook. Left unguarded in `startHttpProxy`, a throwing reporter
+ * replaced the 401 this file documents for a failed auth hook with a 500,
+ * aborted `destroySession` before it closed the proxy server, and threw out of
+ * the `server.on('error')` handler that exists precisely so a post-listen
+ * error does not crash the process. An async reporter that rejects after its
+ * first await escapes the same guard one tick later (#245): nobody observes
+ * the rejection, and Node's default --unhandled-rejections=throw ends the
+ * process, so the returned promise is adopted here too.
+ */
+function createErrorReporter(
+  onError: ((err: unknown) => unknown) | undefined,
+): (err: unknown) => void {
+  return (err) => {
+    try {
+      Promise.resolve((onError ?? console.error)(err)).catch(() => {
+        // Nothing left to report it to.
+      });
+    } catch {
+      // Nothing left to report it to.
+    }
+  };
 }
 
 type BackendRequestOptions = Parameters<BackendClient['listTools']>[1];
@@ -835,6 +919,15 @@ function toHiddenToolPredicate(
   return (name) => hiddenToolSet.has(name);
 }
 
+/** The answer to a call for a tool that does not exist for the client. */
+function toolHiddenError(name: string): McpError {
+  return rejectionMcpError(
+    'TOOL_HIDDEN',
+    ErrorCode.MethodNotFound,
+    `Tool not found: ${name}`,
+  );
+}
+
 function filterHiddenTools(
   result: ListToolsResult,
   isHiddenTool: HiddenToolPredicate,
@@ -961,6 +1054,22 @@ export function createProxyServer(
   backends: Backends,
   options: ProxyOptions,
 ): Server {
+  return buildProxyServer(
+    backends,
+    options,
+    createToolAllowlist(options, createErrorReporter(options.onError)),
+  );
+}
+
+/**
+ * {@link createProxyServer} with the allowlist already built, so that
+ * `startHttpProxy` can share one between its sessions.
+ */
+function buildProxyServer(
+  backends: Backends,
+  options: ProxyOptions,
+  allowlist: ToolAllowlist | undefined,
+): Server {
   assertProxyName(options.name);
   const { mesh, entries } = normalizeBackends(backends);
   for (const { key, client } of entries) {
@@ -989,7 +1098,11 @@ export function createProxyServer(
   const promptPipeline = pipe(options.promptMiddleware ?? []);
   const listToolsPipeline = pipe(options.listToolsMiddleware ?? []);
 
-  const isHiddenTool = toHiddenToolPredicate(options.hiddenTools);
+  const watchList = allowlist?.watchLists();
+  const isBlockedTool = toHiddenToolPredicate(options.hiddenTools);
+  // From here on, a tool that is not allowed is a hidden tool.
+  const isHiddenTool: HiddenToolPredicate = (name, args) =>
+    allowlist?.allows(name, args) === false || isBlockedTool(name, args);
   // Applied uniformly at every handler entry, pass-through included: a
   // privacy control a per-tool option could silently switch off would be
   // the same false-confidence failure as the dispatcher bypass (ADR-0006).
@@ -1017,7 +1130,12 @@ export function createProxyServer(
     }
   };
   const passThroughToolSet = new Set(options.passThroughTools ?? []);
-  const hiddenResourceSet = new Set(options.hiddenResources ?? []);
+  const hiddenResourceSet = new Set(
+    (options.hiddenResources ?? []).map(normalizeResourceUri),
+  );
+  const isHiddenResource = (uri: string): boolean =>
+    hiddenResourceSet.size > 0 &&
+    hiddenResourceSet.has(normalizeResourceUri(uri));
   const passThroughResourceSet = new Set(options.passThroughResources ?? []);
 
   // Stamped onto every ProxyContext so middleware and the audit trail can
@@ -1075,6 +1193,10 @@ export function createProxyServer(
       // They are added to the first page only (no cursor), so a paginating
       // client sees each local tool once; the shadow filter runs on every
       // page, so the client sees exactly one entry per name.
+      let listedNames: string[] | undefined;
+      let listedCursor: string | undefined;
+      let nextCursor: string | undefined;
+      let degraded = false;
       const result = await listToolsPipeline(
         req,
         async (currentReq) => {
@@ -1099,8 +1221,10 @@ export function createProxyServer(
                     );
                     return { items: page.tools, nextCursor: page.nextCursor };
                   },
-                  (key, error) =>
-                    reportDegraded(context, key, 'tools/list', error),
+                  (key, error) => {
+                    degraded = true;
+                    reportDegraded(context, key, 'tools/list', error);
+                  },
                   namespaceName,
                 ),
               }
@@ -1112,6 +1236,13 @@ export function createProxyServer(
                   ),
                 )
               : { tools: [] };
+          listedNames = [
+            ...upstreamResult.tools.map((t) => t.name),
+            ...localToolMap.keys(),
+          ];
+          // A mesh ignores the cursor and answers with the only page.
+          listedCursor = mesh ? undefined : currentReq.params?.cursor;
+          nextCursor = upstreamResult.nextCursor;
           if (!localToolMap.size) {
             return filterHiddenTools(upstreamResult, isHiddenTool);
           }
@@ -1128,7 +1259,17 @@ export function createProxyServer(
         context,
       );
 
-      return filterHiddenTools(result, isHiddenTool);
+      const visible = filterHiddenTools(result, isHiddenTool);
+      // A backend that is down makes no claim about its tools, and a list
+      // that middleware answered alone makes none about the upstream's.
+      if (watchList && listedNames && !degraded) {
+        watchList({
+          cursor: listedCursor,
+          nextCursor,
+          names: new Set([...listedNames, ...result.tools.map((t) => t.name)]),
+        });
+      }
+      return visible;
     });
 
     server.setRequestHandler(CallToolRequestSchema, async (rawReq, extra) => {
@@ -1177,15 +1318,11 @@ export function createProxyServer(
       // The return type is annotated on the binding rather than on the arrow:
       // Babel, which Stryker uses to instrument this file for mutation testing,
       // cannot parse an async arrow carrying a return type inside a conditional.
-      const callBackend: (
+      const callTool: (
         r: CallToolRequest,
       ) => Promise<CompatibilityCallToolResult> = isHidden
         ? async () => {
-            throw rejectionMcpError(
-              'TOOL_HIDDEN',
-              ErrorCode.MethodNotFound,
-              `Tool not found: ${name}`,
-            );
+            throw toolHiddenError(name);
           }
         : localTool !== undefined
           ? (r) => localTool.handler(r.params, context)
@@ -1233,6 +1370,24 @@ export function createProxyServer(
                   );
                 };
 
+      // Middleware may have changed the name or the arguments since the check
+      // above, so an allowlist is applied to what is about to run too. It
+      // names everything that is reachable, by re-routing included (ADR-0027).
+      const callAllowed = async (
+        r: CallToolRequest,
+      ): Promise<CompatibilityCallToolResult> => {
+        const { name: target, arguments: args = {} } = r.params;
+        if (!isHidden && allowlist && !allowlist.allows(target, args)) {
+          allowlist.reportError(
+            new Error(
+              `mcpose: middleware changed a call for tool ${JSON.stringify(name)} into one that allowedTools does not allow (tool ${JSON.stringify(target)}), so it was refused`,
+            ),
+          );
+          throw toolHiddenError(name);
+        }
+        return await callTool(r);
+      };
+
       try {
         // A malformed chain replaces the innermost `next` rather than
         // rejecting at the boundary, so the pipeline observes it, and it is
@@ -1240,7 +1395,7 @@ export function createProxyServer(
         const result = await pipeline(
           req,
           delegationError === undefined
-            ? callBackend
+            ? callAllowed
             : () => Promise.reject(delegationError),
           context,
         );
@@ -1320,9 +1475,7 @@ export function createProxyServer(
         if (!hiddenResourceSet.size) return result;
         return {
           ...result,
-          resources: result.resources.filter(
-            (r) => !hiddenResourceSet.has(r.uri),
-          ),
+          resources: result.resources.filter((r) => !isHiddenResource(r.uri)),
         };
       },
     );
@@ -1335,13 +1488,7 @@ export function createProxyServer(
       const context = getMiddlewareContext(proxyIdentity, extra.signal, chain);
       const delegationError = wireError ?? detectDelegationLoop(context);
 
-      if (hiddenResourceSet.has(uri)) {
-        throw rejectionMcpError(
-          'RESOURCE_HIDDEN',
-          ErrorCode.InvalidRequest,
-          `Resource not found: ${uri}`,
-        );
-      }
+      const isHidden = isHiddenResource(uri);
       // In mesh mode the exposed URI is unwrapped to a backend and its own
       // URI; an unwrappable one is rejected loudly, with no lookup of which
       // backend listed it (ADR-0022). Resolved from the post-pipeline params
@@ -1350,6 +1497,15 @@ export function createProxyServer(
         params: ReadResourceRequest['params'],
       ): Promise<ReadResourceResult> => {
         if (delegationError !== undefined) throw delegationError;
+        // Thrown by the innermost `next`, as for a hidden tool, so that
+        // observing middleware records the refusal.
+        if (isHidden) {
+          throw rejectionMcpError(
+            'RESOURCE_HIDDEN',
+            ErrorCode.InvalidRequest,
+            `Resource not found: ${uri}`,
+          );
+        }
         if (!mesh) {
           return fromBackend(() =>
             backend.readResource(
@@ -1374,12 +1530,17 @@ export function createProxyServer(
         );
       };
 
-      if (passThroughResourceSet.has(uri)) {
+      // Hidden beats pass-through.
+      if (!isHidden && passThroughResourceSet.has(uri)) {
         // A pass-through resource runs no pipeline at all, so as with
         // `resources/list` the rejection is thrown here.
         return readUpstream(req.params);
       }
-      return resourcePipeline(req, (r) => readUpstream(r.params), context);
+      return resourcePipeline(
+        req,
+        async (r) => await readUpstream(r.params),
+        context,
+      );
     });
   }
 
@@ -1607,8 +1768,13 @@ export function startHttpProxy(
   httpOptions: HttpProxyOptions = {},
 ): Promise<http.Server> {
   // Sessions build their proxy server lazily, so surface configuration
-  // errors (a blank name, duplicate local tool names, invalid backend keys)
-  // at startup, not on first initialize.
+  // errors (a blank name, a misread allowlist, duplicate local tool names,
+  // invalid backend keys) at startup, not on first initialize.
+  const reportError = createErrorReporter(
+    httpOptions.onError ?? options.onError,
+  );
+  // Shared by every session, so a problem is reported once per proxy.
+  const allowlist = createToolAllowlist(options, reportError);
   assertProxyName(options.name);
   buildLocalToolMap(options.localTools);
   normalizeBackends(backends);
@@ -1681,27 +1847,6 @@ export function startHttpProxy(
   // lookup in flight) — counted so concurrent admissions cannot overshoot
   // maxSessions.
   let pendingSessions = 0;
-
-  const reportError = (err: unknown): void => {
-    // `onError` is observability, so its own failure must change nothing, the
-    // same containment `onAuditError` applies to `@mcpose/audit`'s reporter
-    // (#172) and `createConsentMiddleware` applies to its resolver hook. Left
-    // unguarded, a throwing reporter replaced the 401 this file documents for
-    // a failed auth hook with a 500, aborted `destroySession` before it closed
-    // the proxy server, and threw out of the `server.on('error')` handler
-    // that exists precisely so a post-listen error does not crash the process.
-    // An async reporter that rejects after its first await escapes the same
-    // guard one tick later (#245): nobody observes the rejection, and Node's
-    // default --unhandled-rejections=throw ends the process, so the returned
-    // promise is adopted here too.
-    try {
-      Promise.resolve((httpOptions.onError ?? console.error)(err)).catch(() => {
-        // Nothing left to report it to.
-      });
-    } catch {
-      // Nothing left to report it to.
-    }
-  };
 
   /**
    * Single teardown path for every way a session can end: client DELETE,
@@ -1830,7 +1975,7 @@ export function startHttpProxy(
       if (sessions.size + pendingSessions > maxSessions) {
         return { status: 503, body: sessionLimitBody };
       }
-      const proxyServer = createProxyServer(backends, options);
+      const proxyServer = buildProxyServer(backends, options, allowlist);
       const transport = createTransport(id, (sid) => {
         admitSession(
           sid,
@@ -2013,7 +2158,7 @@ export function startHttpProxy(
             }
           }
 
-          const proxyServer = createProxyServer(backends, options);
+          const proxyServer = buildProxyServer(backends, options, allowlist);
           const sessionId = randomUUID();
           const transport = createTransport(sessionId, async (id) => {
             // The deadline is fixed here and travels with the record, so a
@@ -2112,6 +2257,21 @@ export function startHttpProxy(
         `mcpose: startHttpProxy is binding non-loopback address "${host}" without resolveIdentity — ` +
           'anything that can route to this host can call the upstream with ' +
           "the proxy's credentials. Pass resolveIdentity, or bind 127.0.0.1.",
+      ),
+    );
+  }
+  // The identity is resolved once and then selected by the session id, so
+  // without a validator nothing ties a later request to the credential.
+  if (
+    httpOptions.resolveIdentity !== undefined &&
+    httpOptions.validateSession === undefined
+  ) {
+    reportError(
+      new Error(
+        'mcpose: startHttpProxy has resolveIdentity but no validateSession, ' +
+          'so a session id alone carries the resolved identity until the ' +
+          'session ends, even after its credential is revoked. Pass ' +
+          'validateSession to bind the session to its credential.',
       ),
     );
   }

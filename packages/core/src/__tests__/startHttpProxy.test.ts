@@ -431,6 +431,7 @@ describe('startHttpProxy()', () => {
           port: 0,
           path: '/mcp',
           onError: (err) => errors.push(err),
+          validateSession: () => true,
           resolveIdentity: () => {
             throw new Error('jwks fetch failed');
           },
