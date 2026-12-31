@@ -1,3 +1,4 @@
+import { lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
@@ -15,4 +16,20 @@ export function stateDirectory(
       : join(homedir(), '.local', 'state'),
     'mcpose-hold',
   );
+}
+
+/** The state directory cannot be used for what was asked. */
+class StateError extends Error {
+  override name = 'StateError';
+}
+
+/** @throws StateError when a setup, or a part of one, is there already. */
+export function assertNotSetUp(stateDir: string): void {
+  for (const name of ['keys', 'ledger.db', 'policy.json']) {
+    // A symbolic link that leads nowhere counts too.
+    if (!lstatSync(join(stateDir, name), { throwIfNoEntry: false })) continue;
+    throw new StateError(
+      `${stateDir} already has ${name}, and nothing was changed. Use another directory with --state for another server.`,
+    );
+  }
 }

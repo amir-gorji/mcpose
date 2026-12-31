@@ -2,7 +2,7 @@
 
 **Experimental. It records tool calls, and it does not enforce anything yet.**
 
-This package is unfinished: the `mcpose-hold` command can wrap one MCP server and record its tool calls, check and activate a policy, export a trail and verify one.
+This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server and record its tool calls, check and activate a policy, export a trail and verify one.
 Do not rely on it to stop or hold a call.
 
 ## What it will do
@@ -24,9 +24,31 @@ The work is tracked in [issue #325](https://github.com/amir-gorji/mcpose/issues/
 
 Versions 0.x are experimental: anything may change between releases, the format of the trail included.
 
+## Start
+
+```bash
+mcpose-hold init -- <server command>
+```
+
+`init` starts the server once, asks it for its tools, and creates the state directory with keys, a ledger and a draft policy that is active at once.
+It then prints what to do next: the configuration for your MCP client, and the commands to look at the trail and to change the policy.
+No file has to be edited before the first call is recorded.
+
+- The draft is in observe mode, so every call is let through.
+- It lists every tool as a `change` with the decision `deny`, whatever the server says about it.
+  What the server says is quoted in the `note` of the tool, and nothing reads it: only you can say that a tool is a `read`.
+- A tool with a name that a policy cannot hold, such as one with a `*`, is left out with a message, which also means `deny`.
+- `--identity` and `--upstream` set the names that the records give to the agent and to the server.
+  The defaults are `agent` and the name that the server gives itself.
+- One state directory belongs to one server.
+  For a second server, give `init` another directory with `--state`.
+- `init` refuses a directory that already has keys, a ledger or a policy, and changes nothing there.
+  When the server does not start, nothing is created.
+- Relative paths in the server command are written in full in the printed configuration, because a client starts the server in a directory of its own choice.
+
 ## Wrap a server
 
-Configure your MCP client to start this command in place of the server's own command:
+Your MCP client starts this command in place of the server's own command:
 
 ```bash
 mcpose-hold wrap -- <server command>
@@ -96,12 +118,12 @@ It is closed by default and lists only what is open: a tool that it does not nam
 | `mcpose-hold policy activate` | Validates the file, records it in the ledger as the active policy, and voids every pending hold |
 
 The state directory is `--state <dir>`, or else `mcpose-hold` under `$XDG_STATE_HOME` or `~/.local/state`.
-Activation needs keys and a ledger, which no command creates yet.
+A wrapper that is running keeps the policy that it started with, so restart the client after an activation.
 The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong command line, policy or key file, and 70 when the ledger fails during the write.
 
 ## Keys
 
-No command creates keys yet; this is the layout that the commands use.
+`init` creates the keys.
 
 | File in the state directory | Content | Mode |
 |---|---|---|
@@ -120,7 +142,7 @@ No command creates keys yet; this is the layout that the commands use.
 
 ## Ledger
 
-No command creates a ledger yet; this is the layout that the commands use.
+`init` creates the ledger.
 
 | File in the state directory | Content | Mode |
 |---|---|---|

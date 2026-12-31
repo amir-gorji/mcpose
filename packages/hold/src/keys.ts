@@ -13,9 +13,7 @@ import {
   chmodSync,
   closeSync,
   constants,
-  fchmodSync,
   fstatSync,
-  fsyncSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -23,11 +21,10 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { hmacHex, LABEL_KEYID, subkeyLabel } from './digest.js';
-import { syncDirectory } from './directory.js';
+import { syncDirectory, writeDurably } from './directory.js';
 
 const SECRET_BYTES = 32;
 const SECRET_VARIABLE = 'MCPOSE_HOLD_SECRET_FILE';
@@ -310,22 +307,6 @@ function parsePublicKey(source: Source): KeyObject {
   return key;
 }
 
-function writeDurably(
-  path: string,
-  content: string | Uint8Array,
-  mode: number,
-): void {
-  const fd = openSync(path, 'wx', mode);
-  try {
-    fchmodSync(fd, mode);
-    writeFileSync(fd, content);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-/** Makes the names in a directory durable. Windows cannot open one. */
 /** Whether the name is taken, by a dangling symbolic link too. */
 function exists(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false }) !== undefined;

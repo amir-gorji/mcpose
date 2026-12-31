@@ -192,6 +192,22 @@ class Bench {
     return { ...wrapper, client: await this.connect(wrapper, options) };
   }
 
+  /** Runs one command to its end, as a person would in a terminal. */
+  async run(args: string[], cwd = this.dir) {
+    const child = spawn(
+      process.execPath,
+      [join(this.#root, 'dist/cli.js'), ...args],
+      { cwd, env: this.env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    this.#children.push(child);
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (text) => (stdout += String(text)));
+    child.stderr.on('data', (text) => (stderr += String(text)));
+    const code = await new Promise((resolve) => child.once('close', resolve));
+    return { code, stdout, stderr };
+  }
+
   setFaults(faults: Faults): void {
     writeFaults(this.controlFile, faults);
   }

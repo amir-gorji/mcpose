@@ -1,4 +1,9 @@
-import { type CliOutput, type Command, parseCommandLine } from './command.js';
+import {
+  type CliOutput,
+  type Command,
+  parseCommandLine,
+  splitAtServer,
+} from './command.js';
 import { version } from './index.js';
 
 const HELP = `Usage: mcpose-hold <command> [options]
@@ -6,6 +11,11 @@ const HELP = `Usage: mcpose-hold <command> [options]
 Experimental. Calls can be recorded, and nothing is enforced yet.
 
 Commands:
+  init -- <server command>
+                   Set up a state directory for an MCP server
+    --identity <name>        The name that records give to the agent
+    --upstream <name>        The name that records give to the server
+    --state <dir>            The state directory
   wrap -- <server command>
                    Run an MCP server and record its tool calls
     --state <dir>            The state directory
@@ -38,6 +48,7 @@ Exit codes: 0 success, 1 verification or command failure,
  * a file has no use for it.
  */
 const COMMANDS = new Map<string, () => Promise<Command>>([
+  ['init', async () => (await import('./commands/init.js')).initCommand],
   ['wrap', async () => (await import('./commands/wrap.js')).wrapCommand],
   ['policy', async () => (await import('./commands/policy.js')).policyCommand],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
@@ -48,6 +59,7 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
 const EXIT_CODES = new Map([
   ['UsageError', 2],
   ['KeyError', 2],
+  ['StateError', 2],
   ['PolicyError', 2],
   ['LedgerError', 1],
   ['LedgerBusy', 1],
@@ -68,10 +80,7 @@ export async function main(
 ): Promise<number> {
   try {
     const load = COMMANDS.get(args[0] ?? '');
-    // What comes after "--" is for the wrapped server.
-    const end = args.indexOf('--');
-    const own = end === -1 ? args : args.slice(0, end);
-    if (load && !own.includes('--help')) {
+    if (load && !splitAtServer(args).own.includes('--help')) {
       const command = await load();
       return await command(args.slice(1), output, env);
     }

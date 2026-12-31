@@ -34,6 +34,7 @@ it('only src/mcp imports the SDK, and it is not imported by the engine', () => {
     join('mcp', 'upstream.ts'),
   ]);
   expect(importing(/(['"])[./]+\/mcp\//)).toEqual([
+    join('commands', 'init.ts'),
     join('commands', 'wrap.ts'),
   ]);
 });

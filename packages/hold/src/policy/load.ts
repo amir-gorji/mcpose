@@ -17,7 +17,7 @@ export function loadPolicy(stateDir: string): Policy {
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     throw new PolicyError(
-      `cannot read ${path} (${code ?? 'unknown error'}). Without a policy nothing says which tools are open.`,
+      `cannot read ${path} (${code ?? 'unknown error'}). Without a policy nothing says which tools are open.${code === 'ENOENT' ? ' To create one, run: mcpose-hold init' : ''}`,
     );
   }
   let text: string;

@@ -18,6 +18,20 @@ export class UsageError extends Error {
   override name = 'UsageError';
 }
 
+/**
+ * Splits `[options] -- <server command>`. What comes after `--` belongs to the
+ * server, options included.
+ */
+export function splitAtServer(args: string[]): {
+  own: string[];
+  server: string[];
+} {
+  const end = args.indexOf('--');
+  return end === -1
+    ? { own: args, server: [] }
+    : { own: args.slice(0, end), server: args.slice(end + 1) };
+}
+
 /** `parseArgs`, with an error that `main` can tell from a defect. */
 export function parseCommandLine<const O extends ParseArgsOptionsConfig>(
   args: string[],

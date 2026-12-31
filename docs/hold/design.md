@@ -701,6 +701,10 @@ A tool that the upstream adds later stays closed until an operator opens it.
 Observe mode is not a policy decision and closes nothing: it forwards everything and records what the policy would have done.
 The draft that `init` writes lists every tool as `deny`, so turning on `enforce` opens only the tools that the operator has opened.
 
+`init` asks the upstream for its tools before it creates anything, activates the draft, and refuses a state directory that already has keys, a ledger or a policy.
+What it prints names only commands that exist in that version.
+Without `--identity` and `--upstream`, the identity is `agent` and the upstream has the name that it gives itself, or `upstream` when that name is more than letters, digits and `_ . -`.
+
 Tool annotations from the upstream are shown as notes in the draft that `init` writes and are never read at run time.
 The draft declares every tool as `change`, because only the operator can say that a tool is a read.
 

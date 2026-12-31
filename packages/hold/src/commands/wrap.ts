@@ -1,4 +1,9 @@
-import { type Command, parseCommandLine, UsageError } from '../command.js';
+import {
+  type Command,
+  parseCommandLine,
+  splitAtServer,
+  UsageError,
+} from '../command.js';
 import { loadKeys } from '../keys.js';
 import { openLedger } from '../ledger/store.js';
 import { connectUpstream } from '../mcp/upstream.js';
@@ -13,12 +18,10 @@ import { stateDirectory } from '../state-dir.js';
  * protocol, so everything else goes to standard error.
  */
 export const wrapCommand: Command = async (args, output, env) => {
-  const end = args.indexOf('--');
-  const { values, positionals } = parseCommandLine(
-    end === -1 ? args : args.slice(0, end),
-    { state: { type: 'string' } },
-  );
-  const server = end === -1 ? [] : args.slice(end + 1);
+  const { own, server } = splitAtServer(args);
+  const { values, positionals } = parseCommandLine(own, {
+    state: { type: 'string' },
+  });
   if (server.length === 0 || positionals.length > 0) {
     throw new UsageError('wrap takes the command of the server after --');
   }
