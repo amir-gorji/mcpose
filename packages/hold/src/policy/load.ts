@@ -10,6 +10,11 @@ import { fail, type Policy, PolicyError, validatePolicy } from './schema.js';
  * @throws PolicyError when it is missing or cannot be used.
  */
 export function loadPolicy(stateDir: string): Policy {
+  return parsePolicy(readPolicyText(stateDir));
+}
+
+/** @throws PolicyError when there is no `policy.json`, or it is not text. */
+export function readPolicyText(stateDir: string): string {
   const path = join(stateDir, 'policy.json');
   let bytes: Buffer;
   try {
@@ -20,9 +25,8 @@ export function loadPolicy(stateDir: string): Policy {
       `cannot read ${path} (${code ?? 'unknown error'}). Without a policy nothing says which tools are open.${code === 'ENOENT' ? ' To create one, run: mcpose-hold init' : ''}`,
     );
   }
-  let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
       bytes,
     );
   } catch {
@@ -30,11 +34,19 @@ export function loadPolicy(stateDir: string): Policy {
       `${path} is not UTF-8. A name in it could be read as another name.`,
     );
   }
-  return parsePolicy(text);
 }
 
 /** @throws PolicyError on the first thing that is wrong with the text. */
 export function parsePolicy(text: string): Policy {
+  return validatePolicy(parseDocument(text));
+}
+
+/**
+ * The document as it is, before it is checked to be a policy.
+ *
+ * @throws PolicyError when it is not JSON, or would change by being parsed.
+ */
+export function parseDocument(text: string): unknown {
   let document: unknown;
   try {
     document = JSON.parse(text);
@@ -46,7 +58,7 @@ export function parsePolicy(text: string): Policy {
     );
   }
   assertFaithful(text);
-  return validatePolicy(document);
+  return document;
 }
 
 /** SHA-256 over the canonical form, so key order and whitespace do not count. */

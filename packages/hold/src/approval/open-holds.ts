@@ -22,7 +22,7 @@ export interface ShownCall {
 }
 
 /** The summary of a hold is not the one that was recorded. */
-class SummaryError extends Error {
+export class SummaryError extends Error {
   override name = 'SummaryError';
 }
 
