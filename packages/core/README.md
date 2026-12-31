@@ -6,13 +6,19 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.x-blue)](https://www.typescriptlang.org/)
 [![CI](https://github.com/amir-gorji/mcpose/actions/workflows/ci.yml/badge.svg)](https://github.com/amir-gorji/mcpose/actions/workflows/ci.yml)
 
-**The composable middleware proxy for MCP.**
+**The proxy at the center of an audit, policy, and control plane for MCP.**
 
-mcpose sits between a **client** (an LLM or agent) and an **upstream** MCP server, forwarding every tool, resource, and `list_tools` call through a **pipeline** of composable middleware.
-It is a transparent proxy: the client talks to mcpose exactly as it would talk to the upstream, while you intercept, transform, hide, or govern calls in between, without touching the upstream server.
+mcpose sits between a **client** (an LLM or agent) and one or more **upstream** MCP servers, and runs tool calls, prompt fetches, resource reads, and `list_tools` through **pipelines** of composable middleware.
+It resolves who is calling, reads the delegation chain, filters what the client can see, and gives every control you add one place to run.
+It is a transparent proxy: the client talks to mcpose exactly as it would talk to the upstream, and the upstream server does not change.
 
-This is the core package.
-For tamper-evident audit trails see [`@mcpose/audit`](https://www.npmjs.com/package/@mcpose/audit); for compliance assertions see [`@mcpose/testing`](https://www.npmjs.com/package/@mcpose/testing).
+This is the core package, and the other controls plug into it:
+
+- [`@mcpose/policy`](https://www.npmjs.com/package/@mcpose/policy) for deny-by-default authorization.
+- [`@mcpose/consent`](https://www.npmjs.com/package/@mcpose/consent) for a fail-closed GDPR/CCPA consent gate.
+- [`@mcpose/audit`](https://www.npmjs.com/package/@mcpose/audit) for tamper-evident audit trails, and [`@mcpose/testing`](https://www.npmjs.com/package/@mcpose/testing) for compliance assertions over them.
+- [`@mcpose/otel`](https://www.npmjs.com/package/@mcpose/otel) for OpenTelemetry spans.
+- [`@mcpose/store-redis`](https://www.npmjs.com/package/@mcpose/store-redis) and [`@mcpose/store-postgres`](https://www.npmjs.com/package/@mcpose/store-postgres) for sessions that survive a restart.
 
 ## Table of Contents
 
@@ -36,10 +42,11 @@ For tamper-evident audit trails see [`@mcpose/audit`](https://www.npmjs.com/pack
 
 ## When to reach for it
 
-- Add cross-cutting behavior (logging, PII redaction, identity resolution, rate limiting) to an MCP server you do not own.
-- Hide or gate specific tools and resources per caller, with a structured reason rather than an opaque error.
-- Resolve a caller **identity** once per session and read it from every request in that session.
-- Lay the foundation for compliance-grade audit trails with [`@mcpose/audit`](https://www.npmjs.com/package/@mcpose/audit).
+- Resolve a caller **identity** once per HTTP session and read it, with the delegation chain, from every request in that session.
+- Hide tools and resources, or gate calls per caller, with a structured reason rather than an opaque error.
+- Run authorization, consent, and audit in one pipeline in front of MCP servers you do not own.
+- Govern several upstream servers through one endpoint.
+- Add your own cross-cutting behavior (logging, redaction, rate limiting) without touching the upstream.
 
 If you own the single MCP server and need one hook in one place, a request handler in that server is simpler than a proxy hop.
 mcpose earns its keep when the concern is cross-cutting, the server is not yours, or the behavior has to be tested independently of any one server.
@@ -49,7 +56,9 @@ mcpose earns its keep when the concern is cross-cutting, the server is not yours
 - **Transparent proxy**: wrap any upstream MCP server without modifying it.
 - **Composable middleware pipeline** with a predictable onion model: each layer runs before *and* after the layers inside it.
 - **Per-session identity resolution**: resolve a caller once, then read the same `Identity` from every request in the session.
-- **Tool and resource governance**: hide tools, gate them per caller, or pass them straight through the pipeline.
+- **Delegation chains**: read the chain of agents that handed the request off, reject a malformed or looping one, and forward it to the upstream.
+- **Tool and resource governance**: hide tools and resources, serve local tools from the proxy, sanitize the tool catalog, and strip correlation `_meta` in both directions.
+- **Mesh mode**: put many upstreams behind one endpoint and one pipeline, with namespaced names.
 - **Dual transport**: stdio (lightweight, process-local) or HTTP/SSE with mTLS, session limits, and SSE reconnect replay.
 - **ESM-first**: native ESM with first-class TypeScript types, and no runtime dependencies beyond the MCP SDK.
 
@@ -171,8 +180,8 @@ And it does not make a fleet without sticky routing safe from double work: two i
   Call `next(req)` to delegate inward; transform the request before, or the response after.
   Middlewares nest onion-style.
 - **Pipeline**: middleware passed to `ProxyOptions` runs in **response-processing order**, so the first element processes the response first and is therefore the innermost layer.
-  `[piiMW, auditMW]` redacts before it audits.
-  Reversing that order fails silently: `[auditMW, piiMW]` fills the audit store with unredacted payloads while the client still receives redacted data; see [the array order rule](https://github.com/amir-gorji/mcpose#array-order-the-one-surprising-rule).
+  Transformers go first and observers last: `[transformMW, auditMW]` transforms a response before audit records it.
+  Reversing that order fails silently: with a redacting middleware, `[auditMW, redactMW]` fills the audit store with unredacted payloads while the client still receives redacted data; see [the array order rule](https://github.com/amir-gorji/mcpose#array-order-the-one-surprising-rule).
   Note that `compose()` uses the opposite, outermost-first convention, so the two are not interchangeable.
   See [ADR-0002](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0002-proxy-options-array-response-processing-order.md).
 - **ProxyContext**: per-request metadata threaded through the pipeline: `requestId`, `transport`, `sessionId`, the resolved `identity`, the `delegatedFrom` delegation chain, and the `proxy` instance identity.

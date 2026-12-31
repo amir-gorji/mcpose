@@ -10,26 +10,50 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.x-blue)](https://www.typescriptlang.org/)
 [![CI](https://github.com/amir-gorji/mcpose/actions/workflows/ci.yml/badge.svg)](https://github.com/amir-gorji/mcpose/actions/workflows/ci.yml)
 
-**The audit and governance layer for MCP.**
+**An audit, policy, and control plane for MCP.**
 
-mcpose is a transparent middleware proxy for MCP servers.
-It sits between an LLM client and an upstream server, routing every tool, resource, and `list_tools` call through composable middleware you control.
+mcpose is a proxy that sits between an LLM client and one or more upstream MCP servers, so the calls an agent makes pass through one place you control.
+There you can identify the caller, authorize the call, check for consent, control what data goes in and out, and record the outcome in a tamper-evident audit trail.
 The client sees a normal MCP server; the upstream sees a normal MCP client; neither has to change.
+
+It is for teams that run MCP servers where someone will later ask who called what, whether they were allowed to, and how you can prove it.
 
 ```
 ┌──────────────┐        ┌────────────────────────────────┐        ┌────────────────────┐
 │  LLM client  │ ◄────► │  mcpose                        │ ◄────► │  Upstream MCP      │
-│  (Claude,    │        │  · identity resolution         │        │  server            │
-│   Cursor…)   │        │  · visibility filters          │        │  (stdio or HTTP)   │
-└──────────────┘        │  · middleware pipelines        │        └────────────────────┘
-                        │  · audit trail                 │
+│  (Claude,    │        │  · identity and delegation     │        │  servers           │
+│   Cursor…)   │        │  · visibility filters          │        │  (stdio or HTTP,   │
+└──────────────┘        │  · policy and consent          │        │   one or many)     │
+                        │  · your own middleware         │        └────────────────────┘
+                        │  · audit trail and telemetry   │
                         └────────────────────────────────┘
 ```
 
-Add [`@mcpose/audit`](./packages/audit/README.md) and every call through that pipeline also becomes a tamper-evident audit record: HMAC-chained, Merkle-anchored, and signed, for evidence that stands up under DORA Article 17 and SR 11-7 review.
+### The governed call path
+
+The `mcpose` package is the proxy, and each control below is an option on it or a middleware you add to its pipeline.
+Use one or all of them.
+
+| Stage | What happens | Applies to | Provided by |
+|---|---|---|---|
+| **Identify** | `resolveIdentity` establishes who is calling, once per HTTP session, and the delegation chain records which agents handed the request off. | Tools, prompts, resources | [`mcpose`](./packages/core/README.md#context-and-identity) |
+| **Limit visibility** | Hidden tools and resources are left out of lists and rejected when called, including through a dispatcher tool. | Tools, resources | [`mcpose`](#routing-hidden-pass-through-middleware) |
+| **Authorize** | Deny-by-default RBAC rules, sensitivity-tier rules, and per-session call budgets. | Tools, prompts | [`@mcpose/policy`](./packages/policy/README.md) |
+| **Check consent** | A fail-closed GDPR/CCPA consent gate asks your consent source before the call runs. | Tools, prompts | [`@mcpose/consent`](./packages/consent/README.md) |
+| **Shape** | Your middleware transforms requests and responses, local tools are served by the proxy itself, catalog descriptions are sanitized, and correlation `_meta` is stripped. | Varies by control | [`mcpose`](./packages/core/README.md#proxy-options-proxyoptions) |
+| **Record** | Each call, allowed or rejected, becomes an HMAC-chained audit event, and each HTTP session closes with a signed replay manifest. Payloads can be cryptographically erased per data subject. | Tools, prompts | [`@mcpose/audit`](./packages/audit/README.md) |
+| **Observe** | Timing, outcome, and identity per tool call, plus mesh degradations, sent to your own sink or to OpenTelemetry. | Tools, mesh backends | [`mcpose`](./packages/core/README.md#proxy-options-proxyoptions), [`@mcpose/otel`](./packages/otel/README.md) |
+| **Verify** | Keyed verifiers prove a trail is authentic, and compliance assertions fail your CI when a trail stops being intact. | Audit trails | [`@mcpose/audit`](./packages/audit/README.md#verification), [`@mcpose/testing`](./packages/testing/README.md) |
+
+Two deployment options apply across the whole path: a [mesh](#one-endpoint-over-many-upstreams) puts many upstreams behind one pipeline and one audit trail, and a session registry in [Redis](./packages/store-redis/README.md) or [Postgres](./packages/store-postgres/README.md) lets sessions survive a restart.
+
+Resource reads run their own `resourceMiddleware` pipeline, where you can add controls of your own.
+The shipped audit, policy, and consent middleware cover tool and prompt calls, not resource reads.
+Identity resolution, session budgets, and replay manifests need the HTTP transport, because stdio has no session.
 
 ## Table of Contents
 
+- [The governed call path](#the-governed-call-path)
 - [Features](#features)
 - [Who this is for](#who-this-is-for)
 - [How it compares](#how-it-compares)
@@ -42,8 +66,9 @@ Add [`@mcpose/audit`](./packages/audit/README.md) and every call through that pi
   - [Array order: the one surprising rule](#array-order-the-one-surprising-rule)
   - [What the proxy preserves](#what-the-proxy-preserves)
 - [Guides](#guides)
-  - [PII redaction with audit](#pii-redaction-with-audit)
+  - [Identity, policy, consent, and audit together](#identity-policy-consent-and-audit-together)
   - [Rewriting list_tools](#rewriting-list_tools)
+  - [Transforming responses: PII redaction](#transforming-responses-pii-redaction)
 - [Examples](#examples)
 - [API reference](#api-reference)
 - [Tamper-evidence: what is and is not guaranteed](#tamper-evidence-what-is-and-is-not-guaranteed)
@@ -57,22 +82,26 @@ Add [`@mcpose/audit`](./packages/audit/README.md) and every call through that pi
 
 ## Features
 
-- **Transparent proxy.** Wrap any upstream MCP server without modifying it, over stdio or HTTP/SSE.
-- **Composable middleware** with a predictable onion model: each layer runs before *and* after the layers inside it.
-- **Hide or gate tools and resources** per caller, with a structured `RejectionReason` on every blocked call instead of an opaque error.
-- **Resolve caller identity once per session**, then read the same `Identity` from every request in that session.
-- **Tamper-evident audit trails** via [`@mcpose/audit`](./packages/audit/README.md): HMAC-chained events covering tool *and* prompt calls, a signed Merkle `ReplayManifest`, and AES-256-GCM encryption for high-sensitivity payloads.
+- **Caller identity and delegation.** Resolve the caller once per HTTP session and read the same `Identity` from every request in it, along with the chain of agents that delegated the call.
 - **Deny-by-default authorization** via [`@mcpose/policy`](./packages/policy/README.md): RBAC rules over roles and tool names, sensitivity-tier rules, and per-session call budgets, evaluated locally with no remote decision point.
+- **Fail-closed consent** via [`@mcpose/consent`](./packages/consent/README.md): your `resolveConsent` function decides, and anything but an explicit `true` refuses the call.
+- **Tamper-evident audit trails** via [`@mcpose/audit`](./packages/audit/README.md): HMAC-chained events covering tool *and* prompt calls, a signed Merkle `ReplayManifest`, and AES-256-GCM encryption for high-sensitivity payloads.
+  The trail is designed to supply evidence for reviews such as DORA Article 17 and SR 11-7.
+- **Cryptographic erasure.** An opt-in audit mode where destroying one data subject's key makes that subject's recorded payloads unreadable, while the chain and manifests keep verifying.
+- **Control over what the client sees.** Hide tools and resources, serve local tools from the proxy, and sanitize the tool catalog, with a structured `RejectionReason` on every blocked call instead of an opaque error.
+- **Composable middleware** with a predictable onion model: each layer runs before *and* after the layers inside it, so redaction, logging, or any rule of your own is one more function in the pipeline.
+- **One endpoint over many upstreams.** A mesh namespaces the tools, prompts, and resources of several MCP servers and governs them through one pipeline.
 - **Prove it in CI** with [`@mcpose/testing`](./packages/testing/README.md): runner-agnostic assertions that a trail is intact, redacted, and internally consistent.
-- **Production-minded.** Native ESM, first-class TypeScript types, Node.js 20+, no runtime dependencies beyond the MCP SDK.
+- **Transparent and production-minded.** Wrap any upstream MCP server without modifying it, over stdio or HTTP/SSE, with native ESM, first-class TypeScript types, Node.js 20+, and no runtime dependencies beyond the MCP SDK.
 
 ## Who this is for
 
 Reach for mcpose when:
 
-- You operate MCP servers in a regulated environment (finance, healthcare) and need PII redaction, caller identity, and a defensible audit trail on every tool call.
-- You need cross-cutting behavior (logging, redaction, rate limiting, governance) on an MCP server you do not own or cannot modify.
-- You need to hide or gate specific tools and resources per caller, and to record what was blocked as well as what ran.
+- You operate MCP servers in a regulated environment (finance, healthcare) and need caller identity, enforced access rules, and a defensible audit trail on every tool call.
+- You need to decide which caller may use which tool, whether consent exists for it, and to record what was blocked as well as what ran.
+- You need the same controls across several MCP servers, including ones you do not own or cannot modify.
+- You need cross-cutting behavior (logging, redaction, rate limiting) that is tested and released independently of any one server.
 
 Look elsewhere when:
 
@@ -90,7 +119,7 @@ Versions noted where they matter: mcpose 3.1.0, `@mcpose/audit` 3.1.0.
 
 | If you are currently | It works well when | Where it runs out |
 |---|---|---|
-| **Writing the concern into each MCP server** | You have one server, one team, and the concern is a few lines of logging. | Every new server re-implements redaction and audit. The logic is not independently testable, and it ships on the server's release cycle. |
+| **Writing the concern into each MCP server** | You have one server, one team, and the concern is a few lines of logging. | Every new server re-implements authorization, redaction, and audit. The logic is not independently testable, and it ships on the server's release cycle. |
 | **Putting an HTTP gateway in front of the MCP endpoint** (Envoy, Kong, nginx) | You need TLS, IP policy, or coarse rate limits. Gateways are excellent at this. | A gateway sees a JSON-RPC body, not a tool call. It cannot filter `list_tools`, reject `transfer_funds` for one role, or hash a tool's arguments into an audit chain without parsing MCP itself. |
 | **The MCP SDK's own request handlers** | You own the server and want one hook with zero extra hops. | Handlers are per-server and do not compose. There is no shared onion, no `passThroughTools` escape hatch, and no cross-server identity or audit story. |
 | **A log pipeline (OpenTelemetry, Splunk, ELK)** | You need observability: latency, error rates, volume. mcpose feeds these through `onTelemetry`. | Logs are mutable and unordered by design. They answer "what did we observe"; a regulator asks "prove this record was not altered", which needs the HMAC chain and the signed manifest. |
@@ -221,6 +250,7 @@ Three consequences worth knowing up front:
 - Pass-through skips *transforming* middleware only.
   Middleware wrapped in `markPassThroughObserver()` still runs, which is how audit and telemetry keep full coverage.
   The middleware from `createAuditMiddleware` is wrapped for you.
+  The policy and consent middleware are not observers, so a pass-through tool skips both: do not list a tool there if a rule has to apply to it.
 
 Mesh mode adds no fifth path.
 Choosing which upstream a call goes to happens *inside* the innermost `next` of whichever path above applies, so a mesh call runs exactly the pipeline a 1:1 call runs, audit included.
@@ -254,40 +284,41 @@ Outer layers run code before *and* after the inner ones:
 
 Middleware arrays in `ProxyOptions` are in **response-processing order**: the first element processes the response *first*, which makes it the innermost layer.
 This is deliberate, because it is the ordering that makes the safety property obvious.
-To guarantee audit never sees raw PII, put redaction first:
+Audit records the response or refusal that comes out of the layers inside it, so put every middleware that changes a response or refuses a call before it:
 
 ```ts
-toolMiddleware: [piiMW, auditMW]
+toolMiddleware: [transformMW, auditMW]
 // Execution:
-// 1. auditMW enter  → capture startTime         (outermost)
-// 2. piiMW enter    → transform request
+// 1. auditMW enter      → capture startTime           (outermost)
+// 2. transformMW enter  → transform request
 // 3. upstream call
-// 4. piiMW exit     → redact PII from response  (processes response first)
-// 5. auditMW exit   → log already-clean data    (processes response last)
+// 4. transformMW exit   → transform response          (processes response first)
+// 5. auditMW exit       → record transformed response (processes response last)
 ```
 
 Mapping array indices onto both traversal directions:
 
 ```
-toolMiddleware: [ piiMW,  auditMW ]
-                  index 0  index 1
+toolMiddleware: [ transformMW,  auditMW ]
+                  index 0       index 1
 
-request:   client ──► auditMW ──► piiMW ──► upstream   (last index first)
-response:  upstream ──► piiMW ──► auditMW ──► client   (index 0 first)
+request:   client ──► auditMW ──► transformMW ──► upstream   (last index first)
+response:  upstream ──► transformMW ──► auditMW ──► client   (index 0 first)
 ```
 
 The rule in one line: **the last element is outermost**.
 The practical form: transformers first, observers last.
 
 > **Getting the order backwards fails silently.**
-> `[auditMW, piiMW]` puts audit innermost, so the audit store fills with unredacted payloads.
-> The client still receives redacted data, so nothing looks wrong, and the failure surfaces only when someone reads the trail.
-> No error is raised, and the configuration reads plausibly.
+> No error is raised, the client sees the same responses either way, and the configuration reads plausibly.
+> The failure surfaces only when someone reads the trail.
 
 | Ordering | What audit records |
 |---|---|
-| `[piiMW, auditMW]` (safe) | The redacted response: PII never reaches the log. |
-| `[auditMW, piiMW]` (unsafe) | The raw upstream response, unredacted, silently. |
+| `[redactMW, auditMW]` (safe) | The redacted response: raw response values never reach the log. |
+| `[auditMW, redactMW]` (unsafe) | The raw upstream response, unredacted, silently. |
+| `[policyMW, auditMW]` (safe) | Every call, including the ones policy denied. |
+| `[auditMW, policyMW]` (unsafe) | Only the calls policy allowed: a denial leaves no record. |
 
 `compose([outerMW, innerMW])` uses the **opposite**, outermost-first convention.
 `ProxyOptions` arrays and `compose()` arguments are not interchangeable.
@@ -312,9 +343,99 @@ See [ADR-0008](./docs/adr/0008-strip-request-meta.md) and [ADR-0009](./docs/adr/
 
 ## Guides
 
-### PII redaction with audit
+### Identity, policy, consent, and audit together
 
-The origin use case: a financial-grade MCP server where every response must be scrubbed of PII before it reaches the LLM *or* the audit log.
+A governed endpoint over HTTP: the caller is identified once per session, policy decides what they may do, the consent gate checks your consent source, and audit records every call, refused ones included.
+
+```ts
+import { startHttpProxy } from 'mcpose';
+import {
+  createAuditMiddleware,
+  createDefaultSigningKeyProvider,
+  createSensitivityResolver,
+} from '@mcpose/audit';
+import { createConsentMiddleware } from '@mcpose/consent';
+import { createPolicyMiddleware } from '@mcpose/policy';
+
+// Supplied by your application: backend, consentDb, auditLog, manifestStore, extractJwt.
+
+const policy = createPolicyMiddleware({
+  rules: [
+    { id: 'read', effect: 'allow', roles: ['analyst', 'treasury'], tools: ['search'] },
+    { id: 'move-money', effect: 'allow', roles: ['treasury'], tools: ['transfer'] },
+  ],
+  budget: { maxCallsPerSession: 500 },
+});
+
+const consent = createConsentMiddleware({
+  resolveConsent: (identity, name) => consentDb.hasActiveGrant(identity.sub, name),
+});
+
+const audit = createAuditMiddleware({
+  signingKey: createDefaultSigningKeyProvider(process.env.AUDIT_SECRET!),
+  sensitivityResolver: createSensitivityResolver({ search: 'medium', transfer: 'high' }),
+  onEvent: (e) => auditLog.append(e),
+  onManifest: (m) => manifestStore.save(m),
+});
+
+await startHttpProxy(
+  backend,
+  {
+    name: 'my-proxy',
+    // The last element is outermost: audit wraps policy, which wraps consent.
+    toolMiddleware: [consent.middleware, policy.middleware, audit.middleware],
+    promptMiddleware: [
+      consent.promptMiddleware,
+      policy.promptMiddleware,
+      audit.promptMiddleware,
+    ],
+  },
+  {
+    resolveIdentity: extractJwt,
+    onSessionClosed: (id) => {
+      policy.evictSession(id); // release the session's call budget counter
+      return audit.closeSession(id); // seal and sign the replay manifest
+    },
+  },
+);
+```
+
+A call that policy denies never reaches the consent lookup or the upstream, and the client receives an MCP error whose `data.rejectionReason` says why.
+Because of the [array order rule](#array-order-the-one-surprising-rule), that denial is still recorded in the audit trail.
+
+### Rewriting list_tools
+
+Reshape the tool catalog the client sees without touching the upstream:
+
+```ts
+import type { ListToolsMiddleware } from 'mcpose';
+
+const enrichDescriptions: ListToolsMiddleware = async (req, next) => {
+  const result = await next(req);
+  return {
+    ...result,
+    tools: result.tools.map((tool) =>
+      tool.name === 'wire_transfer'
+        ? { ...tool, description: `${tool.description ?? ''} (approval required)` }
+        : tool,
+    ),
+  };
+};
+```
+
+`hiddenTools` stays authoritative: filtering is applied after this middleware too, so it cannot re-add a hidden tool.
+
+For the common security case, the shipped `sanitizeToolDescriptions()` middleware strips URLs and configured patterns from tool and schema descriptions, because the catalog is an egress channel into model context ([ADR-0010](./docs/adr/0010-tool-catalog-egress-sanitizer.md)):
+
+```ts
+listToolsMiddleware: [sanitizeToolDescriptions({ patterns: ['acme-corp'] })],
+```
+
+Place it last in the array so it sanitizes the output of other list middleware and local tools.
+
+### Transforming responses: PII redaction
+
+One example of a middleware you write yourself: it scrubs PII from every tool response before the response reaches the LLM *or* the audit log.
 
 ```ts
 import { mapToolResult, startHttpProxy } from 'mcpose';
@@ -366,39 +487,11 @@ await startHttpProxy(
 );
 ```
 
-Because of the [array order rule](#array-order-the-one-surprising-rule), PII is redacted before the audit layer ever sees the response, so no raw PII reaches a log.
+Because of the [array order rule](#array-order-the-one-surprising-rule), PII is redacted from the response before audit sees it, so no raw response PII reaches the audit log.
+Request arguments are different: audit is the outermost layer, so it records them as the client sent them.
+Classify a tool whose arguments can carry PII as `high`, which encrypts both payloads.
 
 > **Reference implementation:** [`elastic-pii-proxy`](https://github.com/amir-gorji/elastic-pii-proxy) runs this pattern in production, proxying Elasticsearch to LLM agents over mcpose with redaction and `@mcpose/audit`.
-
-### Rewriting list_tools
-
-Reshape the tool catalog the client sees without touching the upstream:
-
-```ts
-import type { ListToolsMiddleware } from 'mcpose';
-
-const enrichDescriptions: ListToolsMiddleware = async (req, next) => {
-  const result = await next(req);
-  return {
-    ...result,
-    tools: result.tools.map((tool) =>
-      tool.name === 'wire_transfer'
-        ? { ...tool, description: `${tool.description ?? ''} (approval required)` }
-        : tool,
-    ),
-  };
-};
-```
-
-`hiddenTools` stays authoritative: filtering is applied after this middleware too, so it cannot re-add a hidden tool.
-
-For the common security case, the shipped `sanitizeToolDescriptions()` middleware strips URLs and configured patterns from tool and schema descriptions, because the catalog is an egress channel into model context ([ADR-0010](./docs/adr/0010-tool-catalog-egress-sanitizer.md)):
-
-```ts
-listToolsMiddleware: [sanitizeToolDescriptions({ patterns: ['acme-corp'] })],
-```
-
-Place it last in the array so it sanitizes the output of other list middleware and local tools.
 
 ## Examples
 
@@ -407,7 +500,7 @@ Runnable, commented examples live in [`examples/`](./examples/).
 | Example | What it shows | Needs an upstream? |
 |---|---|---|
 | [`governance-proxy.ts`](./examples/governance-proxy.ts) | `hiddenTools`, `passThroughTools`, and `onTelemetry`, against a mock backend. | No |
-| [`pii-redaction-audit.ts`](./examples/pii-redaction-audit.ts) | The canonical pattern: redaction composed with audit over HTTP/SSE, with per-session identity. | Yes |
+| [`pii-redaction-audit.ts`](./examples/pii-redaction-audit.ts) | A response-transforming middleware (redaction) composed with audit over HTTP/SSE, with per-session identity. | Yes |
 | [`oauth-upstream-client.ts`](./examples/oauth-upstream-client.ts) | Connecting to an OAuth-protected upstream: dynamic registration, PKCE, persisted tokens with refresh. | Yes, OAuth-capable |
 
 Start with `governance-proxy`, which is self-contained:
@@ -465,7 +558,7 @@ The reasoning behind the key hierarchy is in [ADR-0003](./docs/adr/0003-audit-su
 
 mcpose was extracted from [`financial-elastic-mcp-server`](https://github.com/amir-gorji/financial-elastic-mcp-server), an Elasticsearch MCP server built for financial institutions that needed PII redaction and audit logging on every tool call.
 Those concerns started life hardcoded into one server.
-mcpose lifts the pattern into a reusable middleware layer that can wrap **any** upstream MCP server.
+mcpose lifted them into a proxy that can wrap **any** upstream MCP server, then added identity, delegation, policy, consent, erasure, and mesh support to the same pipeline.
 
 Release history lives in [`CHANGELOG.md`](./CHANGELOG.md).
 

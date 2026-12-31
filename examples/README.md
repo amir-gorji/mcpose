@@ -1,6 +1,7 @@
 # mcpose examples
 
-Runnable, self-contained examples of the core mcpose patterns.
+Runnable examples of mcpose, the audit, policy, and control plane for MCP.
+Each one shows a single part of the governed call path rather than the whole product; the [root README](../README.md#the-governed-call-path) maps all of it.
 Each is one TypeScript file with a header comment stating its goal, architecture, prerequisites, and run command.
 
 Every example resolves `mcpose` and `@mcpose/audit` from the workspace, so it always exercises the local source, and `pnpm turbo ts:ci` type-checks all of them in CI.
@@ -20,7 +21,7 @@ pnpm --filter mcpose-examples governance-proxy
 | Example | Type | What it shows | Prerequisites |
 |---|---|---|---|
 | [`governance-proxy.ts`](./governance-proxy.ts) | Feature demo | `hiddenTools`, `passThroughTools`, and `onTelemetry`. Covers all three routing paths in one file, because they are conceptually one feature. | None. Fully self-contained. |
-| [`pii-redaction-audit.ts`](./pii-redaction-audit.ts) | Canonical use case | The pattern mcpose was built for: PII redaction composed with audit middleware over HTTP/SSE, with per-session identity resolution. | An upstream MCP server, an audit secret, an identity resolver, and durable sinks. |
+| [`pii-redaction-audit.ts`](./pii-redaction-audit.ts) | Middleware recipe | A middleware you write yourself (here, PII redaction) composed with audit over HTTP/SSE, with per-session identity resolution. | An upstream MCP server, an audit secret, an identity resolver, and durable sinks. |
 | [`oauth-upstream-client.ts`](./oauth-upstream-client.ts) | Integration recipe | Connecting to an OAuth-protected upstream via `BackendConfig.authProvider`: dynamic client registration, PKCE, browser authorization, and persisted tokens with automatic refresh. | An OAuth-capable upstream MCP server. |
 
 Run any of them from the repository root:
