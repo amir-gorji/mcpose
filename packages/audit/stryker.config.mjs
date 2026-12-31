@@ -30,5 +30,8 @@ export default {
   // Re-measured on 2026-09-25 at 86.03 (455 killed, 13 timeout, 66 survived,
   // 10 no cov) after #206 patched the vitest-runner for vitest 5, from a clean
   // incremental report. floor(86.03) - 2 is 84, a ratchet up from 83.
-  thresholds: { high: 90, low: 84, break: 84 },
+  // Re-measured on 2026-12-31 at 89.29 (709 killed, 16 timeout, 78 survived,
+  // 9 no cov) after #337, #339 and #340. floor(89.29) - 2 is 87, a ratchet up
+  // from 84.
+  thresholds: { high: 90, low: 87, break: 87 },
 };
