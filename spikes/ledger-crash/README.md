@@ -103,16 +103,23 @@ Node 24.21.0 printed nothing.
 
 ## What the ledger code must handle
 
-- **A busy timeout is a normal result.** Treat `errcode` 5 as "not recorded", so the call does not run.
-- **Stop at the first error inside a transaction.** After a full-database error no transaction is open, so a later statement would commit on its own. A failing `ROLLBACK` must not hide the first error.
-- **An intent can be in the ledger although its writer never saw the commit return.** After a crash, an open intent does not prove that the call ran.
+- **A busy timeout is a normal result.**
+  Treat `errcode` 5 as "not recorded", so the call does not run.
+- **Stop at the first error inside a transaction.**
+  After a full-database error no transaction is open, so a later statement would commit on its own.
+  A failing `ROLLBACK` must not hide the first error.
+- **An intent can be in the ledger although its writer never saw the commit return.**
+  After a crash, an open intent does not prove that the call ran.
 
 ## What was not tested
 
-- **Power loss and kernel crashes.** After `SIGKILL` the kernel still holds every write, so these runs would pass even if the flushes did nothing. Durability across power loss rests on SQLite's documented behaviour and on the drive.
+- **Power loss and kernel crashes.**
+  After `SIGKILL` the kernel still holds every write, so these runs would pass even if the flushes did nothing.
+  Durability across power loss rests on SQLite's documented behaviour and on the drive.
 - Network filesystems.
 - macOS, including its drive cache and `PRAGMA fullfsync`, and Windows.
-- A filesystem that is really out of space. A page cap fails inside SQLite, while a full disk can also fail when the log is written or checkpointed.
+- A filesystem that is really out of space.
+  A page cap fails inside SQLite, while a full disk can also fail when the log is written or checkpointed.
 - Several processes killed at once, and a kill during contention.
 - Other Node 22 and 24 releases, and other filesystems and drives.
 
