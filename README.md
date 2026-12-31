@@ -419,6 +419,9 @@ await startHttpProxy(
   },
   {
     resolveIdentity: extractJwt,
+    // Checked on every later request: the token must still be valid, and name the same caller.
+    validateSession: async (req, { identity }) =>
+      (await extractJwt(req)).sub === identity?.sub,
     onSessionClosed: (id) => {
       policy.evictSession(id); // release the session's call budget counter
       return audit.closeSession(id); // seal and sign the replay manifest
@@ -426,6 +429,9 @@ await startHttpProxy(
   },
 );
 ```
+
+`resolveIdentity` runs once per session, so `validateSession` is what ties each later request to the credential.
+Without it, a session id alone carries the identity until the session ends, and the proxy says so at startup.
 
 A call that policy denies never reaches the consent lookup or the upstream, and the client receives an MCP error whose `data.rejectionReason` says why.
 Because of the [array order rule](#array-order-the-one-surprising-rule), that denial is still recorded in the audit trail.
@@ -513,6 +519,8 @@ await startHttpProxy(
   },
   {
     resolveIdentity: extractJwt,
+    validateSession: async (req, { identity }) =>
+      (await extractJwt(req)).sub === identity?.sub,
     onSessionClosed: (id) => auditHandle.closeSession(id),
   },
 );

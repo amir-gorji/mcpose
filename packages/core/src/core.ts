@@ -350,6 +350,13 @@ export interface HttpProxyOptions {
    * Use to bind sessions to their original credential — e.g. re-check the
    * bearer token — so a leaked `mcp-session-id` alone cannot take over a
    * session.
+   *
+   * Leaving this out while {@link resolveIdentity} is set reports a startup
+   * warning through {@link onError}.
+   *
+   * @example
+   * validateSession: async (req, { identity }) =>
+   *   (await verifyJwt(req)).sub === identity?.sub,
    */
   validateSession?: (
     req: http.IncomingMessage,
@@ -2233,6 +2240,21 @@ export function startHttpProxy(
         `mcpose: startHttpProxy is binding non-loopback address "${host}" without resolveIdentity — ` +
           'anything that can route to this host can call the upstream with ' +
           "the proxy's credentials. Pass resolveIdentity, or bind 127.0.0.1.",
+      ),
+    );
+  }
+  // The identity is resolved once and then selected by the session id, so
+  // without a validator nothing ties a later request to the credential.
+  if (
+    httpOptions.resolveIdentity !== undefined &&
+    httpOptions.validateSession === undefined
+  ) {
+    reportError(
+      new Error(
+        'mcpose: startHttpProxy has resolveIdentity but no validateSession, ' +
+          'so a session id alone carries the resolved identity until the ' +
+          'session ends, even after its credential is revoked. Pass ' +
+          'validateSession to bind the session to its credential.',
       ),
     );
   }

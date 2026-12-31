@@ -25,6 +25,8 @@
   The client still receives the reason, and rejections raised by middleware need no change.
   Upgrade both packages: the audit fix relies on a mark that core sets.
   The audit format is unchanged. See ADR-0024 (#321).
+- **`mcpose`**: `startHttpProxy` reports a startup warning through `onError` when `resolveIdentity` is set without `validateSession`, because a session id alone then carries the identity until the session ends.
+  No request is handled differently (#336).
 
 ## [3.1.0] - 2026-10-19
 

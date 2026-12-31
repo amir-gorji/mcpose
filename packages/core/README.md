@@ -116,6 +116,9 @@ const server = await startHttpProxy(
   {
     port: 3000,
     resolveIdentity: extractJwt, // stamped on every ProxyContext in the session
+    // On every later request: the token is still valid and names the same caller.
+    validateSession: async (req, { identity }) =>
+      (await extractJwt(req)).sub === identity?.sub,
     onSessionClosed: (sessionId) => {/* flush audit manifest, etc. */},
   },
 );
@@ -132,6 +135,7 @@ Behavior worth knowing before you deploy it:
 - **Sessions can be re-validated per request.** `validateSession(req, { sessionId, identity })` runs on every routed request; return `false` or throw for a 401.
   A throw is reported through `onError` first, so a broken validator shows up as an error rather than as a wave of 401s: the same is true of `onRequest` and `resolveIdentity`.
   Use it to bind a session to its original credential, so a leaked `mcp-session-id` alone cannot take a session over.
+  Setting `resolveIdentity` without it reports a startup warning through `onError`: the session id alone then carries the identity until the session ends, even after the credential is revoked.
 - **Credential headers never reach middleware.** `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, and `x-api-key` are stripped from `ProxyContext.headers`, and with that from anything middleware logs.
   `resolveIdentity` reads the raw `http.IncomingMessage`, so it still sees them.
 - **`onSessionClosed` fires on every session-end path**: client DELETE, TTL expiry, and server shutdown, so audit manifests flush in all three cases.
