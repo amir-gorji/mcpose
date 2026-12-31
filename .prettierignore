@@ -21,6 +21,9 @@ pnpm-lock.yaml
 .turbo
 .tsup
 
+# Throwaway measurements outside the workspace
+spikes/**
+
 # Benchmark scorecards, written by the external harness
 bench/**/results
 
