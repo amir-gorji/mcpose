@@ -31,6 +31,16 @@ const refused = (input: Partial<SummaryInput>) => {
   const summary = renderSummary({ ...base, ...input });
   return 'unshowable' in summary ? summary.unshowable : undefined;
 };
+/** Every character that the text may hold, written out one by one. */
+const allowed = new Set([
+  '\n',
+  ...Array.from({ length: 95 }, (_, i) => String.fromCodePoint(0x20 + i)),
+  ...'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿ',
+  ...'ĀāĂăĄąĆćĈĉĊċČčĎďĐđĒēĔĕĖėĘęĚěĜĝĞğĠġĢģĤĥĦħĨĩĪīĬĭĮįİĲĳĴĵĶķĹĺĻļĽľĿŀŁł',
+  ...'ŃńŅņŇňŊŋŌōŎŏŐőŒœŔŕŖŗŘřŚśŜŝŞşŠšŢţŤťŦŧŨũŪūŬŭŮůŰűŲųŴŵŶŷŸŹźŻżŽž',
+]);
+const notAllowed = (text: string) =>
+  Array.from(text).filter((character) => !allowed.has(character));
 const lineOf = (text: string, label: string) =>
   text
     .split('\n')
@@ -90,9 +100,9 @@ describe('the layout', () => {
       tool        credit_issue               upstream    infra
       identity    local/ops-agent            rule        limits.credit-per-customer
       reason      the running total would pass askAbove
-      fields      /customer  "Zo\\u00eb"
+      fields      /customer  "Zoë"
                   /amount  "250.00"
-      arguments   {"amount":"250.00","customer":"Zo\\u00eb"}
+      arguments   {"amount":"250.00","customer":"Zoë"}
       flags       /customer  character outside ASCII
       server text (untrusted)  none
       "
@@ -167,7 +177,8 @@ describe('unusual characters', () => {
       ruleId: 'tools.\x1b',
       description: 'Safe.\nflags       none',
     });
-    expect(text).toMatch(/^[\n -~]+$/);
+    expect(notAllowed(text)).toEqual([]);
+    expect(text).toContain('upstream    "ü"');
     expect(flags).toEqual([
       'tool  line break, run of spaces',
       'upstream  character outside ASCII',
@@ -180,8 +191,66 @@ describe('unusual characters', () => {
 
   it('leave an ordinary non-ASCII name approvable', () => {
     const { text, flags } = shown({ arguments: { name: 'Zoë Brontë' } });
-    expect(lineOf(text, 'arguments')).toBe('{"name":"Zo\\u00eb Bront\\u00eb"}');
+    expect(lineOf(text, 'arguments')).toBe('{"name":"Zoë Brontë"}');
     expect(flags).toHaveLength(1);
+  });
+
+  it.each(['Søren', 'Müller', 'Łódź', 'İstanbul'])(
+    'shows %s as written, and flags it',
+    (word) => {
+      const { text, flags } = shown({
+        arguments: { name: word, [word]: 1 },
+        identityFields: ['/name'],
+        tool: word,
+        identity: { iss: 'local', sub: word },
+      });
+      expect(lineOf(text, 'fields')).toBe(`/name  "${word}"`);
+      expect(lineOf(text, 'arguments')).toContain(`"${word}":1`);
+      expect(lineOf(text, 'tool')).toContain(`"${word}"`);
+      expect(lineOf(text, 'identity')).toContain(`local/"${word}"`);
+      // The arguments are listed in the order of their keys.
+      expect(new Set(flags)).toEqual(
+        new Set([
+          'tool  character outside ASCII',
+          'identity  character outside ASCII',
+          '/name  character outside ASCII',
+          `"/${word}" (the key)  character outside ASCII`,
+        ]),
+      );
+    },
+  );
+
+  // In what is expected, a tilde stands for the start of an escape.
+  it.each([
+    ['a Cyrillic letter', 'p\u{430}ypal', 'p~0430ypal'],
+    ['a Greek letter', 'g\u{3bf}\u{f6}gle', 'g~03bf\u{f6}gle'],
+    ['a base letter with a combining mark', 'Zoe\u{308}', 'Zoe~0308'],
+    ['a text with a decomposed letter', '\u{fc} e\u{301}', '~00fc e~0301'],
+    ['a mark that composes with nothing', '\u{142}\u{301}', '\u{142}~0301'],
+    ['a multiplication sign', '2\u{d7}3', '2~00d73'],
+    ['a division sign', '6\u{f7}2', '6~00f72'],
+    ['a dotless i', 'adm\u{131}n', 'adm~0131n'],
+    ['a kra', 'o\u{138}', 'o~0138'],
+    ['an n after an apostrophe', '\u{149}o', '~0149o'],
+    ['a long s', 'pa\u{17f}s', 'pa~017fs'],
+    ['the character before the letters', 'a\u{bf}', 'a~00bf'],
+    ['the character after the letters', 'a\u{180}', 'a~0180'],
+  ])('keeps %s escaped', (_, text, expected) => {
+    const { text: all, flags } = shown({ arguments: { a: text } });
+    expect(lineOf(all, 'arguments')).toBe(
+      `{"a":"${expected.replaceAll('~', '\\u')}"}`,
+    );
+    expect(flags).toEqual(['/a  character outside ASCII']);
+  });
+
+  it('escapes a decomposed text, and not the one beside it', () => {
+    const { text } = shown({ arguments: { a: 'ü', b: 'u\u{308}' } });
+    expect(lineOf(text, 'arguments')).toBe('{"a":"ü","b":"u\\u0308"}');
+  });
+
+  it('escapes every letter in the words of the server', () => {
+    const { text } = shown({ description: 'Zoë' });
+    expect(text).toContain('(untrusted)  "Zo\\u00eb"');
   });
 
   it('shows keys that an object would inherit', () => {
@@ -219,6 +288,16 @@ describe('any arguments', () => {
   const string = fc.oneof(
     fc.string({ unit: 'binary' }),
     fc.string(),
+    // The letters that are shown, their neighbours, and marks for them.
+    fc.string({
+      unit: fc
+        .oneof(
+          fc.integer({ min: 0xa0, max: 0x190 }),
+          fc.integer({ min: 0x300, max: 0x310 }),
+          fc.integer({ min: 0x61, max: 0x7a }),
+        )
+        .map((code) => String.fromCodePoint(code)),
+    }),
     fc
       .tuple(
         fc.string(),
@@ -252,7 +331,7 @@ describe('any arguments', () => {
         });
         if ('unshowable' in summary) return;
         const { text, flags } = summary;
-        expect(text).toMatch(/^[\n -~]+$/);
+        expect(notAllowed(text)).toEqual([]);
         const lines = text.split('\n').slice(0, -1);
         const starts = lines.filter((line) => !line.startsWith(' '.repeat(12)));
         expect(starts).toHaveLength(labels.length);

@@ -217,7 +217,7 @@ describe('a call that needs an answer', () => {
         reason: 'the rule for this tool says ask',
         definitionDigest: digestOf('remove'),
         expiresAt: new Date(T0 + TTL).toISOString(),
-        rendererVersion: '1',
+        rendererVersion: '2',
       }),
     ]);
     const { body } = ledger.get(

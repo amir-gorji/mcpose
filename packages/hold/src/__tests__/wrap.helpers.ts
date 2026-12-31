@@ -177,10 +177,12 @@ class Bench {
   ): { command: string; args: string[]; env: Record<string, string> } {
     const own = fault
       ? [join(this.#root, 'faulty.js'), this.dir, fault]
-      : [join(this.#root, 'dist/cli.js'), 'wrap', '--state', this.dir, '--'];
+      : [join(this.#root, 'dist/cli.js'), 'wrap', '--state', this.dir];
+    // Options in place of a command name a server that runs already.
+    const isCommand = !upstream[0]?.startsWith('--');
     return {
       command: process.execPath,
-      args: [...own, ...upstream],
+      args: [...own, ...(isCommand && !fault ? ['--'] : []), ...upstream],
       env: this.env,
     };
   }
@@ -214,6 +216,22 @@ class Bench {
   async open(upstream = COUNTING, fault?: Fault, options?: ClientOptions) {
     const wrapper = this.start(upstream, fault);
     return { ...wrapper, client: await this.connect(wrapper, options) };
+  }
+
+  /** Runs one command to its end, as a person would in a terminal. */
+  async run(args: string[], cwd = this.dir) {
+    const child = spawn(
+      process.execPath,
+      [join(this.#root, 'dist/cli.js'), ...args],
+      { cwd, env: this.env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    this.#children.push(child);
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (text) => (stdout += String(text)));
+    child.stderr.on('data', (text) => (stderr += String(text)));
+    const code = await new Promise((resolve) => child.once('close', resolve));
+    return { code, stdout, stderr };
   }
 
   setFaults(faults: Faults): void {

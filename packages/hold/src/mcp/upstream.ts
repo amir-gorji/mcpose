@@ -5,6 +5,7 @@ import {
   SdkError,
   SdkErrorCode,
   type Tool,
+  type Transport,
 } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { canonicalJson } from '../canonical.js';
@@ -74,54 +75,167 @@ const PROBE_TIMEOUT_MS = 10_000;
  */
 const READ_GRACE_MS = 250;
 
+/** One way to reach a server. */
+export interface Route {
+  newTransport(): Transport;
+  /** What an error that is not the server's own answer says about a call. */
+  observe(error: unknown): Observation;
+  /** An error in words that can be printed. */
+  describe(error: unknown): string;
+  /**
+   * For a route on which the server can end a session while the connection
+   * looks good.
+   */
+  readonly sessions?: {
+    /** How long to trust a session that nothing was heard from. */
+    readonly checkAfterMs: number;
+    /** Whether the server said that it does not know the session any more. */
+    hasEnded(error: unknown): boolean;
+    /** Tells the server that a session is not needed any more. */
+    end(transport: Transport): Promise<void>;
+  };
+}
+
 /** Starts the server as a child process and connects to it. */
-export async function connectUpstream(
+export function connectUpstream(
   command: readonly string[],
   env: NodeJS.ProcessEnv,
   diagnose: (text: string) => void,
 ): Promise<Upstream> {
   const [file = '', ...args] = command;
-  const transport = new StdioClientTransport({
-    command: file,
-    args,
-    env: childEnvironment(env),
-  });
-  const client = new Client(
-    { name: '@mcpose/hold', version },
+  return connect(
     {
-      // Nothing is declared: no elicitation, no sampling and no roots.
-      capabilities: {},
-      versionNegotiation: {
-        mode: 'auto',
-        probe: { timeoutMs: PROBE_TIMEOUT_MS },
-      },
-      inputRequired: { autoFulfill: false },
-      // The default logger writes some levels to standard output.
-      logger: { warn: (...parts) => diagnose(parts.map(String).join(' ')) },
-      listChanged: {
-        tools: {
-          autoRefresh: false,
-          debounceMs: 0,
-          onChanged: () => void refresh(),
+      newTransport: () =>
+        new StdioClientTransport({
+          command: file,
+          args,
+          env: childEnvironment(env),
+        }),
+      observe,
+      describe: (error) => (error as Error).message,
+    },
+    diagnose,
+  );
+}
+
+/** Connects to a server and lists its tools. */
+export async function connect(
+  route: Route,
+  diagnose: (text: string) => void,
+): Promise<Upstream> {
+  const { sessions } = route;
+  let connected = true;
+  let resolveClosed!: () => void;
+  const closed = new Promise<void>((resolve) => (resolveClosed = resolve));
+  let client: Client;
+  /** Clients of ended sessions, which calls may still wait on. */
+  let retired: Client[] = [];
+  let inFlight = 0;
+  let heardAt = 0;
+  let sessionEnded = false;
+  let renewal: Promise<void> | undefined;
+  let closing = false;
+
+  const open = async (): Promise<void> => {
+    const opened = new Client(
+      { name: '@mcpose/hold', version },
+      {
+        // Nothing is declared: no elicitation, no sampling and no roots.
+        capabilities: {},
+        versionNegotiation: {
+          mode: 'auto',
+          probe: { timeoutMs: PROBE_TIMEOUT_MS },
+        },
+        inputRequired: { autoFulfill: false },
+        // The default logger writes some levels to standard output.
+        logger: { warn: (...parts) => diagnose(parts.map(String).join(' ')) },
+        listChanged: {
+          tools: {
+            autoRefresh: false,
+            debounceMs: 0,
+            onChanged: () => void refresh(),
+          },
         },
       },
-    },
-  );
-  client.onerror = (error) => diagnose(`the server: ${error.message}`);
-  let connected = true;
-  const closed = new Promise<void>((resolve) => {
-    client.onclose = () => {
+    );
+    opened.onerror = (error) =>
+      diagnose(`the server: ${route.describe(error)}`);
+    opened.onclose = () => {
+      if (opened !== client) return;
       connected = false;
-      resolve();
+      resolveClosed();
     };
-  });
+    try {
+      await opened.connect(route.newTransport());
+      if (closing) throw new Error('the wrapper is ending');
+    } catch (error) {
+      await opened.close();
+      throw error;
+    }
+    client = opened;
+    heardAt = performance.now();
+    sessionEnded = false;
+  };
+
+  /**
+   * Makes sure that there is a session before a call is sent, because a call
+   * that meets an ended one may not be sent again.
+   */
+  const ensureSession = async (): Promise<void> => {
+    if (sessions === undefined) return;
+    renewal ??= renewSession(sessions).finally(() => (renewal = undefined));
+    await renewal;
+  };
+  const renewSession = async (
+    rules: NonNullable<Route['sessions']>,
+  ): Promise<void> => {
+    if (!sessionEnded) {
+      if (client.transport?.sessionId === undefined) return;
+      if (performance.now() - heardAt < rules.checkAfterMs) return;
+      try {
+        await client.ping({ timeout: PROBE_TIMEOUT_MS });
+      } catch (error) {
+        sessionEnded = rules.hasEnded(error);
+        // Any other answer shows that the session is alive.
+        if (!sessionEnded && !ProtocolError.isInstance(error)) throw error;
+      }
+      heardAt = performance.now();
+      if (!sessionEnded) return;
+    }
+    const previous = client;
+    await open();
+    retired.push(previous);
+    // An announcement of a change can be lost with the session.
+    void refresh({ silentIfSame: true });
+  };
+  /** Closes the clients of ended sessions once no call can need them. */
+  const closeRetired = async (): Promise<void> => {
+    if (inFlight > 0) return;
+    const done = retired;
+    retired = [];
+    await Promise.all(done.map((old) => old.close()));
+  };
 
   const listed = new Map<string, { digest: string; tool: Tool }>();
   const listTools = async (signal?: AbortSignal): Promise<Tool[]> => {
-    const { tools } = await client.listTools(undefined, {
-      cacheMode: 'refresh',
-      ...(signal && { signal }),
+    signal?.throwIfAborted();
+    let used = client;
+    const list = async () => {
+      // Others may wait for the same renewal, so only this wait ends early.
+      const ready = ensureSession();
+      await (signal ? Promise.race([ready, aborted(signal)]) : ready);
+      used = client;
+      return used.listTools(undefined, {
+        cacheMode: 'refresh',
+        ...(signal && { signal }),
+      });
+    };
+    const { tools } = await list().catch((error: unknown) => {
+      if (!sessions?.hasEnded(error)) throw error;
+      sessionEnded ||= used === client;
+      return list();
     });
+    heardAt = performance.now();
     listed.clear();
     for (const tool of tools) {
       listed.set(tool.name, { digest: digestOf(tool), tool });
@@ -141,8 +255,6 @@ export async function connectUpstream(
     async call(params, { timeoutMs, signal, onProgress, isLate }) {
       if (!connected) return { seen: 'not-written' };
       if (signal?.aborted) return { seen: 'cancelled' };
-      // Nothing between here and the write may wait.
-      if (isLate?.()) return { seen: 'too-late' };
 
       const request = new AbortController();
       let ended: 'timeout' | 'cancelled' | undefined;
@@ -155,10 +267,22 @@ export async function connectUpstream(
       let timer = setTimeout(() => {
         timer = setTimeout(end, READ_GRACE_MS, 'timeout');
       }, timeoutMs);
+      inFlight++;
+      let used: Client | undefined;
       try {
+        try {
+          await Promise.race([ensureSession(), aborted(request.signal)]);
+        } catch {
+          // Nothing was sent, whatever the reason is.
+          return { seen: ended === 'cancelled' ? ended : 'not-written' };
+        }
+        used = client;
+        // Nothing between here and the write may wait. A renewal of the
+        // session can take long, so this has to come after it.
+        if (isLate?.()) return { seen: 'too-late' };
         // Not `callTool`: that checks the result against the output schema,
         // and a wrapper must not turn an answer into an error.
-        const { _meta, ...result } = await client.request(
+        const { _meta, ...result } = await used.request(
           {
             method: 'tools/call',
             params: {
@@ -175,47 +299,77 @@ export async function connectUpstream(
             ...(onProgress && { onprogress: onProgress }),
           },
         );
+        heardAt = performance.now();
         return { seen: 'result', result };
       } catch (error) {
-        return ended && !ProtocolError.isInstance(error)
-          ? { seen: ended }
-          : observe(error);
+        // The server's own answer to a call can come through any route.
+        if (ProtocolError.isInstance(error)) return route.observe(error);
+        if (sessions?.hasEnded(error)) sessionEnded ||= used === client;
+        return ended ? { seen: ended } : route.observe(error);
       } finally {
+        inFlight--;
+        void closeRetired();
         clearTimeout(timer);
         signal?.removeEventListener('abort', cancel);
       }
     },
     onToolsChanged: undefined,
-    close: () => client.close(),
+    async close() {
+      closing = true;
+      if (sessions && client.transport) await sessions.end(client.transport);
+      await Promise.all([...retired, client].map((one) => one.close()));
+    },
   };
 
-  async function refresh(): Promise<void> {
+  async function refresh({ silentIfSame = false } = {}): Promise<void> {
+    const digests = () =>
+      canonicalJson([...listed].map(([name, { digest }]) => [name, digest]));
+    const before = digests();
     try {
       await listTools();
     } catch (error) {
-      diagnose(`the server's tools could not be listed: ${String(error)}`);
+      diagnose(
+        `the server's tools could not be listed: ${route.describe(error)}`,
+      );
     }
+    if (silentIfSame && digests() === before) return;
     upstream.onToolsChanged?.();
   }
 
   try {
-    await client.connect(transport);
+    await open();
+  } catch (error) {
+    throw notUsable(error);
+  }
+  try {
     await listTools();
   } catch (error) {
-    await client.close();
-    throw new UpstreamError(
-      `the server could not be started: ${(error as Error).message}`,
-      { cause: error },
-    );
+    await upstream.close();
+    throw notUsable(error);
   }
   return Object.assign(upstream, {
-    server: client.getServerVersion(),
-    instructions: client.getInstructions(),
+    server: client!.getServerVersion(),
+    instructions: client!.getInstructions(),
+  });
+
+  function notUsable(error: unknown): UpstreamError {
+    return new UpstreamError(
+      `the server could not be ${sessions ? 'reached' : 'started'}: ${route.describe(error)}`,
+    );
+  }
+}
+
+/** Rejects once the signal is aborted. */
+function aborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('aborted')), {
+      once: true,
+    });
   });
 }
 
 /** What an error from the SDK says about the call. */
-function observe(error: unknown): Observation {
+export function observe(error: unknown): Observation {
   if (ProtocolError.isInstance(error)) {
     const { code, message, data } = error;
     return {

@@ -235,7 +235,12 @@ server text (untrusted)  "Deletes a block storage volume."
 ```
 
 - Declared identity fields and the limit quantity come first.
-- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape and listed under `flags` with its place and kind.
+- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape, except for common Latin letters.
+  Each is listed under `flags` with its place and kind, also when it is shown.
+- In argument values, keys and names, the letters from U+00C0 to U+017F are shown as they are, so that "Søren" and "Łódź" can be read.
+  The signs U+00D7 and U+00F7, and the letters U+0131, U+0138, U+0149 and U+017F, which are easily taken for others, stay escaped.
+  A string that is not in Unicode normalization form C is escaped in full.
+- Text supplied by the upstream is always shown in printable ASCII.
 - A name of plain letters, digits and `_ . : @ -` stands bare, and any other name is shown as a JSON string.
 - Two or more spaces in a row inside a value are escaped and flagged too.
   The layout itself puts two spaces or more after a label, so a long value that a terminal wraps cannot look like the next field.
@@ -308,6 +313,11 @@ The process that committed an intent writes its outcome before the deadline, bec
   There is no automatic retry.
 - A crash after the upstream answered but before the outcome was written looks the same, which is the conservative reading.
 - No process settles another process's intent before its deadline, so two wrappers on one ledger cannot contradict each other.
+- Over HTTP, a connection that could not be opened means `failed`, and one that was lost after the request, or an HTTP error, means `unknown`.
+  The wrapper goes on, because the upstream can come back.
+- An upstream over HTTP can end its session at any time.
+  The wrapper checks a session that was silent for 5 seconds before it sends a call, and opens a new one when it is gone.
+  A call that met an ended session is `unknown` and is not sent again: an HTTP status can come from anything on the way, so it is no proof that nothing ran.
 - When the upstream's process ends, the wrapper settles the calls in flight, answers them and ends too.
   Its client then sees what it would see without the wrapper, and can start both again.
 - A process that was paused past its deadline and then receives an answer appends a `late-answer` record.
@@ -544,7 +554,7 @@ Honest limits, each stated in the documentation in these terms:
 | Command | Purpose |
 |---|---|
 | `init [-- <cmd> / --url <u>]` | Create the state directory and keys, list the upstream's tools, and write a draft policy in observe mode |
-| `wrap [-- <cmd> / --url <u>]` | Run the wrapper as a stdio MCP server |
+| `wrap [-- <cmd> / --url <u>]` | Run the wrapper as a stdio MCP server; with `--url`, `--header-env` and `--header-file` name where a credential is read |
 | `policy activate [--check]` | Validate the policy file and make it the active one |
 | `approver add <id>` | Create an approver token, print it once, and store its hash |
 | `approvals serve` | Run the approval endpoint |
@@ -713,6 +723,10 @@ A tool that the upstream adds later stays closed until an operator opens it.
 `"ask"` is the only other value, and there is no way to write a default that allows.
 Observe mode is not a policy decision and closes nothing: it forwards everything and records what the policy would have done.
 The draft that `init` writes lists every tool as `deny`, so turning on `enforce` opens only the tools that the operator has opened.
+
+`init` asks the upstream for its tools before it creates anything, activates the draft, and refuses a state directory that already has keys, a ledger or a policy.
+What it prints names only commands that exist in that version.
+Without `--identity` and `--upstream`, the identity is `agent` and the upstream has the name that it gives itself, or `upstream` when that name is more than letters, digits and `_ . -`.
 
 Tool annotations from the upstream are shown as notes in the draft that `init` writes and are never read at run time.
 The draft declares every tool as `change`, because only the operator can say that a tool is a read.

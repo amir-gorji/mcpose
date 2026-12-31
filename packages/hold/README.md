@@ -2,7 +2,7 @@
 
 **Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval. No command can approve a call yet.**
 
-This package is unfinished: the `mcpose-hold` command can wrap one MCP server, record its tool calls and enforce a policy on them, check and activate a policy, export a trail and verify one.
+This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, check and activate a policy, export a trail and verify one.
 Until the approval commands are built, every held call expires without being sent.
 
 ## What it will do
@@ -24,15 +24,39 @@ The work is tracked in [issue #325](https://github.com/amir-gorji/mcpose/issues/
 
 Versions 0.x are experimental: anything may change between releases, the format of the trail included.
 
+## Start
+
+```bash
+mcpose-hold init -- <server command>
+mcpose-hold init --url <address of a server that runs already>
+```
+
+`init` starts the server once, asks it for its tools, and creates the state directory with keys, a ledger and a draft policy that is active at once.
+It then prints what to do next: the configuration for your MCP client, and the commands to look at the trail and to change the policy.
+No file has to be edited before the first call is recorded.
+
+- The draft is in observe mode, so every call is let through.
+- It lists every tool as a `change` with the decision `deny`, whatever the server says about it.
+  What the server says is quoted in the `note` of the tool, and nothing reads it: only you can say that a tool is a `read`.
+- A tool with a name that a policy cannot hold, such as one with a `*`, is left out with a message, which also means `deny`.
+- `--identity` and `--upstream` set the names that the records give to the agent and to the server.
+  The defaults are `agent` and the name that the server gives itself.
+- One state directory belongs to one server.
+  For a second server, give `init` another directory with `--state`.
+- `init` refuses a directory that already has keys, a ledger or a policy, and changes nothing there.
+  When the server does not start, nothing is created.
+- Relative paths in the server command are written in full in the printed configuration, because a client starts the server in a directory of its own choice.
+
 ## Wrap a server
 
-Configure your MCP client to start this command in place of the server's own command:
+Your MCP client starts this command in place of the server's own command:
 
 ```bash
 mcpose-hold wrap -- <server command>
 ```
 
 The wrapper starts the server as a child process and passes on its tools, and it records every tool call.
+For a server that runs already, see [A server over HTTP](#a-server-over-http).
 Clients of both SDK majors and of the older and newer protocol revisions work.
 
 - **With `"mode": "observe"` every call is let through.**
@@ -54,14 +78,14 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
 - A wrapper that was killed leaves an intent without an outcome.
   Once its deadline has passed, which is `defaults.upstreamTimeout` plus 5 seconds after the intent, the next wrapper or policy activation on the same ledger records it as `unknown`.
   Until then no other process touches it, so several wrappers can share one state directory.
-- When the server's process ends, the wrapper ends too, so the client can start both again.
+- When the process of a server that the wrapper started ends, the wrapper ends too, so the client can start both again.
 - Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
   `_meta` is removed from requests and results, and progress notifications still arrive.
-- A message may have up to 10 MiB, the limit of the SDK.
+- Over stdio a message may have up to 10 MiB, the limit of the SDK.
   A larger answer ends the connection to the server.
 
 The policy must be the active one, and `wrap` exits with code 2 when it is not.
-The server is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.
+A server command is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.
 It gets the same environment as the wrapper, without the `MCPOSE_HOLD_*` variables.
 
 ## Enforce a policy
@@ -103,6 +127,46 @@ The wrapper records the hold and waits up to `defaults.holdWait`, 45 seconds by 
 - A loop can read `_meta["mcpose/hold"]` in the reply: `status`, `holdId`, `retryAfterMs` and `expiresAt`.
 - Expiry goes by the clock of this host.
 
+## A server over HTTP
+
+```bash
+API_AUTH="Bearer <token>" mcpose-hold wrap --url https://mcp.example.com/mcp --header-env Authorization=API_AUTH
+mcpose-hold wrap --url https://mcp.example.com/mcp --header-file Authorization=/run/secrets/api-auth
+```
+
+`init` takes the same options.
+The server has to speak streamable HTTP, in a protocol revision up to 2025-11-25 or in 2026-07-28.
+
+**The wrapper governs only the calls that go through it.**
+An agent process that holds the credential of the server, and can make requests of its own, has a path around the wrapper.
+Give the credential to the wrapper only, and run the wrapper as another user when the agent can run commands or read files.
+
+- `--header-env <header>=<variable>` reads the value from an environment variable, and `--header-file <header>=<file>` from a file with mode 0600 or 0400.
+  Both can be repeated.
+  The value is the whole header, so a bearer token starts with `Bearer `.
+- A value is never taken from the command line, which other processes can read.
+  A user name, a password or a token in the `--url` would be there too: the first two are refused, and nothing can tell that a part of the address is a token.
+- The value is read once, at the start, and it is in no record, payload or message.
+  When the server repeats it, or a part of 8 characters or more between spaces, the wrapper puts `[credential removed]` in its place.
+  It does not recognise the value in another encoding.
+- Plain `http:` is accepted only to `localhost`, `127.0.0.0/8` and `[::1]`.
+  `--allow-insecure-upstream` accepts it elsewhere, and then anyone on the way can read the credential and change the calls.
+- A redirect is not followed, not even on the same host.
+  Give the final address.
+- The records name the server as the policy does, and not by its address.
+- OAuth is not supported.
+
+What a lost connection means for a call:
+
+- When no connection could be opened, the call was not sent, and it is recorded as `failed`.
+  When the connection was lost later, or the server answered with an HTTP error, it is `unknown`.
+- The wrapper goes on when the server is away, and uses it again when it is back.
+- A server can end a session at any time.
+  After 5 seconds of silence the wrapper asks for a sign of life before it sends a call, and opens a new session when the old one is gone.
+  A call that still meets an ended session is recorded as `unknown` and is not sent again.
+- A server that sends nothing at all for 5 minutes loses the connection, whatever `defaults.upstreamTimeout` says.
+  That is a limit of the HTTP client in Node.js.
+
 ## Policy
 
 The policy is one JSON file, `policy.json` in the state directory.
@@ -138,12 +202,12 @@ It is closed by default and lists only what is open: a tool that it does not nam
 | `mcpose-hold policy activate` | Validates the file, records it in the ledger as the active policy, and voids every pending hold |
 
 The state directory is `--state <dir>`, or else `mcpose-hold` under `$XDG_STATE_HOME` or `~/.local/state`.
-Activation needs keys and a ledger, which no command creates yet.
+A wrapper that is running keeps the policy that it started with, so restart the client after an activation.
 The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong command line, policy or key file, and 70 when the ledger fails during the write.
 
 ## Keys
 
-No command creates keys yet; this is the layout that the commands use.
+`init` creates the keys.
 
 | File in the state directory | Content | Mode |
 |---|---|---|
@@ -162,7 +226,7 @@ No command creates keys yet; this is the layout that the commands use.
 
 ## Ledger
 
-No command creates a ledger yet; this is the layout that the commands use.
+`init` creates the ledger.
 
 | File in the state directory | Content | Mode |
 |---|---|---|

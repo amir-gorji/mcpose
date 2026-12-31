@@ -1,7 +1,7 @@
-import { userInfo } from 'node:os';
 import { type Command, parseCommandLine, UsageError } from '../command.js';
 import { loadKeys } from '../keys.js';
 import { openLedger } from '../ledger/store.js';
+import { operator } from '../operator.js';
 import { activatePolicy } from '../policy/activate.js';
 import { loadPolicy, policyDigest } from '../policy/load.js';
 import { stateDirectory } from '../state-dir.js';
@@ -36,13 +36,3 @@ export const policyCommand: Command = async (args, output, env) => {
   }
   return 0;
 };
-
-/** The operating-system user, as the trail names an operator. */
-function operator(): `os:${string}` {
-  try {
-    return `os:${userInfo().username}`;
-  } catch {
-    // The user has no account entry, which is common in a container.
-    return `os:#${process.getuid?.() ?? 'unknown'}`;
-  }
-}

@@ -1,10 +1,10 @@
 import { canonicalJson } from '../canonical.js';
 import { payloadCommitment } from '../ledger/format.js';
 import { formatPointer, resolvePointer } from '../pointer.js';
-import { asciiJson } from '../text.js';
+import { latinJson, quote } from '../text.js';
 
 /** Changes with any change to the text that `renderSummary` returns. */
-export const RENDERER_VERSION = '1';
+export const RENDERER_VERSION = '2';
 
 const MAX_LENGTH = 8 * 1024;
 const MAX_DEPTH = 64;
@@ -33,7 +33,7 @@ export interface SummaryInput {
 
 export type Summary =
   | {
-      /** Printable ASCII, and lines that end in a line feed. */
+      /** Printable ASCII and common Latin letters, on lines that end in \n. */
       readonly text: string;
       readonly flags: readonly string[];
       readonly rendererVersion: string;
@@ -56,7 +56,10 @@ export function renderSummary(input: SummaryInput): Summary {
     };
   }
   // The stored form of the arguments, whatever the object at hand can do.
-  const args = JSON.parse(canonicalJson(input.arguments)) as unknown;
+  const stored = canonicalJson(input.arguments);
+  // Escapes only make it longer, so a huge text is not worth the work.
+  if (stored.length > MAX_LENGTH) return tooLong(stored.length);
+  const args = JSON.parse(stored) as unknown;
   const shownArgs = show(args);
   if (shownArgs.length > MAX_LENGTH) return tooLong(shownArgs.length);
   const { identity } = input;
@@ -131,11 +134,18 @@ function canBeShown(value: unknown): boolean {
   return true;
 }
 
-/** A value as one line of canonical JSON in printable ASCII. */
+/** A value as one line of canonical JSON, with common Latin letters. */
 function show(value: unknown): string {
-  return asciiJson(canonicalJson(value)).replace(/ {2,}/g, (run) =>
-    '\\u0020'.repeat(run.length),
-  );
+  return escapeRuns(latinJson(canonicalJson(value)));
+}
+
+/** A string as one JSON literal in printable ASCII. */
+function showAscii(text: string): string {
+  return escapeRuns(quote(text));
+}
+
+function escapeRuns(json: string): string {
+  return json.replace(/ {2,}/g, (run) => '\\u0020'.repeat(run.length));
 }
 
 /** A name bare when nothing in it can mislead, and as a JSON string if not. */
@@ -184,10 +194,10 @@ function serverText(description: string | undefined) {
     start === description
       ? ''
       : ` (truncated to ${DESCRIPTION_LENGTH} characters)`;
-  return { start, line: show(start) + cut };
+  return { start, line: showAscii(start) + cut };
 }
 
-/** What to call the characters that are escaped. The first match counts. */
+/** What to call unusual characters, shown or not. The first match counts. */
 const KINDS: [RegExp, string][] = [
   [/[\n\v\f\r\x85\u{2028}\u{2029}]/u, 'line break'],
   [/\p{Cc}/u, 'control character'],

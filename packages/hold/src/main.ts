@@ -1,4 +1,9 @@
-import { type CliOutput, type Command, parseCommandLine } from './command.js';
+import {
+  type CliOutput,
+  type Command,
+  parseCommandLine,
+  splitAtServer,
+} from './command.js';
 import { version } from './index.js';
 
 const HELP = `Usage: mcpose-hold <command> [options]
@@ -6,9 +11,19 @@ const HELP = `Usage: mcpose-hold <command> [options]
 Experimental. Calls can be recorded, refused and held. No command approves yet.
 
 Commands:
-  wrap -- <server command>
+  init (-- <server command> | --url <url>)
+                   Set up a state directory for an MCP server
+    --identity <name>        The name that records give to the agent
+    --upstream <name>        The name that records give to the server
+    --state <dir>            The state directory
+  wrap (-- <server command> | --url <url>)
                    Run an MCP server behind the policy, and record its calls
     --state <dir>            The state directory
+  init and wrap, for a server that runs already
+    --url <url>                    Its address, https or on this machine
+    --header-env <header>=<VAR>    Send a header, read from the environment
+    --header-file <header>=<file>  Send a header, read from a private file
+    --allow-insecure-upstream      Accept plain http to another machine
   policy activate  Validate policy.json and make it the active policy
     --check                  Only validate it
     --state <dir>            The state directory
@@ -38,6 +53,7 @@ Exit codes: 0 success, 1 verification or command failure,
  * a file has no use for it.
  */
 const COMMANDS = new Map<string, () => Promise<Command>>([
+  ['init', async () => (await import('./commands/init.js')).initCommand],
   ['wrap', async () => (await import('./commands/wrap.js')).wrapCommand],
   ['policy', async () => (await import('./commands/policy.js')).policyCommand],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
@@ -48,6 +64,7 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
 const EXIT_CODES = new Map([
   ['UsageError', 2],
   ['KeyError', 2],
+  ['StateError', 2],
   ['PolicyError', 2],
   ['LedgerError', 1],
   ['LedgerBusy', 1],
@@ -68,10 +85,7 @@ export async function main(
 ): Promise<number> {
   try {
     const load = COMMANDS.get(args[0] ?? '');
-    // What comes after "--" is for the wrapped server.
-    const end = args.indexOf('--');
-    const own = end === -1 ? args : args.slice(0, end);
-    if (load && !own.includes('--help')) {
+    if (load && !splitAtServer(args).own.includes('--help')) {
       const command = await load();
       return await command(args.slice(1), output, env);
     }

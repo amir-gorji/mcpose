@@ -30,10 +30,12 @@ it('only src/mcp imports the SDK, and it is not imported by the engine', () => {
       .filter((path) => pattern.test(readFileSync(join(SRC, path), 'utf8')))
       .sort();
   expect(importing(/(['"])@modelcontextprotocol\//)).toEqual([
+    join('mcp', 'http.ts'),
     join('mcp', 'server.ts'),
     join('mcp', 'upstream.ts'),
   ]);
   expect(importing(/(['"])[./]+\/mcp\//)).toEqual([
+    join('commands', 'server-options.ts'),
     join('commands', 'wrap.ts'),
   ]);
 });

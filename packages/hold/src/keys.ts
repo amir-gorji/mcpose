@@ -13,9 +13,7 @@ import {
   chmodSync,
   closeSync,
   constants,
-  fchmodSync,
   fstatSync,
-  fsyncSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -23,11 +21,10 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { hmacHex, LABEL_KEYID, subkeyLabel } from './digest.js';
-import { syncDirectory } from './directory.js';
+import { syncDirectory, writeDurably } from './directory.js';
 
 const SECRET_BYTES = 32;
 const SECRET_VARIABLE = 'MCPOSE_HOLD_SECRET_FILE';
@@ -163,6 +160,11 @@ export function loadSecret(path: string): Uint8Array {
   return readSecret({ path, name: 'the secret file' });
 }
 
+/** Reads a file with something secret in it, under the rules for key files. */
+export function readPrivateFile(path: string, name: string): Buffer {
+  return readKeyFile({ path, name }, true);
+}
+
 /** The 32-byte subkey of the secret for one use. */
 export function subkeyOf(secret: Uint8Array, name: string): Buffer {
   return createHmac('sha256', secret).update(subkeyLabel(name)).digest();
@@ -244,7 +246,7 @@ function readKeyFile({ path, name }: Source, isPrivate: boolean): Buffer {
     ) {
       const mode = (stat.mode & 0o777).toString(8).padStart(4, '0');
       throw new KeyError(
-        `${path} has mode ${mode}, which gives group or others access to a private key file. Run: chmod 600 '${path}'`,
+        `${path} has mode ${mode}, which gives group or others access to a private file. Run: chmod 600 '${path}'`,
       );
     }
     return readFileSync(fd);
@@ -310,22 +312,6 @@ function parsePublicKey(source: Source): KeyObject {
   return key;
 }
 
-function writeDurably(
-  path: string,
-  content: string | Uint8Array,
-  mode: number,
-): void {
-  const fd = openSync(path, 'wx', mode);
-  try {
-    fchmodSync(fd, mode);
-    writeFileSync(fd, content);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
-/** Makes the names in a directory durable. Windows cannot open one. */
 /** Whether the name is taken, by a dangling symbolic link too. */
 function exists(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
