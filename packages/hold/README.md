@@ -2,7 +2,7 @@
 
 **Experimental. Nothing is enforced yet.**
 
-This package is a scaffold: the `mcpose-hold` command prints its version and its help, and does nothing else.
+This package is unfinished: the `mcpose-hold` command can export a trail and verify one, and nothing writes a trail yet.
 Do not rely on it to stop, hold, or record a call.
 
 ## What it will do
@@ -26,7 +26,7 @@ Versions 0.x are experimental: anything may change between releases, the format 
 
 ## Keys
 
-No command creates or reads keys yet; this is the layout that the commands will use.
+No command creates keys yet; this is the layout that the commands use.
 
 | File in the state directory | Content | Mode |
 |---|---|---|
@@ -45,7 +45,8 @@ No command creates or reads keys yet; this is the layout that the commands will 
 
 ## Ledger
 
-No command creates or reads a ledger yet; this is the layout that the commands will use.
+No command creates a ledger yet; this is the layout that the commands use.
+The state directory is `--state <dir>`, or else `mcpose-hold` under `$XDG_STATE_HOME` or `~/.local/state`.
 
 | File in the state directory | Content | Mode |
 |---|---|---|
@@ -57,6 +58,39 @@ No command creates or reads a ledger yet; this is the layout that the commands w
 - Keep both files on a local disk: network filesystems are not supported.
 - SQLite keeps recent commits in `ledger.db-wal` while a process has the ledger open.
   A copy of `ledger.db` alone can therefore miss the newest records.
+
+## Verify a trail
+
+```bash
+mcpose-hold export > trail.jsonl
+mcpose-hold verify trail.jsonl --public-key signing.pub --checkpoints checkpoints.jsonl
+```
+
+`verify` works offline and needs only the exported file and the operator's public key.
+Get the key from the operator and not from whoever gave you the file.
+It exits with 0 when the trail verifies and with 1 when it does not, and then names the record and the kind of mismatch.
+
+What it can prove depends on what you give it.
+
+| You give | It also finds |
+|---|---|
+| The public key | A changed, inserted, reordered or removed record, unless the file was cut after a sealed record or sealed again with the signing key |
+| `--checkpoints` or `--expect-head`, kept outside the ledger | Both of those, up to the newest one given |
+| `--payloads` | An argument, result, summary or note that is not the one recorded |
+| `--secret-file` | A record written without the secret |
+
+- **Copy `checkpoints.jsonl` often to a place that the ledger's writer cannot change.**
+  The copy beside the ledger proves nothing.
+  Without one, `verify` warns that removal of the newest records cannot be detected.
+- The result line never claims more than was proved, so read it to the end: "as far as this file goes" is a limit.
+- `export --with-payloads <file>` writes arguments and results in clear, with the keys of their actions.
+  The file is created with mode 0600 and is never overwritten.
+- A record line may have up to 16 MiB and a payload line up to 64 MiB, and a longer one fails.
+- No trail shows a call that did not pass through the wrapper.
+
+In code, `verifyTrail(lines, options)` returns the same result as an object.
+Give it the lines as text: a repeated key or a respelled number cannot be seen in parsed values.
+The format is specified in [ADR-0026](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0026-the-hold-trail-two-chains-a-seal-per-commit-and-commitments.md).
 
 ## License
 
