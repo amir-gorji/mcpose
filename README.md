@@ -540,15 +540,16 @@ Runnable, commented examples live in [`examples/`](./examples/).
 
 | Example | What it shows | Needs an upstream? |
 |---|---|---|
+| [`first-run.ts`](./examples/first-run.ts) | The same two calls with the policy off and on, then an audit trail that fails verification after an edit. | No |
 | [`governance-proxy.ts`](./examples/governance-proxy.ts) | `allowedTools`, `hiddenTools`, `passThroughTools`, and `onTelemetry`, against a mock backend. | No |
 | [`pii-redaction-audit.ts`](./examples/pii-redaction-audit.ts) | A response-transforming middleware (redaction) composed with audit over HTTP/SSE, with per-session identity. | Yes |
 | [`oauth-upstream-client.ts`](./examples/oauth-upstream-client.ts) | Connecting to an OAuth-protected upstream: dynamic registration, PKCE, persisted tokens with refresh. | Yes, OAuth-capable |
 
-Start with `governance-proxy`, which is self-contained:
+Start with `first-run`, which needs no upstream, no secret, and no environment variable:
 
 ```bash
 pnpm install
-pnpm --filter mcpose-examples governance-proxy
+pnpm --filter mcpose-examples first-run
 ```
 
 See the [examples README](./examples/README.md) for the full run matrix.
