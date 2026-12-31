@@ -46,7 +46,8 @@
         "src/index.ts",
         "src/cli.ts",
         "scripts/test.mjs",
-        "evidence/upstream/server.ts"
+        "evidence/upstream/server.ts",
+        "src/__tests__/scripted-upstream.ts"
       ],
       "project": ["src/**/*.ts", "scripts/**/*.mjs", "evidence/**/*.ts"]
     },

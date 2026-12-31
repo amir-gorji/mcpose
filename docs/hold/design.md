@@ -155,6 +155,7 @@ The identity's canonical form is issuer plus subject and nothing else.
 Claims never enter a digest, and the only time in one is the expiry of the hold.
 
 The **definition digest** is SHA-256 over the canonical form of the tool's name, description, input schema, output schema and annotations as the upstream last listed them.
+For a tool that the upstream does not list, which only observe mode forwards, it covers the name alone.
 For an approved hold the wrapper lists the upstream's tools again immediately before commit.
 
 The **policy digest** is SHA-256 over the canonical form of the validated policy document.
@@ -299,6 +300,8 @@ The process that committed an intent writes its outcome before the deadline, bec
   There is no automatic retry.
 - A crash after the upstream answered but before the outcome was written looks the same, which is the conservative reading.
 - No process settles another process's intent before its deadline, so two wrappers on one ledger cannot contradict each other.
+- When the upstream's process ends, the wrapper settles the calls in flight, answers them and ends too.
+  Its client then sees what it would see without the wrapper, and can start both again.
 - A process that was paused past its deadline and then receives an answer appends a `late-answer` record.
   If the answer is a success and no resolution exists, it also becomes the resolution.
   Any other late answer leaves the outcome `unknown` for an operator to resolve.
@@ -454,6 +457,8 @@ The database and the checkpoint file are created with mode 0600, because payload
   The transaction can be in the ledger all the same, when the error came at or after its commit.
 - A process stops writing when the ledger file it opened is no longer the one under that name.
 - The ledger accepts only the record kinds and fields of ADR-0026, so an argument cannot reach a record by mistake.
+- A name in a record has at most 256 characters, because a verifier limits the size of a record.
+  A call with a longer tool name is not sent and not recorded, a policy with a longer name does not load, and the name that the upstream gives itself is cut.
 - A process that dies right after a commit leaves that commit without a line in `checkpoints.jsonl`.
   The line of the next commit covers it.
 - New intents are refused when free space falls below a reserve (default 64 MiB), so that outcomes, approvals and resolutions can still be written.
@@ -673,6 +678,7 @@ The loader refuses, with a message that explains the consequence:
 - text that JSON parsing would change without a word: a key that is there twice in one object, or a number that is not written in its plain, exact form;
 - `"undeclared": "ask"`, or an `askAbove`, that no approver could ever answer, for the same reason as a rule;
 - a tool name with a `*` in it, a pointer with a `*` as a key, or an empty name, because there are no wildcards and the entry would match less than it seems to;
+- a name longer than 256 characters;
 - an empty or repeating list in a rule, or a rule that names an approver who is not listed;
 - an approver id that starts with `os:`, which is how the trail writes an operator, or two approvers with one token;
 - a limit that no tool uses, a limit on a tool that is an allowed `read` (it is sent without a reservation), or a `max` or `askAbove` with more decimals than the quantity;

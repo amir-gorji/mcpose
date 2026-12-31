@@ -23,6 +23,21 @@ it('no source file imports mcpose or @mcpose/audit', () => {
   ).toEqual([]);
 });
 
+it('only src/mcp imports the SDK, and it is not imported by the engine', () => {
+  const importing = (pattern: RegExp) =>
+    readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((path) => path.endsWith('.ts') && !path.startsWith('__tests__'))
+      .filter((path) => pattern.test(readFileSync(join(SRC, path), 'utf8')))
+      .sort();
+  expect(importing(/(['"])@modelcontextprotocol\//)).toEqual([
+    join('mcp', 'server.ts'),
+    join('mcp', 'upstream.ts'),
+  ]);
+  expect(importing(/(['"])[./]+\/mcp\//)).toEqual([
+    join('commands', 'wrap.ts'),
+  ]);
+});
+
 it.each([
   "import { x } from 'mcpose';",
   "import 'mcpose/testing';",

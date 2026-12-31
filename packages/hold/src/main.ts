@@ -3,9 +3,12 @@ import { version } from './index.js';
 
 const HELP = `Usage: mcpose-hold <command> [options]
 
-Experimental. Nothing is enforced yet.
+Experimental. Calls can be recorded, and nothing is enforced yet.
 
 Commands:
+  wrap -- <server command>
+                   Run an MCP server and record its tool calls
+    --state <dir>            The state directory
   policy activate  Validate policy.json and make it the active policy
     --check                  Only validate it
     --state <dir>            The state directory
@@ -35,6 +38,7 @@ Exit codes: 0 success, 1 verification or command failure,
  * a file has no use for it.
  */
 const COMMANDS = new Map<string, () => Promise<Command>>([
+  ['wrap', async () => (await import('./commands/wrap.js')).wrapCommand],
   ['policy', async () => (await import('./commands/policy.js')).policyCommand],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
   ['verify', async () => (await import('./commands/verify.js')).verifyCommand],
@@ -50,6 +54,7 @@ const EXIT_CODES = new Map([
   ['LedgerLowSpace', 1],
   ['LedgerDamaged', 1],
   ['LedgerFatal', 70],
+  ['UpstreamError', 1],
 ]);
 
 /**
@@ -63,7 +68,10 @@ export async function main(
 ): Promise<number> {
   try {
     const load = COMMANDS.get(args[0] ?? '');
-    if (load && !args.includes('--help')) {
+    // What comes after "--" is for the wrapped server.
+    const end = args.indexOf('--');
+    const own = end === -1 ? args : args.slice(0, end);
+    if (load && !own.includes('--help')) {
       const command = await load();
       return await command(args.slice(1), output, env);
     }

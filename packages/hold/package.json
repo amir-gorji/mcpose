@@ -1,7 +1,7 @@
 {
   "name": "@mcpose/hold",
   "version": "0.0.0",
-  "description": "Experimental: a wrapper for one MCP server that holds changing calls for approval and records them. Nothing is enforced yet",
+  "description": "Experimental: a wrapper for one MCP server that records tool calls in a tamper-evident trail. It does not hold or refuse a call yet",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -58,6 +58,7 @@
   "devDependencies": {
     "@mcpose/audit": "workspace:*",
     "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@modelcontextprotocol/server": "2.6.0",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "5.1.2",

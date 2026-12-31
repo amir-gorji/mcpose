@@ -1,9 +1,9 @@
 # @mcpose/hold
 
-**Experimental. Nothing is enforced yet.**
+**Experimental. It records tool calls, and it does not enforce anything yet.**
 
-This package is unfinished: the `mcpose-hold` command can check and activate a policy, export a trail and verify one, and nothing records a call yet.
-Do not rely on it to stop, hold, or record a call.
+This package is unfinished: the `mcpose-hold` command can wrap one MCP server and record its tool calls, check and activate a policy, export a trail and verify one.
+Do not rely on it to stop or hold a call.
 
 ## What it will do
 
@@ -23,6 +23,37 @@ The work is tracked in [issue #325](https://github.com/amir-gorji/mcpose/issues/
 - `@modelcontextprotocol/server` and `@modelcontextprotocol/client` `^2.6.0`, peer dependencies you install yourself.
 
 Versions 0.x are experimental: anything may change between releases, the format of the trail included.
+
+## Wrap a server
+
+Configure your MCP client to start this command in place of the server's own command:
+
+```bash
+mcpose-hold wrap -- <server command>
+```
+
+The wrapper starts the server as a child process and passes on its tools, and it records every tool call.
+Clients of both SDK majors and of the older and newer protocol revisions work.
+
+- **Every call is let through.**
+  Only `"mode": "observe"` is supported, and `wrap` refuses to start with `"enforce"`.
+  The record of a call says what the policy would have decided.
+- A call to a tool that the policy allows as a `read` gets one record, after it returned.
+- Every other call gets a sealed record of the intent before it is sent, and a record of the outcome after.
+  A tool that the policy does not name counts as `change`.
+- **A call that cannot be recorded is not sent**, and the client gets an error that says so.
+  That is the case when another process keeps the ledger locked for 5 seconds, when free space is below 64 MiB, or when the tool name is longer than 256 characters or the arguments are nested more than 1000 levels deep.
+- A client that gives up, disconnects or cancels does not cancel a call that has an intent.
+  The wrapper waits for the answer, at most `defaults.upstreamTimeout`, and records it before it ends.
+- When the server's process ends, the wrapper ends too, so the client can start both again.
+- Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
+  `_meta` is removed from requests and results, and progress notifications still arrive.
+- A message may have up to 10 MiB, the limit of the SDK.
+  A larger answer ends the connection to the server.
+
+The policy must be the active one, and `wrap` exits with code 2 when it is not.
+The server is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.
+It gets the same environment as the wrapper, without the `MCPOSE_HOLD_*` variables.
 
 ## Policy
 
@@ -50,6 +81,7 @@ It is closed by default and lists only what is open: a tool that it does not nam
   It is `deny` when left out, and `ask` is the only other value.
 - There are no wildcards and no "everything except" rules.
 - A `note` string is allowed on every object and changes no decision.
+- A name has at most 256 characters.
 - Every key, with its default, and every case that the loader refuses is in the [design document](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/design.md), section "Policy file".
 
 | Command | What it does |

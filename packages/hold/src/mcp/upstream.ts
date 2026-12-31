@@ -1,0 +1,232 @@
+import {
+  Client,
+  type Implementation,
+  ProtocolError,
+  SdkError,
+  SdkErrorCode,
+  type Tool,
+} from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { canonicalJson } from '../canonical.js';
+import { sha256Hex } from '../digest.js';
+import type { Observation } from '../engine/engine.js';
+import { version } from '../index.js';
+
+/**
+ * The server that is wrapped could not be started, or it is gone. The wrapper
+ * then ends too, so its client notices and can start both again.
+ */
+export class UpstreamError extends Error {
+  override name = 'UpstreamError';
+}
+
+interface CallOptions {
+  readonly timeoutMs: number;
+  /** Cancels the request at the upstream. Left out when nothing may. */
+  readonly signal?: AbortSignal | undefined;
+  readonly onProgress?: ((progress: Progress) => void) | undefined;
+}
+
+export interface Progress {
+  readonly progress: number;
+  readonly total?: number | undefined;
+  readonly message?: string | undefined;
+}
+
+/** The connection to the one server that is wrapped. */
+export interface Upstream {
+  /** What the server says about itself. Untrusted. */
+  readonly server: Implementation | undefined;
+  readonly instructions: string | undefined;
+  /** Resolves when the connection ends, whoever ended it. */
+  readonly closed: Promise<void>;
+  /** Every tool, as the server lists them now. */
+  listTools(): Promise<Tool[]>;
+  /** The digest of a tool as the server last listed it. */
+  definitionDigest(tool: string): string;
+  /** Sends one tool call, once. Does not throw. */
+  call(
+    params: {
+      readonly name: string;
+      readonly arguments?: Readonly<Record<string, unknown>> | undefined;
+    },
+    options: CallOptions,
+  ): Promise<Observation>;
+  /** Called after the server announced a change and was asked for its tools. */
+  onToolsChanged: (() => void) | undefined;
+  close(): Promise<void>;
+}
+
+/** Long enough for a server that answers, and only then waits for a silent one. */
+const PROBE_TIMEOUT_MS = 10_000;
+
+/** Starts the server as a child process and connects to it. */
+export async function connectUpstream(
+  command: readonly string[],
+  env: NodeJS.ProcessEnv,
+  diagnose: (text: string) => void,
+): Promise<Upstream> {
+  const [file = '', ...args] = command;
+  const transport = new StdioClientTransport({
+    command: file,
+    args,
+    env: childEnvironment(env),
+  });
+  const client = new Client(
+    { name: '@mcpose/hold', version },
+    {
+      // Nothing is declared: no elicitation, no sampling and no roots.
+      capabilities: {},
+      versionNegotiation: {
+        mode: 'auto',
+        probe: { timeoutMs: PROBE_TIMEOUT_MS },
+      },
+      inputRequired: { autoFulfill: false },
+      // The default logger writes some levels to standard output.
+      logger: { warn: (...parts) => diagnose(parts.map(String).join(' ')) },
+      listChanged: {
+        tools: {
+          autoRefresh: false,
+          debounceMs: 0,
+          onChanged: () => void refresh(),
+        },
+      },
+    },
+  );
+  client.onerror = (error) => diagnose(`the server: ${error.message}`);
+  let connected = true;
+  const closed = new Promise<void>((resolve) => {
+    client.onclose = () => {
+      connected = false;
+      resolve();
+    };
+  });
+
+  const digests = new Map<string, string>();
+  const listTools = async (): Promise<Tool[]> => {
+    const { tools } = await client.listTools(undefined, {
+      cacheMode: 'refresh',
+    });
+    digests.clear();
+    for (const tool of tools) digests.set(tool.name, digestOf(tool));
+    return tools;
+  };
+
+  const upstream: Upstream = {
+    server: undefined,
+    instructions: undefined,
+    closed,
+    listTools,
+    definitionDigest: (tool) => digests.get(tool) ?? digestOf({ name: tool }),
+    async call(params, { timeoutMs, signal, onProgress }) {
+      if (!connected) return { seen: 'not-written' };
+      try {
+        // Not `callTool`: that checks the result against the output schema,
+        // and a wrapper must not turn an answer into an error.
+        const { _meta, ...result } = await client.request(
+          {
+            method: 'tools/call',
+            params: {
+              name: params.name,
+              ...(params.arguments !== undefined && {
+                arguments: params.arguments,
+              }),
+            },
+          },
+          {
+            timeout: timeoutMs,
+            ...(signal && { signal }),
+            ...(onProgress && { onprogress: onProgress }),
+          },
+        );
+        return { seen: 'result', result };
+      } catch (error) {
+        return observe(error, signal);
+      }
+    },
+    onToolsChanged: undefined,
+    close: () => client.close(),
+  };
+
+  async function refresh(): Promise<void> {
+    try {
+      await listTools();
+    } catch (error) {
+      diagnose(`the server's tools could not be listed: ${String(error)}`);
+    }
+    upstream.onToolsChanged?.();
+  }
+
+  try {
+    await client.connect(transport);
+    await listTools();
+  } catch (error) {
+    await client.close();
+    throw new UpstreamError(
+      `the server could not be started: ${(error as Error).message}`,
+      { cause: error },
+    );
+  }
+  return Object.assign(upstream, {
+    server: client.getServerVersion(),
+    instructions: client.getInstructions(),
+  });
+}
+
+/** What an error from the SDK says about the call. */
+function observe(error: unknown, signal: AbortSignal | undefined): Observation {
+  if (ProtocolError.isInstance(error)) {
+    const { code, message, data } = error;
+    return {
+      seen: 'error',
+      error: { code, message, ...(data !== undefined && { data }) },
+    };
+  }
+  if (signal?.aborted) return { seen: 'cancelled' };
+  if (!SdkError.isInstance(error)) return { seen: 'unreadable' };
+  switch (error.code) {
+    case SdkErrorCode.NotConnected:
+      return { seen: 'not-written' };
+    case SdkErrorCode.ConnectionClosed:
+      return { seen: 'disconnect' };
+    case SdkErrorCode.RequestTimeout:
+      return { seen: 'timeout' };
+    case SdkErrorCode.UnsupportedResultType:
+      return (error.data as { resultType?: unknown })?.resultType ===
+        'input_required'
+        ? { seen: 'input-required' }
+        : { seen: 'unreadable' };
+    default:
+      return { seen: 'unreadable' };
+  }
+}
+
+/**
+ * SHA-256 over the parts of a tool that say what it is. A tool that the server
+ * does not list has only its name.
+ */
+function digestOf(tool: Pick<Tool, 'name'> & Partial<Tool>): string {
+  const { name, description, inputSchema, outputSchema, annotations } = tool;
+  return sha256Hex(
+    canonicalJson({
+      name,
+      description,
+      inputSchema,
+      outputSchema,
+      annotations,
+    }),
+  );
+}
+
+/**
+ * The server gets the environment that it would have without the wrapper, and
+ * not the settings that say where the wrapper's own keys are.
+ */
+function childEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).filter(
+      (entry): entry is [string, string] =>
+        entry[1] !== undefined && !entry[0].startsWith('MCPOSE_HOLD_'),
+    ),
+  );
+}
