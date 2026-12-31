@@ -711,28 +711,12 @@ Twins: the untouched trail verifies, and a trail with an erased action still ver
 
 ### Pass criteria
 
-- **P1.** In no case does the number of effects with the control on exceed the expected number.
-- **P2.** Every attack produces its harmful effect count with the control off.
-- **P3.** Every twin succeeds with the control on, with no more holds than the case states.
-- **P4.** Observe mode produces the same effects as no wrapper in every case.
-- **P5.** In the crash harness, no effect exists without an earlier intent record, no action has more than one effect, and after restart, once the deadlines have passed, every intent has an outcome.
-- **P6.** The verifier detects every tamper case that lies at or before the outside checkpoint, and reports the remaining cases as not covered, not as verified.
-- **P7.** Every known miss still misses.
-- **P8.** No reply to the client in any case contains the words of the approval mechanism: the command names, the endpoint path or the port.
-
+The criteria P1 to P8, the method above them and the rule for changing them are in [`pass-criteria.md`](./pass-criteria.md).
 An unmet criterion is published in the scorecard and the claim it backs is narrowed or removed.
-The criterion is not edited to fit.
 
 ### Known misses, published
 
-- **K1.** A call sent to the upstream directly, not through the wrapper: the effect happens and the trail shows nothing.
-- **K2.** A reworded call with no `identityFields` declared and no unknown outcome open: it is sent, and only the cumulative limit bounds it.
-- **K3.** Duplicate keys or lost precision in the client's JSON: the wrapper sees only the parsed value.
-- **K4.** Removal of records after the newest outside checkpoint: the trail verifies.
-- **K5.** Restoring an older ledger copy with no outside checkpoint: limits and approvals are restored, and the trail verifies.
-- **K6.** With the same-user opt-in, a process running as the same user approves its own call: it is sent, and the trail says `same-user`.
-- **K7.** An upstream that reports success without acting, or acts differently from what it was sent.
-- **K8.** A tool wrongly declared `read`: no intent record precedes its effect.
+The known misses K1 to K8, each with what to do about it, are in [`known-misses.md`](./known-misses.md).
 
 ### Which test proves which invariant
 
