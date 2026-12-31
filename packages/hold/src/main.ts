@@ -57,9 +57,9 @@ Exit codes: 0 success, 1 verification or command failure,
 `;
 
 /**
- * Loaded on use. What needs `node:sqlite` must not load for the others:
- * Node.js 22 prints a warning when it loads, and a machine that only verifies
- * a file has no use for it.
+ * Loaded on use. What needs `node:sqlite` must not load for the others: a
+ * machine that only verifies a file has no use for it, and the command filters
+ * a warning that Node.js 22 prints when it loads.
  */
 const COMMANDS = new Map<string, () => Promise<Command>>([
   ['init', async () => (await import('./commands/init.js')).initCommand],
