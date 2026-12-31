@@ -27,6 +27,9 @@
   The audit format is unchanged. See ADR-0024 (#321).
 - **`mcpose`**: `startHttpProxy` reports a startup warning through `onError` when `resolveIdentity` is set without `validateSession`, because a session id alone then carries the identity until the session ends.
   No request is handled differently (#336).
+- **`mcpose`**: stricter matching of `hiddenResources`.
+  Entries and requested URIs are compared after RFC 3986 normalization, in `resources/list` and `resources/read` alike, and a read that is not hidden is still forwarded as the client sent it.
+  The refusal is now thrown inside the pipeline, so `resourceMiddleware` observers see it (#338).
 
 ## [3.1.0] - 2026-10-19
 

@@ -269,7 +269,7 @@ The list compares names exactly and refuses a wildcard at startup; see [`allowed
 
 Three consequences worth knowing up front:
 
-- A hidden tool is rejected *inside* the pipeline, so observing middleware such as audit still records the attempt.
+- A hidden tool or resource is rejected *inside* the pipeline, so observing middleware such as audit still records the attempt.
   The upstream is never called.
 - A tool listed in both `hiddenTools` and `passThroughTools` stays hidden, and so does a pass-through tool that is not on `allowedTools`.
 - Pass-through skips *transforming* middleware only.

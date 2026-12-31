@@ -931,7 +931,8 @@ describe('createProxyServer() — mesh resources (ADR-0022)', () => {
     await invokeHandler(server, 'resources/read', {
       uri: 'mcpose://crm/file:///b.md',
     });
-    expect(seen).toEqual([]);
+    // The refusal runs the pipeline (#338); the pass-through read skips it.
+    expect(seen).toEqual(['mcpose://crm/file:///a.md']);
     expect(crm.readResource).toHaveBeenCalledWith(
       { uri: 'file:///b.md' },
       undefined,

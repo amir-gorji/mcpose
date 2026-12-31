@@ -338,6 +338,10 @@ interface LocalTool {
   See [ADR-0027](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0027-allowed-tools-and-a-closed-default.md).
 - `hiddenTools` / `hiddenResources` reject calls with a structured [`RejectionReason`](#rejection-reasons) in the MCP error `data` field.
   The rejection is thrown *inside* the pipeline, so observing middleware such as audit records it; the upstream is never called.
+- `hiddenResources` compares URIs after RFC 3986 normalization, in `resources/list` and `resources/read` alike: the case of the scheme and host, percent-encoding, and dot segments make no difference.
+  In a mesh, the whole exposed URI is normalized, and with it the upstream URI it carries.
+  A read that is not hidden is forwarded exactly as the client sent it.
+  The proxy cannot know how an upstream interprets a URI, such as a symlink, an alias, or a path that ignores case, so a resource that must stay private should also be protected at the upstream.
 - `hiddenTools` also accepts a `HiddenToolPredicate` (`(name, args) => boolean`), because a name array cannot see through a dispatcher (meta-tool) that takes the real tool name as an argument.
   The predicate receives `undefined` args during list filtering and always an object at call time, so it can keep the dispatcher listed while failing closed on a malformed call.
   `dispatcherAwareBlock({ tools, dispatchers, argPath })` implements the common case and blocks whenever the target name is missing or is not a string.

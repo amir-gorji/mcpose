@@ -67,6 +67,7 @@ import {
   detectDelegationLoop,
   readInboundDelegation,
 } from './delegation.js';
+import { normalizeResourceUri } from './resourceUri.js';
 import { createInMemoryEventStore, scopeEventStore } from './eventStore.js';
 import {
   initializeParamsOf,
@@ -515,6 +516,11 @@ export interface ProxyOptions {
    * Resources hidden from list_resources and rejected at runtime with
    * InvalidRequest. Matched against the URI the client sees, which in mesh
    * mode is `mcpose://<backendKey>/<uri>` (ADR-0022).
+   *
+   * Compared after RFC 3986 normalization (case, percent-encoding, dot
+   * segments), and forwarded as the client sent it. The proxy cannot know how
+   * an upstream reads a URI, so protect a resource that must stay private at
+   * the upstream as well.
    */
   hiddenResources?: ReadonlyArray<string>;
 
@@ -1124,7 +1130,12 @@ function buildProxyServer(
     }
   };
   const passThroughToolSet = new Set(options.passThroughTools ?? []);
-  const hiddenResourceSet = new Set(options.hiddenResources ?? []);
+  const hiddenResourceSet = new Set(
+    (options.hiddenResources ?? []).map(normalizeResourceUri),
+  );
+  const isHiddenResource = (uri: string): boolean =>
+    hiddenResourceSet.size > 0 &&
+    hiddenResourceSet.has(normalizeResourceUri(uri));
   const passThroughResourceSet = new Set(options.passThroughResources ?? []);
 
   // Stamped onto every ProxyContext so middleware and the audit trail can
@@ -1464,9 +1475,7 @@ function buildProxyServer(
         if (!hiddenResourceSet.size) return result;
         return {
           ...result,
-          resources: result.resources.filter(
-            (r) => !hiddenResourceSet.has(r.uri),
-          ),
+          resources: result.resources.filter((r) => !isHiddenResource(r.uri)),
         };
       },
     );
@@ -1479,13 +1488,7 @@ function buildProxyServer(
       const context = getMiddlewareContext(proxyIdentity, extra.signal, chain);
       const delegationError = wireError ?? detectDelegationLoop(context);
 
-      if (hiddenResourceSet.has(uri)) {
-        throw rejectionMcpError(
-          'RESOURCE_HIDDEN',
-          ErrorCode.InvalidRequest,
-          `Resource not found: ${uri}`,
-        );
-      }
+      const isHidden = isHiddenResource(uri);
       // In mesh mode the exposed URI is unwrapped to a backend and its own
       // URI; an unwrappable one is rejected loudly, with no lookup of which
       // backend listed it (ADR-0022). Resolved from the post-pipeline params
@@ -1494,6 +1497,15 @@ function buildProxyServer(
         params: ReadResourceRequest['params'],
       ): Promise<ReadResourceResult> => {
         if (delegationError !== undefined) throw delegationError;
+        // Thrown by the innermost `next`, as for a hidden tool, so that
+        // observing middleware records the refusal.
+        if (isHidden) {
+          throw rejectionMcpError(
+            'RESOURCE_HIDDEN',
+            ErrorCode.InvalidRequest,
+            `Resource not found: ${uri}`,
+          );
+        }
         if (!mesh) {
           return fromBackend(() =>
             backend.readResource(
@@ -1518,12 +1530,17 @@ function buildProxyServer(
         );
       };
 
-      if (passThroughResourceSet.has(uri)) {
+      // Hidden beats pass-through.
+      if (!isHidden && passThroughResourceSet.has(uri)) {
         // A pass-through resource runs no pipeline at all, so as with
         // `resources/list` the rejection is thrown here.
         return readUpstream(req.params);
       }
-      return resourcePipeline(req, (r) => readUpstream(r.params), context);
+      return resourcePipeline(
+        req,
+        async (r) => await readUpstream(r.params),
+        context,
+      );
     });
   }
 
