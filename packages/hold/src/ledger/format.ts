@@ -7,6 +7,7 @@ import {
   LABEL_SEAL,
   sha256Hex,
 } from '../digest.js';
+import { isObject } from '../json.js';
 
 // The trail format `t1` as ADR-0026 specifies it. The writer and the verifier
 // both build every preimage here, so the two cannot drift.
@@ -403,10 +404,6 @@ function readLine<T>(line: unknown, fits: Check<T>): T | undefined {
     // Not JSON, a number without a finite value, or nested too deeply.
     return undefined;
   }
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function missingDetail(fields: Record<string, unknown>): string | undefined {

@@ -1,18 +1,18 @@
-import { parseArgs } from 'node:util';
-import { type CliOutput, type Command, UsageError } from './command.js';
+import { type CliOutput, type Command, parseCommandLine } from './command.js';
 import { version } from './index.js';
-import { KeyError } from './keys.js';
 
-const HELP = `Usage: mcpose-hold [options]
-       mcpose-hold <command> [options]
+const HELP = `Usage: mcpose-hold <command> [options]
 
 Experimental. Nothing is enforced yet.
 
 Commands:
-  export         Write the trail to standard output as JSON Lines
+  policy activate  Validate policy.json and make it the active policy
+    --check                  Only validate it
     --state <dir>            The state directory
+  export           Write the trail to standard output as JSON Lines
     --with-payloads <file>   Also write arguments, results and their keys
-  verify <file>  Check an exported trail offline
+    --state <dir>            The state directory
+  verify <file>    Check an exported trail offline
     --public-key <file>      The operator's signing.pub (required)
     --checkpoints <file>     A checkpoints.jsonl kept outside the ledger
     --expect-head <h>        The "h" of a record, noted outside the ledger
@@ -23,55 +23,65 @@ Options:
   --version  Print the version
   --help     Print this help
 
+The state directory is $XDG_STATE_HOME/mcpose-hold by default.
+
 Exit codes: 0 success, 1 verification or command failure,
 2 usage or configuration error, 70 fatal ledger error
 `;
 
 /**
- * Loaded on use: `export` needs `node:sqlite`, and a machine that only
- * verifies a file should not have to load it.
+ * Loaded on use. What needs `node:sqlite` must not load for the others:
+ * Node.js 22 prints a warning when it loads, and a machine that only verifies
+ * a file has no use for it.
  */
 const COMMANDS = new Map<string, () => Promise<Command>>([
+  ['policy', async () => (await import('./commands/policy.js')).policyCommand],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
   ['verify', async () => (await import('./commands/verify.js')).verifyCommand],
 ]);
 
-/** Runs the command line and returns the process exit code. */
+/** By name, because the class of a ledger error comes with `node:sqlite`. */
+const EXIT_CODES = new Map([
+  ['UsageError', 2],
+  ['KeyError', 2],
+  ['PolicyError', 2],
+  ['LedgerError', 1],
+  ['LedgerBusy', 1],
+  ['LedgerLowSpace', 1],
+  ['LedgerDamaged', 1],
+  ['LedgerFatal', 70],
+]);
+
+/**
+ * Runs the command line and returns the process exit code. An error that no
+ * command is expected to end with is a defect, and it is thrown.
+ */
 export async function main(
   args: string[],
   output: CliOutput,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<number> {
-  const load = COMMANDS.get(args[0] ?? '');
-  if (load) {
-    if (args.includes('--help')) {
-      await output.stdout(HELP);
-      return 0;
-    }
-    try {
-      return await (
-        await load()
-      )(args.slice(1), output, env);
-    } catch (error) {
-      const { name, message } = error as Error;
-      output.stderr(`mcpose-hold: ${message}\n`);
-      if (error instanceof UsageError || error instanceof KeyError) return 2;
-      return name === 'LedgerFatal' ? 70 : 1;
-    }
-  }
-
-  let values: { version?: boolean; help?: boolean };
   try {
-    ({ values } = parseArgs({
-      args,
-      options: { version: { type: 'boolean' }, help: { type: 'boolean' } },
-    }));
+    const load = COMMANDS.get(args[0] ?? '');
+    if (load && !args.includes('--help')) {
+      const command = await load();
+      return await command(args.slice(1), output, env);
+    }
+    const { values } = parseCommandLine(
+      load ? ['--help'] : args,
+      { version: { type: 'boolean' }, help: { type: 'boolean' } },
+      { allowPositionals: false },
+    );
+    await output.stdout(values.version ? `${version}\n` : HELP);
+    return 0;
   } catch (error) {
-    // parseArgs throws a TypeError that names the offending argument.
-    output.stderr(`mcpose-hold: ${(error as Error).message}\n\n${HELP}`);
-    return 2;
+    const { name, message, syscall } = error as NodeJS.ErrnoException;
+    // A file that cannot be read or written has a system call in its error.
+    const code =
+      EXIT_CODES.get(name) ?? (syscall === undefined ? undefined : 1);
+    if (code === undefined) throw error;
+    const usage = name === 'UsageError' ? `\n${HELP}` : '';
+    output.stderr(`mcpose-hold: ${message}\n${usage}`);
+    return code;
   }
-
-  await output.stdout(values.version ? `${version}\n` : HELP);
-  return 0;
 }

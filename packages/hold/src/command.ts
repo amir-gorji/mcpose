@@ -22,9 +22,10 @@ export class UsageError extends Error {
 export function parseCommandLine<const O extends ParseArgsOptionsConfig>(
   args: string[],
   options: O,
+  { allowPositionals = true } = {},
 ) {
   try {
-    return parseArgs({ args, options, allowPositionals: true });
+    return parseArgs({ args, options, allowPositionals });
   } catch (error) {
     throw new UsageError((error as Error).message);
   }

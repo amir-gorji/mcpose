@@ -215,20 +215,25 @@ The summary is included only when `notify.includeSummary` is true, because it co
 The summary is rendered by the wrapper from the stored arguments, in a fixed layout.
 
 ```
-HOLD H-7F3K-Q2                         expires in 14 min
-tool        volume_delete              upstream  infra
-identity    local/ops-agent            rule      tools.volume_delete
+HOLD H-7F3K-Q2                         expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+tool        volume_delete              upstream    infra
+identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask
-fields      /id      "vol-0a91"
+fields      /id  "vol-0a91"
 arguments   {"force":true,"id":"vol-0a91"}
 flags       none
-server text (untrusted) "Deletes a block storage volume."
+server text (untrusted)  "Deletes a block storage volume."
 ```
 
 - Declared identity fields and the limit quantity come first.
-- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape and listed under `flags`.
-- Text supplied by the upstream is labelled untrusted.
-- A summary longer than 8 KiB is never shown truncated.
+- Every string is JSON-escaped, and every character outside printable ASCII is shown as a `\u` escape and listed under `flags` with its place and kind.
+- A name of plain letters, digits and `_ . : @ -` stands bare, and any other name is shown as a JSON string.
+- Two or more spaces in a row inside a value are escaped and flagged too.
+  The layout itself puts two spaces or more after a label, so a long value that a terminal wraps cannot look like the next field.
+- A declared field that the arguments do not have is shown as `(not in the arguments)`, without quotes.
+- The expiry is a time and a span from the opening, because the text is stored and read later.
+- Text supplied by the upstream is labelled untrusted, and is the only part that is cut: to 200 characters, with a note that it was.
+- A summary longer than 8 KiB, or with arguments nested more than 64 levels deep, is never shown truncated.
   The call is refused under rule `builtin.unshowable` instead, because a person cannot approve what they cannot see in full.
 - The hold record carries a keyed commitment to the rendered text and the renderer version.
 
@@ -544,13 +549,14 @@ HOLD        TOOL           IDENTITY          OPENED   EXPIRES  STATE
 H-7F3K-Q2   volume_delete  local/ops-agent   10:01    10:16    pending (client waiting)
 
 $ mcpose-hold approve H-7F3K-Q2 --url http://127.0.0.1:7465 --token-file ~/.dana-token
-HOLD H-7F3K-Q2                         expires in 14 min
-tool        volume_delete              upstream  infra
-identity    local/ops-agent            rule      tools.volume_delete
+HOLD H-7F3K-Q2                         expires 15 min after opening, at 2027-01-18T10:16:00.000Z
+tool        volume_delete              upstream    infra
+identity    local/ops-agent            rule        tools.volume_delete
 reason      the rule for this tool says ask
-fields      /id      "vol-0a91"
+fields      /id  "vol-0a91"
 arguments   {"force":true,"id":"vol-0a91"}
 flags       none
+server text (untrusted)  "Deletes a block storage volume."
 Approve exactly this call? [y/N] y
 approved by dana over separate-principal. It is sent when the client next asks, once.
 ```
@@ -612,6 +618,8 @@ It is printed to the terminal and sent nowhere.
 
 JSON, validated on load, with no comments and no expressions.
 A `note` string is allowed on every object and has no effect on any decision.
+Under `tools`, `limits` and `approvers`, a string named `note` is a note, and an object named `note` is an entry with that name.
+The scope of a limit is `{ "arg": "/customer" }` for one total per value, or `{ "identity": true }` for one total per identity.
 
 ```
 {
@@ -661,7 +669,16 @@ The loader refuses, with a message that explains the consequence:
 - `recovery: true` together with `limits`;
 - in `enforce` mode, a rule for a `change` tool with `decision: "ask"` that no approver could ever answer: no approvers listed and `sameUser` set to refuse;
 - an approver id equal to `identity`;
-- a duration it cannot parse, or `holdWait` longer than `approvalTtl`.
+- a duration it cannot parse, or `holdWait` longer than `approvalTtl`;
+- text that JSON parsing would change without a word: a key that is there twice in one object, or a number that is not written in its plain, exact form;
+- `"undeclared": "ask"`, or an `askAbove`, that no approver could ever answer, for the same reason as a rule;
+- a tool name with a `*` in it, a pointer with a `*` as a key, or an empty name, because there are no wildcards and the entry would match less than it seems to;
+- an empty or repeating list in a rule, or a rule that names an approver who is not listed;
+- an approver id that starts with `os:`, which is how the trail writes an operator, or two approvers with one token;
+- a limit that no tool uses, a limit on a tool that is an allowed `read` (it is sent without a reservation), or a `max` or `askAbove` with more decimals than the quantity;
+- a zero `window`, `approvalTtl` or `upstreamTimeout`, or a `holdWait` or `upstreamTimeout` longer than a Node.js timer can hold (24 days).
+
+A message names the place as a JSON pointer, and leaves out a token hash or a webhook URL, which can be a secret put in the wrong place.
 
 Activation is explicit.
 `policy activate` validates the file, records a `policy` record with the new digest, and voids every pending hold.
