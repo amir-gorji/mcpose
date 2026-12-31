@@ -532,6 +532,12 @@ The top-level error code is unchanged, so clients that only inspect the code are
 Use `rejectionMcpError(reason, code, message)` to reject from your own middleware in the same structured shape the proxy uses.
 A `data.rejectionReason` outside the union is not a rejection: `onTelemetry` and the audit middleware both report that call as an ordinary `error`.
 
+A rejection is a decision of this proxy, so an error that arrives from a backend is reported as an `error` too, whatever its data says.
+The client still receives the backend's `rejectionReason`, which makes it a hint for the client and not evidence of a local refusal.
+With chained mcpose proxies, a refusal is `rejected` at the proxy that made it and `error` at every proxy in front of it.
+A local tool handler that calls another server should use `createBackendClient`, which marks that server's errors the same way.
+See [ADR-0024](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0024-rejections-are-local-decisions.md).
+
 <details>
 <summary>Show the <code>RejectionReason</code> union</summary>
 

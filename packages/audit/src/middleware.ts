@@ -171,6 +171,14 @@ const REJECTION_REASONS: Record<RejectionReason, true> = {
 };
 
 /**
+ * Set by core on an error that arrived from a backend, and on the data that
+ * error carries (ADR-0024). Looked up by its registered key and not imported,
+ * for the reason `REJECTION_REASONS` is not. An older core sets no mark, and
+ * its errors are classified by their data alone.
+ */
+const UPSTREAM_ERROR = Symbol.for('mcpose.upstreamError');
+
+/**
  * The rejection reason this error carries, or `undefined` when it carries
  * none.
  *
@@ -181,9 +189,19 @@ const REJECTION_REASONS: Record<RejectionReason, true> = {
  * chain the unvalidated value as a covered field, which is the identity-less
  * `outputHash` weakness the structured `error` field exists to close
  * (ADR-0004). Mirrors `createSensitivityResolver`.
+ *
+ * An error from a backend is never a rejection either, whatever its data says:
+ * the trail records the decisions of the proxy that signs it.
  */
 function getRejectionReason(err: unknown): RejectionReason | undefined {
-  const data = (err as { data?: { rejectionReason?: unknown } } | null)?.data;
+  const thrown = err as {
+    [UPSTREAM_ERROR]?: unknown;
+    data?: { rejectionReason?: unknown; [UPSTREAM_ERROR]?: unknown } | null;
+  } | null;
+  const data = thrown?.data;
+  if (thrown?.[UPSTREAM_ERROR] === true || data?.[UPSTREAM_ERROR] === true) {
+    return undefined;
+  }
   const reason = data?.rejectionReason;
   // `Object.hasOwn`, not `in`: the reason is upstream-controlled, so a value
   // like `constructor` must not pass as a member off the prototype.

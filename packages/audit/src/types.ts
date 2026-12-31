@@ -122,7 +122,10 @@ export interface AuditEventBase {
   tool: string;
   duration_ms: number;
   outcome: 'success' | 'rejected' | 'error';
-  /** Present when outcome is 'rejected' (from the MCP error's data field). */
+  /**
+   * Present when outcome is 'rejected': the reason in the data of an error
+   * raised inside this proxy. An upstream's reason is not one (ADR-0024).
+   */
   rejectionReason?: RejectionReason;
   /**
    * Present when outcome is 'error': what the upstream call threw, or a fixed

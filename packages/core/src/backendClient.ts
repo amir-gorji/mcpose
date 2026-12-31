@@ -9,6 +9,13 @@ import {
   StreamableHTTPClientTransport,
   type StreamableHTTPClientTransportOptions,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type {
+  AnySchema,
+  SchemaOutput,
+} from '@modelcontextprotocol/sdk/server/zod-compat.js';
+import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { ClientRequest } from '@modelcontextprotocol/sdk/types.js';
+import { markUpstreamError } from './rejection.js';
 import { VERSION } from './version.js';
 
 /** Backend connection config. */
@@ -28,6 +35,25 @@ export interface BackendConfig {
 export type BackendClient = Client;
 
 /**
+ * Marks every failed request as an upstream error (ADR-0024). The proxy marks
+ * the calls it forwards itself, so this covers the ones a local tool handler
+ * makes on a client of its own and lets fail.
+ */
+class MarkingClient extends Client {
+  override async request<T extends AnySchema>(
+    request: ClientRequest,
+    resultSchema: T,
+    options?: RequestOptions,
+  ): Promise<SchemaOutput<T>> {
+    try {
+      return await super.request(request, resultSchema, options);
+    } catch (err) {
+      throw markUpstreamError(err);
+    }
+  }
+}
+
+/**
  * Creates and connects an MCP client to the backend.
  * @throws If neither `command` nor `url` provided, or connection fails.
  */
@@ -40,7 +66,7 @@ export async function createBackendClient(
     );
   }
 
-  const client = new Client(
+  const client = new MarkingClient(
     { name: 'mcpose-backend', version: VERSION },
     { capabilities: {} },
   );

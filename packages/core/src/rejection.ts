@@ -60,3 +60,45 @@ export function rejectionMcpError(
 ): McpError {
   return new McpError(code, message, { rejectionReason: reason });
 }
+
+/**
+ * Marks an error that arrived from a backend.
+ *
+ * A symbol cannot be sent over JSON-RPC, so an upstream can neither set the
+ * mark nor avoid it. It comes from the global registry because `@mcpose/audit`
+ * reads it too, and may be installed beside another copy of this package.
+ * Changing the key breaks that contract (ADR-0024).
+ */
+const UPSTREAM_ERROR = Symbol.for('mcpose.upstreamError');
+
+/**
+ * Marks `err` as raised by a backend, and returns it.
+ *
+ * Data that carries a `rejectionReason` is marked as well, on a copy, so the
+ * claim keeps its origin when a middleware rebuilds the error around it, as in
+ * `new McpError(err.code, err.message, err.data)`. What the client receives
+ * is unchanged, because serialization ignores symbol keys.
+ */
+export function markUpstreamError(err: unknown): unknown {
+  if (err === null || typeof err !== 'object') return err;
+  Reflect.defineProperty(err, UPSTREAM_ERROR, { value: true });
+  const { data } = err as { data?: unknown };
+  if (data !== null && typeof data === 'object' && 'rejectionReason' in data) {
+    Reflect.set(err, 'data', { ...data, [UPSTREAM_ERROR]: true });
+  }
+  return err;
+}
+
+/** True when `err`, or the data it carries, came from a backend. */
+export function isUpstreamError(err: unknown): boolean {
+  const marked = err as
+    | {
+        [UPSTREAM_ERROR]?: unknown;
+        data?: { [UPSTREAM_ERROR]?: unknown } | null;
+      }
+    | null
+    | undefined;
+  return (
+    marked?.[UPSTREAM_ERROR] === true || marked?.data?.[UPSTREAM_ERROR] === true
+  );
+}

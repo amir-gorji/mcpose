@@ -46,6 +46,8 @@ This package exists for the harder problem: a record that stays credible when so
 
 - **HMAC-chained audit events.** Every event is cryptographically linked to its predecessor over a canonical serialization, so a secret-holder can detect insertion, deletion, or reordering with `verifyAuditChain`.
 - **Signed ReplayManifest.** The signature covers the *entire* manifest (session, identity, timestamps, event count, Merkle root, and every proof), not just the root, so no field is silently swappable.
+- **A rejection is a local decision.** An error from the upstream is recorded as `outcome: 'error'`, even when its data carries a `rejectionReason`, so an upstream cannot write a refusal into the trail ([ADR-0024](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0024-rejections-are-local-decisions.md)).
+  Core sets the mark this relies on, so it needs a `mcpose` release that includes ADR-0024; with an older one, a reason in upstream error data is still recorded as a rejection.
 - **Full coverage.** Rejected calls (hidden tools) and `passThroughTools` are audited too, because the middleware is registered as a pass-through observer.
 - **Sensitivity-tiered storage.** Classify tools as low, medium, or high; high-tier payloads are AES-256-GCM encrypted at rest with per-event keys. Unknown or invalid tiers fail closed to `high`.
 - **Subkeys derived through the signing oracle.** Chain and encryption keys derive from the signing secret with domain separation, never from the public key id ([ADR-0003](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0003-audit-subkeys-derived-from-signing-oracle.md)).
@@ -452,7 +454,8 @@ interface AuditEventBase {
   outcome: 'success' | 'rejected' | 'error';
   /**
    * Present when outcome is 'rejected': a member of the `RejectionReason` union read from the
-   * MCP error's data field. An unrecognized value is recorded as outcome 'error' instead.
+   * MCP error's data field. An unrecognized value, or any error that came from the upstream, is
+   * recorded as outcome 'error' instead.
    */
   rejectionReason?: RejectionReason;
   /** Present when outcome is 'error': what the upstream call threw. */
