@@ -1,0 +1,42 @@
+{
+  "description": "Test vectors for the hold trail format t1, computed from ADR-0026 by independent-check.ts and not by the package. `hmacRoot` is the secret and `ed25519Seed` the private half of the pair, both plainly test values, in hex. `spki` is the public half. Each `body` is the canonical text. Records 0 and 1 are one commit, record 2 is another.",
+  "hmacRoot": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "ed25519Seed": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+  "spki": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAKay64UG8yvCyLhqU000LxzYeUm0L/hLIl5S8kyKWbdc=\n-----END PUBLIC KEY-----\n",
+  "records": [
+    {
+      "seq": 0,
+      "body": "{\"at\":\"2027-01-18T10:02:11.418Z\",\"format\":\"t1\",\"keyId\":\"26a4763c8af9d5a8eecff4c132f403121ccf440bf9fa256427f791fc08fd1138\",\"kind\":\"genesis\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"publicKeyFingerprint\":\"824c89aa8efb95ef93629b4519599129cace4adac9a6180daba31ceed41ecee6\",\"seq\":0,\"v\":1}",
+      "h": "34c2d9a58eafbc6263462c26201ee59e3a10ed59423c06c726f0564d507274ba",
+      "m": "3c48ee426435e5f79fdd359d0b0079b8a7c82c0c2808e7a6cad5e1178e66f27b",
+      "preimages": {
+        "h": "{\"body\":{\"at\":\"2027-01-18T10:02:11.418Z\",\"format\":\"t1\",\"keyId\":\"26a4763c8af9d5a8eecff4c132f403121ccf440bf9fa256427f791fc08fd1138\",\"kind\":\"genesis\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"publicKeyFingerprint\":\"824c89aa8efb95ef93629b4519599129cace4adac9a6180daba31ceed41ecee6\",\"seq\":0,\"v\":1},\"d\":\"mcpose-hold/t1/h\",\"prev\":\"\"}",
+        "m": "{\"body\":{\"at\":\"2027-01-18T10:02:11.418Z\",\"format\":\"t1\",\"keyId\":\"26a4763c8af9d5a8eecff4c132f403121ccf440bf9fa256427f791fc08fd1138\",\"kind\":\"genesis\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"publicKeyFingerprint\":\"824c89aa8efb95ef93629b4519599129cace4adac9a6180daba31ceed41ecee6\",\"seq\":0,\"v\":1},\"d\":\"mcpose-hold/t1/m\",\"prev\":\"\"}"
+      }
+    },
+    {
+      "seq": 1,
+      "body": "{\"activatedBy\":\"os:alex\",\"at\":\"2027-01-18T10:02:11.418Z\",\"kind\":\"policy\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"policyDigest\":\"ba4459ca47bff03dc292cf6b637c9674578f89b0a627a4c6b270db18516afa82\",\"seq\":1,\"v\":1}",
+      "h": "7b35485417294888e79f24e3d7763fc5b450c7da24c3ccdf13f11928b5a15626",
+      "m": "4a27af19c1741ce715df73bedb85308915a3655bdb6deb704b6d1fc9341efa10",
+      "seal": "WCeOaQaXiMluouwcmXOnj4Wg+c38jGpFgz1HmgI8c8WDtLDxe+w/oVdu4hx3htjIBJou2KPQKzwhW3vDmE9eCA==",
+      "preimages": {
+        "h": "{\"body\":{\"activatedBy\":\"os:alex\",\"at\":\"2027-01-18T10:02:11.418Z\",\"kind\":\"policy\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"policyDigest\":\"ba4459ca47bff03dc292cf6b637c9674578f89b0a627a4c6b270db18516afa82\",\"seq\":1,\"v\":1},\"d\":\"mcpose-hold/t1/h\",\"prev\":\"34c2d9a58eafbc6263462c26201ee59e3a10ed59423c06c726f0564d507274ba\"}",
+        "m": "{\"body\":{\"activatedBy\":\"os:alex\",\"at\":\"2027-01-18T10:02:11.418Z\",\"kind\":\"policy\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"policyDigest\":\"ba4459ca47bff03dc292cf6b637c9674578f89b0a627a4c6b270db18516afa82\",\"seq\":1,\"v\":1},\"d\":\"mcpose-hold/t1/m\",\"prev\":\"3c48ee426435e5f79fdd359d0b0079b8a7c82c0c2808e7a6cad5e1178e66f27b\"}",
+        "seal": "{\"d\":\"mcpose-hold/t1/seal\",\"h\":\"7b35485417294888e79f24e3d7763fc5b450c7da24c3ccdf13f11928b5a15626\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"seq\":1}"
+      }
+    },
+    {
+      "seq": 2,
+      "body": "{\"at\":\"2027-01-18T10:02:12.007Z\",\"kind\":\"start\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"mode\":\"enforce\",\"packageVersion\":\"0.1.0\",\"seq\":2,\"upstream\":\"billing\",\"upstreamServer\":\"Billing Süd \\\"test\\\"\",\"v\":1,\"writer\":\"c3a85d10e94b4f7288d6017be52f9a4c\"}",
+      "h": "29c11b8f5fe48f8dcce9e2941fa84751bae0498847859947e5f0d693bcc2f968",
+      "m": "afe53956b1f22175681743858aee127aed5fc3b89c1d200091cc94ea7f990aa5",
+      "seal": "Q5Ewt6QGzwqhQJ/9RxOonuLRvRzA1NCSkm9COgI+I9tpcZscsxvrMxgwxohr0t1LHt+8Ehgfffb5OKk2S69vDw==",
+      "preimages": {
+        "h": "{\"body\":{\"at\":\"2027-01-18T10:02:12.007Z\",\"kind\":\"start\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"mode\":\"enforce\",\"packageVersion\":\"0.1.0\",\"seq\":2,\"upstream\":\"billing\",\"upstreamServer\":\"Billing Süd \\\"test\\\"\",\"v\":1,\"writer\":\"c3a85d10e94b4f7288d6017be52f9a4c\"},\"d\":\"mcpose-hold/t1/h\",\"prev\":\"7b35485417294888e79f24e3d7763fc5b450c7da24c3ccdf13f11928b5a15626\"}",
+        "m": "{\"body\":{\"at\":\"2027-01-18T10:02:12.007Z\",\"kind\":\"start\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"mode\":\"enforce\",\"packageVersion\":\"0.1.0\",\"seq\":2,\"upstream\":\"billing\",\"upstreamServer\":\"Billing Süd \\\"test\\\"\",\"v\":1,\"writer\":\"c3a85d10e94b4f7288d6017be52f9a4c\"},\"d\":\"mcpose-hold/t1/m\",\"prev\":\"4a27af19c1741ce715df73bedb85308915a3655bdb6deb704b6d1fc9341efa10\"}",
+        "seal": "{\"d\":\"mcpose-hold/t1/seal\",\"h\":\"29c11b8f5fe48f8dcce9e2941fa84751bae0498847859947e5f0d693bcc2f968\",\"ledger\":\"5f0c1b7a9e2d4c6380a1f4e7d2b6c935\",\"seq\":2}"
+      }
+    }
+  ]
+}

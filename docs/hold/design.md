@@ -530,7 +530,7 @@ Honest limits, each stated in the documentation in these terms:
 | `holds`, `approve <hold>`, `deny <hold>` | List and decide holds, locally or against the endpoint with `--url` and `--token-file` |
 | `resolve <action>` | Record the real outcome of an unknown call |
 | `report [--share]` | Summarise what happened, and print a run card with counts only |
-| `export` | Write the trail as JSON Lines, with payloads only on request |
+| `export [--with-payloads <file>]` | Write the trail as JSON Lines, with payloads and their keys in a second file only on request |
 | `verify <file>` | Verify an exported trail offline |
 | `ledger rotate` | Start a new ledger linked to the old one |
 
@@ -560,15 +560,19 @@ approved by dana over separate-principal. It is sent when the client next asks, 
 ```
 $ mcpose-hold verify trail.jsonl --public-key signing.pub --checkpoints checkpoints.jsonl
 ledger       4f2a…c9   format t1
+public key   sha256 91d0…7e
 records      1,564     sealed through seq 1563
 checkpoint   newest outside checkpoint: seq 1563, matches
 chain        ok        hash chain and 1,561 seals verified with the public key
 keyed chain  not checked (no secret given)
-payloads     not checkable (the export has no payloads)
+payloads     not checkable (no payload file given)
 calls        311 changing, 902 reads, 14 refused
 holds        9 opened: 6 approved (6 separate-principal, 0 same-user), 1 declined, 2 expired
-open         1 unknown outcome: action a-7Q2M (credit_issue), needs resolve
-settled      1 action settled unknown by deadline
+open         unknown outcome: action a-7Q2M (credit_issue) at seq 1502, needs resolve
+settled      1 action settled unknown by deadline, 0 resolved
+conflicts    0, late answers 0
+not checked  authorization digests, the writer's clock, and the ledger's state tables
+relies on    the public key being the operator's, and the checkpoint or head having been kept outside the ledger
 not covered  traffic that did not pass through this wrapper
 result       VERIFIED up to seq 1563
 ```
@@ -584,6 +588,10 @@ $ mcpose-hold verify trail.jsonl --public-key signing.pub
 warning      no outside checkpoint given: removal of the newest records cannot be detected
 result       VERIFIED up to seq 1563, as far as this file goes
 ```
+
+The last two examples show only the lines that matter.
+A trail that fails gets no counts.
+When the newest checkpoint is older than the end of the file, the result is limited to that checkpoint: "VERIFIED up to seq 1200, and from there to seq 1563 only as far as this file goes".
 
 ### Example: the run card
 

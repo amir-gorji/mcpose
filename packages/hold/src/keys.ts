@@ -129,19 +129,7 @@ export function loadKeys(options: {
     SIGNING_KEY_VARIABLE,
   );
 
-  const secret = readKeyFile(secretSource, true);
-  if (secret.length < SECRET_BYTES) {
-    throw new KeyError(
-      `the secret in ${secretSource.path} has ${secret.length} bytes, and it needs at least ${SECRET_BYTES}`,
-    );
-  }
-  // A public key given here by mistake would make every keyed value forgeable.
-  if (secret.includes('-----BEGIN ')) {
-    throw new KeyError(
-      `${secretSource.path} holds a PEM file, and the secret must be random bytes`,
-    );
-  }
-
+  const secret = readSecret(secretSource);
   const privateKey = parsePrivateKey(signingSource);
   const publicKey = createPublicKey(privateKey);
 
@@ -156,9 +144,8 @@ export function loadKeys(options: {
 
   return {
     publicKey,
-    subkey: (name) =>
-      createHmac('sha256', secret).update(subkeyLabel(name)).digest(),
-    keyId: () => hmacHex(secret, LABEL_KEYID),
+    subkey: (name) => subkeyOf(secret, name),
+    keyId: () => keyIdOf(secret),
     publicKeyFingerprint: () => publicKeyFingerprint(publicKey),
     seal: (payload) =>
       sign(null, Buffer.from(payload), privateKey).toString('base64'),
@@ -168,6 +155,21 @@ export function loadKeys(options: {
 /** Loads only a public key, for a verifier that has no secret. */
 export function loadPublicKey(path: string): KeyObject {
   return parsePublicKey({ path, name: 'the public key file' });
+}
+
+/** Loads only the secret, for a verifier that checks the keyed chain as well. */
+export function loadSecret(path: string): Uint8Array {
+  return readSecret({ path, name: 'the secret file' });
+}
+
+/** The 32-byte subkey of the secret for one use. */
+export function subkeyOf(secret: Uint8Array, name: string): Buffer {
+  return createHmac('sha256', secret).update(subkeyLabel(name)).digest();
+}
+
+/** Names a secret in public. Not a plain hash of it. */
+export function keyIdOf(secret: Uint8Array): string {
+  return hmacHex(secret, LABEL_KEYID);
 }
 
 /** SHA-256 of the SPKI DER form of a public key, in lowercase hex. */
@@ -251,6 +253,22 @@ function readKeyFile({ path, name }: Source, isPrivate: boolean): Buffer {
   } finally {
     closeSync(fd);
   }
+}
+
+function readSecret(source: Source): Buffer {
+  const secret = readKeyFile(source, true);
+  if (secret.length < SECRET_BYTES) {
+    throw new KeyError(
+      `the secret in ${source.path} has ${secret.length} bytes, and it needs at least ${SECRET_BYTES}`,
+    );
+  }
+  // A public key given here by mistake would make every keyed value forgeable.
+  if (secret.includes('-----BEGIN ')) {
+    throw new KeyError(
+      `${source.path} holds a PEM file, and the secret must be random bytes`,
+    );
+  }
+  return secret;
 }
 
 function parsePrivateKey(source: Source): KeyObject {
