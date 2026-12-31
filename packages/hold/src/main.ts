@@ -27,6 +27,10 @@ Commands:
   policy activate  Validate policy.json and make it the active policy
     --check                  Only validate it
     --state <dir>            The state directory
+  resolve <action> (--succeeded | --failed) --note <text>
+                   Record what happened to a call with an unknown outcome
+    --list                   List these calls, without an action
+    --state <dir>            The state directory
   export           Write the trail to standard output as JSON Lines
     --with-payloads <file>   Also write arguments, results and their keys
     --state <dir>            The state directory
@@ -56,6 +60,10 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
   ['init', async () => (await import('./commands/init.js')).initCommand],
   ['wrap', async () => (await import('./commands/wrap.js')).wrapCommand],
   ['policy', async () => (await import('./commands/policy.js')).policyCommand],
+  [
+    'resolve',
+    async () => (await import('./commands/resolve.js')).resolveCommand,
+  ],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
   ['verify', async () => (await import('./commands/verify.js')).verifyCommand],
 ]);

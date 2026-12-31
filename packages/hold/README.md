@@ -78,6 +78,7 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
   It is recorded as `failed` only when it was never sent, when the server answered with the JSON-RPC code for an unknown method or invalid parameters, or when the tool's rule says `"onReportedError": "no-effect"` and the result is an error.
 - A wrapper that was killed leaves an intent without an outcome.
   Once its deadline has passed, which is `defaults.upstreamTimeout` plus 5 seconds after the intent, the next wrapper or policy activation on the same ledger records it as `unknown`.
+  `resolve --list` does that too.
   Until then no other process touches it, so several wrappers can share one state directory.
 - When the process of a server that the wrapper started ends, the wrapper ends too, so the client can start both again.
 - Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
@@ -163,6 +164,24 @@ A limit adds up what the calls of its tools ask for, over all wrappers on one st
   It goes on when you change the ceiling or the window, and it includes calls that were sent in observe mode.
 - The wrapper writes to standard error which limit refused a call, and when the oldest call that counts leaves the window.
 - Windows go by the clock of this host: a clock that is behind frees nothing early, and one that is ahead does.
+
+### Unknown outcomes
+
+```bash
+mcpose-hold resolve --list
+mcpose-hold resolve <action> --succeeded --note "found in the server's own log"
+mcpose-hold resolve <action> --failed --note "not there after 10 minutes"
+```
+
+A call without a clear answer stays `unknown`, and counts against its limits, until you record what happened.
+The wrapper names the action on standard error.
+
+- Look at the server first: nothing here can find out for you.
+- `--failed` gives back what the call had reserved.
+  It is refused until `defaults.settleAfter` has passed, 5 minutes by default, because a request can still wait at the server.
+- An action is resolved once, and that cannot be changed.
+- The note is stored beside the trail, and the trail holds only a commitment to it.
+- The command writes to the ledger, so any process that can write the state directory can run it, an agent under your own user too.
 
 ## A server over HTTP
 

@@ -335,6 +335,11 @@ A failed flush is never retried and trusted.
 
 `mcpose-hold resolve <action> --succeeded | --failed --note "..."` records what happened.
 `--failed` is refused until `settleAfter` (default 5 minutes) has passed since the unknown was recorded, because "not found yet" is not "did not happen".
+The note is required, and the trail holds only a commitment to it.
+`resolve --list` names every open unknown outcome, and it first settles the calls past their deadline.
+A resolution cannot be taken back.
+A limit relies on it: when a call is resolved as failed and took effect all the same, its quantity was free for others in the meantime, and the total at the upstream can be above the ceiling by that much.
+The wrapper names the action and this command on standard error, and tells the client only that a person needs to check.
 
 ## 6. Limits
 
@@ -534,11 +539,11 @@ Honest limits, each stated in the documentation in these terms:
 - **A path around the wrapper.**
   An agent process that holds the upstream credential, or has its own route to the upstream, is not governed.
 - **The same operating-system user.**
-  When the agent can run commands as the user that owns the state directory, it can read the keys, write the ledger and run the approve command.
+  When the agent can run commands as the user that owns the state directory, it can read the keys, write the ledger and run the approve and resolve commands.
   On such a machine an approval guards against a misled model, not a hostile program.
   Run the wrapper under its own user to get a real boundary: the client's stdio command can be `sudo -u holduser mcpose-hold wrap ...`.
 - **The clock.**
-  Holds and deadlines go by the clock of this host.
+  Holds, deadlines and `settleAfter` go by the clock of this host.
   Setting it back lets an approval live longer, and it still sends one call at most.
   For limits, a clock that is behind frees nothing early: a new reservation is never stamped earlier than the newest one there is.
   A clock that is ahead ends windows early for as long as it is ahead, and for good when two or more limited calls are sent in that time.

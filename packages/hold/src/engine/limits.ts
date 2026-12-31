@@ -170,11 +170,20 @@ function weigh(
   if (passes(max, total)) {
     const oldest = Math.min(...rows.map((row) => row['oldest'] as number));
     const leaves = new Date(oldest + (now - since)).toISOString();
+    const { unknown } = tx.get(
+      `SELECT count(*) AS unknown FROM reservations r
+         JOIN actions a ON a.action_id = r.action_id
+        WHERE r.limit_id = ? AND r.scope_tag = ? AND r.committed_at > ?
+          AND a.state = 'unknown' AND a.resolution IS NULL`,
+      limitId,
+      tag,
+      since,
+    )!;
     return denied(
       limitId,
       'limit',
       'Capacity returns as earlier calls leave the window.',
-      `the limit of ${max} ${unit} in ${window} has no room for it. The oldest call that counts leaves the window at ${leaves}`,
+      `the limit of ${max} ${unit} in ${window} has no room for it. The oldest call that counts leaves the window at ${leaves}${unknown === 0 ? '' : `. Calls with an unknown outcome among them: ${unknown as number}. To see and resolve them, run: mcpose-hold resolve --list`}`,
     );
   }
   if (askAbove !== undefined && passes(askAbove, total)) {

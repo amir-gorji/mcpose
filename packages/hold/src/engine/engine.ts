@@ -596,9 +596,11 @@ export class Engine {
         `The outcome of this call could not be recorded (action ${actionId}). It may have taken effect. Do not call it again; a person needs to check.`,
       );
     }
-    return settled.outcome === 'unknown'
-      ? unknownReply(observation, actionId)
-      : replyTo(observation);
+    if (settled.outcome !== 'unknown') return replyTo(observation);
+    this.#options.diagnose(
+      `the outcome of a call to ${quote(call.tool)} (action ${actionId}) is unknown: ${settled.detail}. When you know what happened, record it with: mcpose-hold resolve ${actionId} (--succeeded | --failed) --note <text>`,
+    );
+    return unknownReply(observation, actionId);
   }
 
   #settle(
