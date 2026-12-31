@@ -82,8 +82,9 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
 - When the process of a server that the wrapper started ends, the wrapper ends too, so the client can start both again.
 - Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
   `_meta` is removed from requests and results, and progress notifications still arrive.
-- Over stdio a message may have up to 10 MiB, the limit of the SDK.
-  A larger answer ends the connection to the server.
+- A message from the server may have up to 10 MiB, the limit of the SDK over stdio.
+  A call with a larger answer is recorded as `unknown`.
+  Over stdio such an answer also ends the connection to the server, and over HTTP the wrapper goes on.
 
 The policy must be the active one, and `wrap` exits with code 2 when it is not.
 A server command is started one extra time at the beginning, for a moment, to find out which protocol revision it speaks.

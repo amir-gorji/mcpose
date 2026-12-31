@@ -18,6 +18,8 @@ interface Received {
   headers: IncomingMessage['headers'];
   /** The JSON-RPC method, for a request that has a body. */
   method: string | undefined;
+  /** The JSON-RPC id, for one that wants an answer. */
+  id: unknown;
   session: string | undefined;
 }
 
@@ -121,12 +123,12 @@ export class HttpUpstream {
     for await (const chunk of incoming) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks).toString();
     const session = incoming.headers['mcp-session-id'] as string | undefined;
+    const { method, id } = (body ? JSON.parse(body) : {}) as Partial<Received>;
     const received: Received = {
       httpMethod: incoming.method!,
       headers: incoming.headers,
-      method: body
-        ? (JSON.parse(body) as { method?: string }).method
-        : undefined,
+      method,
+      id,
       session,
     };
     this.received.push(received);

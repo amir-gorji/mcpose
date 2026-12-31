@@ -111,6 +111,76 @@ describe('a dropped connection', () => {
   });
 });
 
+describe('an answer that is larger than over stdio', () => {
+  const MIB = 1024 * 1024;
+  /** Writes without an end, until the client has had enough. */
+  const flood =
+    (status: number, type: string, first = '') =>
+    (_: unknown, response: ServerResponse) => {
+      response.writeHead(status, { 'content-type': type });
+      response.write(first);
+      const more = () => {
+        while (!response.destroyed && response.write('x'.repeat(MIB)));
+      };
+      response.on('drain', more);
+      more();
+    };
+
+  describe.each(['legacy', 'modern'] as const)('in the %s era', (era) => {
+    it.each<[string, ReturnType<typeof flood>]>([
+      ['JSON', flood(200, 'application/json', '{"a":"')],
+      ['an event', flood(200, 'text/event-stream', 'data: ')],
+      [
+        'an event that could be asked for again',
+        flood(200, 'text/event-stream', 'id: 1\nretry: 1\ndata: \n\ndata: '),
+      ],
+      ['text', flood(200, 'text/plain')],
+      ['an error', flood(500, 'text/event-stream', '\n\n')],
+    ])('is not read as %s, and is a disconnect', async (_, instead) => {
+      const to = await connected(era);
+      server.next('tools/call', instead);
+      expect(await call(to)).toEqual({ seen: 'disconnect' });
+      expect(said.join()).toContain('more than 10 MiB');
+      // Neither the call nor its answer is asked for again.
+      await delay(50);
+      expect(server.count('tools/call')).toBe(1);
+      const again = server.received.filter(
+        ({ headers: arrived }) => arrived['last-event-id'] !== undefined,
+      );
+      expect(again).toEqual([]);
+      expect(await call(to)).toMatchObject(ok);
+    });
+
+    it('is one of more than 10 MiB, and not one just below', async () => {
+      const to = await connected(era);
+      server.text = 'x'.repeat(10 * MIB - 1_000);
+      expect(await call(to)).toMatchObject({
+        result: { content: [{ text: server.text }] },
+      });
+      server.text = 'x'.repeat(10 * MIB);
+      expect(await call(to)).toEqual({ seen: 'disconnect' });
+    });
+  });
+
+  it.each(['\n', '\r', '\r\n'])(
+    'is not the sum of the events before it, with %j as line break',
+    async (eol) => {
+      const to = await connected();
+      server.next('tools/call', ({ id }, response) => {
+        response.writeHead(200, { 'content-type': 'text/event-stream' });
+        for (let i = 0; i < 4; i++) {
+          response.write(`: ${'x'.repeat(4 * MIB)}${eol}${eol}`);
+        }
+        const answered = { jsonrpc: '2.0', id, result: ok.result };
+        response.write(`data: ${JSON.stringify(answered)}${eol}${eol}`);
+        // After a lone \r a parser waits for what comes next.
+        response.end(`: end${eol}`);
+      });
+      expect(await call(to)).toEqual(ok);
+    },
+  );
+});
+
 describe('a session that the server ended', () => {
   it('is replaced before a call is sent', async () => {
     const to = await connected('legacy', 0);

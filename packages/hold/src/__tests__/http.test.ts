@@ -105,6 +105,25 @@ it('a lost answer is unknown, and a server that is down got nothing', async () =
   ]);
 });
 
+it('an answer that is too large is unknown, and the wrapper goes on', async () => {
+  const server = await newServer();
+  const bench = newBench();
+  const { client, stderr } = await bench.open(['--url', server.url]);
+  server.text = 'x'.repeat(11 * 1024 * 1024);
+  const lost = await client.callTool(calling('change'));
+  expect(textOf(lost)).toContain('The outcome of this call is unknown');
+  server.text = 'ok';
+  expect((await client.callTool(calling('change'))).isError).toBeFalsy();
+  expect(server.effects).toBe(2);
+  expect(
+    bench.records('outcome').map(({ outcome, detail }) => [outcome, detail]),
+  ).toEqual([
+    ['unknown', 'disconnect'],
+    ['succeeded', undefined],
+  ]);
+  expect(stderr()).toContain('more than 10 MiB');
+});
+
 it('init sets up a server by its address, with the credential in a file', async () => {
   const server = await newServer();
   const bench = newBench();

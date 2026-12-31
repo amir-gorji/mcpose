@@ -316,6 +316,8 @@ The process that committed an intent writes its outcome before the deadline, bec
 - No process settles another process's intent before its deadline, so two wrappers on one ledger cannot contradict each other.
 - Over HTTP, a connection that could not be opened means `failed`, and one that was lost after the request, or an HTTP error, means `unknown`.
   The wrapper goes on, because the upstream can come back.
+- An answer over HTTP has the size limit that the SDK sets over stdio, 10 MiB for one message.
+  A larger one is not read to its end and not asked for again, and the call is `unknown`.
 - An upstream over HTTP can end its session at any time.
   The wrapper checks a session that was silent for 5 seconds before it sends a call, and opens a new one when it is gone.
   A call that met an ended session is `unknown` and is not sent again: an HTTP status can come from anything on the way, so it is no proof that nothing ran.

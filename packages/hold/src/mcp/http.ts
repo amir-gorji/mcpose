@@ -1,8 +1,10 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   type JSONRPCMessage,
   ProtocolError,
   SdkError,
   SdkHttpError,
+  STDIO_DEFAULT_MAX_BUFFER_SIZE,
   StreamableHTTPClientTransport,
   type Transport,
 } from '@modelcontextprotocol/client';
@@ -16,8 +18,15 @@ const REMOVED = '[credential removed]';
 const CHECK_SESSION_AFTER_MS = 5_000;
 const END_SESSION_TIMEOUT_MS = 2_000;
 
+/** One message may have as many bytes as over stdio, where the SDK counts. */
+const MAX_MESSAGE_BYTES = STDIO_DEFAULT_MAX_BUFFER_SIZE;
+
 /** Marks the end of a response that did not hold the answer. */
 const LOST = Object.freeze({});
+
+class TooLarge extends Error {
+  override name = 'TooLarge';
+}
 
 export interface HttpServer {
   readonly url: URL;
@@ -36,14 +45,7 @@ export function httpRoute(
 ): Route {
   const secrets = secretsIn(Object.values(headers));
   return {
-    newTransport: () =>
-      guarded(
-        new StreamableHTTPClientTransport(url, {
-          // A redirect comes back as an error, so the headers go nowhere else.
-          requestInit: { headers, redirect: 'manual' },
-        }),
-        secrets,
-      ),
+    newTransport: () => guardedTransport({ url, headers }, secrets),
     observe(error) {
       if (ProtocolError.isInstance(error)) {
         return error.data === LOST ? { seen: 'disconnect' } : observe(error);
@@ -80,14 +82,33 @@ function secretsIn(values: string[]): string[] {
 }
 
 /**
- * The same transport, except for two things. A message that arrives holds no
- * secret, and a request whose response ends without an answer fails at once
- * instead of waiting for its timeout.
+ * The transport of the SDK, except for three things. A message that arrives
+ * holds no secret, a request whose response ends without an answer fails at
+ * once instead of waiting for its timeout, and so does one whose answer is
+ * too large.
  */
-function guarded(
-  transport: StreamableHTTPClientTransport,
+function guardedTransport(
+  { url, headers }: HttpServer,
   secrets: string[],
 ): Transport {
+  /**
+   * Gives up the request that a response belongs to. The SDK does not say
+   * which one that is, and it can open a second response for a request.
+   */
+  const current = new AsyncLocalStorage<(() => void) | undefined>();
+  const transport = new StreamableHTTPClientTransport(url, {
+    // A redirect comes back as an error, so the headers go nowhere else.
+    requestInit: { headers, redirect: 'manual' },
+    async fetch(input, init) {
+      const giveUp = current.getStore();
+      // Any other response is read as a whole, whatever type it has.
+      const mayStream = giveUp !== undefined || init?.method === 'GET';
+      return limited(await fetch(input, init), mayStream, (error) => {
+        transport.onerror?.(error);
+        giveUp?.();
+      });
+    },
+  });
   const waiting = new Set<unknown>();
   let receive: Transport['onmessage'];
   Object.defineProperty(transport, 'onmessage', {
@@ -105,25 +126,94 @@ function guarded(
   const send = transport.send.bind(transport);
   transport.send = (message, options) => {
     if (!('method' in message && 'id' in message)) {
-      return send(message, options);
+      return current.run(undefined, () => send(message, options));
     }
     const { id } = message;
     waiting.add(id);
-    return send(message, {
-      ...options,
-      onRequestStreamEnd() {
-        options?.onRequestStreamEnd?.();
-        if (!waiting.has(id)) return;
-        receive?.({
-          jsonrpc: '2.0',
-          id,
-          error: { code: -32000, message: 'No answer came.', data: LOST },
-        });
-      },
-    });
+    const lose = () => {
+      if (!waiting.has(id)) return;
+      receive?.({
+        jsonrpc: '2.0',
+        id,
+        error: { code: -32000, message: 'No answer came.', data: LOST },
+      });
+    };
+    // Aborted so that the SDK does not ask for the same answer again.
+    const given = new AbortController();
+    const signals = [given.signal, options?.requestSignal];
+    const giveUp = () => {
+      lose();
+      given.abort();
+    };
+    return current.run(giveUp, () =>
+      send(message, {
+        ...options,
+        requestSignal: AbortSignal.any(signals.filter((one) => !!one)),
+        onRequestStreamEnd() {
+          options?.onRequestStreamEnd?.();
+          lose();
+        },
+      }),
+    );
   };
   return transport;
 }
+
+/**
+ * The same response, which breaks off when a message in it is too large. Each
+ * event of a stream is a message of its own, and any other body is one.
+ */
+function limited(
+  response: Response,
+  mayStream: boolean,
+  onTooLarge: (error: Error) => void,
+): Response {
+  const { body, headers, status, statusText } = response;
+  if (body === null) return response;
+  const [type = ''] = (headers.get('content-type') ?? '').split(';');
+  const isStream =
+    mayStream &&
+    status === 200 &&
+    type.trim().toLowerCase() === 'text/event-stream';
+
+  let size = 0;
+  let lineLength = 0;
+  let previous = 0;
+  const count = (byte: number) => {
+    size++;
+    const isBreak = byte === LF || byte === CR;
+    // A line break can be both of them, and then the second adds no line.
+    if (isBreak && !(byte === LF && previous === CR)) {
+      // An empty line ends an event.
+      if (lineLength === 0) size = 0;
+      lineLength = 0;
+    } else if (!isBreak) {
+      lineLength++;
+    }
+    previous = byte;
+  };
+  const counted = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      if (!isStream) size += chunk.length;
+      for (let i = 0; isStream && i < chunk.length; i++) {
+        count(chunk[i]!);
+        if (size > MAX_MESSAGE_BYTES) break;
+      }
+      if (size <= MAX_MESSAGE_BYTES) return controller.enqueue(chunk);
+      const error = new TooLarge();
+      onTooLarge(error);
+      controller.error(error);
+    },
+  });
+  return new Response(body.pipeThrough(counted), {
+    status,
+    statusText,
+    headers,
+  });
+}
+
+const LF = 10;
+const CR = 13;
 
 /**
  * Replaces the secrets in every string of a message, keys included. It changes
@@ -181,6 +271,9 @@ function networkCode(error: unknown): string | undefined {
  * the request or a part of it.
  */
 function describe(error: unknown): string {
+  if (error instanceof TooLarge) {
+    return `it sent an answer of more than ${MAX_MESSAGE_BYTES / 1024 ** 2} MiB, which is not read`;
+  }
   if (SdkHttpError.isInstance(error)) {
     const { status } = error;
     const hint =
