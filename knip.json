@@ -42,12 +42,13 @@
       "project": ["src/**/*.ts"]
     },
     "packages/hold": {
-      "entry": ["src/index.ts", "src/cli.ts", "scripts/test.mjs"],
-      "project": ["src/**/*.ts", "scripts/**/*.mjs"],
-      "ignoreDependencies": [
-        "@modelcontextprotocol/client",
-        "@modelcontextprotocol/server"
-      ]
+      "entry": [
+        "src/index.ts",
+        "src/cli.ts",
+        "scripts/test.mjs",
+        "evidence/upstream/server.ts"
+      ],
+      "project": ["src/**/*.ts", "scripts/**/*.mjs", "evidence/**/*.ts"]
     },
     "examples": {
       "project": ["**/*.ts"]
