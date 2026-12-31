@@ -1,0 +1,74 @@
+// Runs every case and writes the scorecard. See cases/README.md.
+//
+//   pnpm --filter @mcpose/hold scorecard
+//   pnpm --filter @mcpose/hold scorecard --name <name> [--refusal <regexp>]
+//     --out <file> -- <command> {upstream}
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { caseGroups, loadGroup } from './cases.ts';
+import { type CaseResult, runCase } from './runner.ts';
+import {
+  hasFailed,
+  provenanceOf,
+  render,
+  scorecardOf,
+  scorecardPath,
+  writeScorecard,
+} from './scorecard.ts';
+import {
+  type BuiltSubject,
+  buildHold,
+  commandSubject,
+  packageVersion,
+} from './subjects.ts';
+
+const REPOSITORY = join(import.meta.dirname, '..', '..', '..');
+
+const { values, positionals: command } = parseArgs({
+  // pnpm passes on the first `--` that is meant for itself.
+  args: process.argv.slice(process.argv[2] === '--' ? 3 : 2),
+  allowPositionals: true,
+  options: {
+    name: { type: 'string' },
+    refusal: { type: 'string' },
+    out: { type: 'string' },
+  },
+});
+const isOther = command.length > 0;
+if (isOther !== (values.name !== undefined) || (isOther && !values.out)) {
+  throw new Error('another subject needs --name, --out and its command');
+}
+
+const version = packageVersion();
+const provenance = provenanceOf(REPOSITORY);
+const { subject, remove }: BuiltSubject = isOther
+  ? {
+      subject: commandSubject(
+        values.name!,
+        command,
+        values.refusal === undefined ? undefined : new RegExp(values.refusal),
+      ),
+      remove: () => {},
+    }
+  : buildHold();
+
+const results: CaseResult[] = [];
+try {
+  for (const test of caseGroups().flatMap((group) => loadGroup(group))) {
+    results.push(await runCase(test, subject));
+  }
+} finally {
+  remove();
+}
+// The sources must still be the ones that the scorecard names.
+if (JSON.stringify(provenanceOf(REPOSITORY)) !== JSON.stringify(provenance)) {
+  throw new Error('no scorecard is written: the repository changed meanwhile');
+}
+
+const card = scorecardOf({ subject, version, results, provenance });
+const path = values.out
+  ? resolve(process.env['INIT_CWD'] ?? '', values.out)
+  : scorecardPath(REPOSITORY, version);
+writeScorecard(path, card);
+process.stdout.write(`${render(card)}\nwritten to ${path}\n`);
+process.exitCode = hasFailed(card) ? 1 : 0;
