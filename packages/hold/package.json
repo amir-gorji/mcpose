@@ -46,6 +46,7 @@
     "build": "tsc -p tsconfig.build.json",
     "ts:ci": "tsc --noEmit",
     "test": "node ./scripts/test.mjs",
+    "scorecard": "node --experimental-strip-types --disable-warning=ExperimentalWarning ./evidence/run.ts",
     "prepublishOnly": "pnpm run ts:ci && pnpm run test && pnpm run build"
   },
   "engines": {
