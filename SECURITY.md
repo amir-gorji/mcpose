@@ -42,6 +42,7 @@ In scope:
 - The deny-by-default policy engine (`@mcpose/policy`).
 - The fail-closed consent gate (`@mcpose/consent`).
 - The detectors, result redaction, and egress guard (`@mcpose/dlp`), including a way to bypass the guard's destination matching or a value of a documented kind that the detectors miss.
+  The [package README](./packages/dlp/README.md#what-it-protects-and-what-it-does-not) lists the limits that are already known.
 - The OpenTelemetry span adapter (`@mcpose/otel`).
 - The Redis and Postgres event stores and session registries (`@mcpose/store-redis`, `@mcpose/store-postgres`).
 
