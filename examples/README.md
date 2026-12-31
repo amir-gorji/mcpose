@@ -35,7 +35,7 @@ Only `first-run` builds the packages for you, so run `pnpm build` once before th
 
 ```bash
 pnpm build
-pnpm --filter mcpose-examples governance-proxy        # no upstream needed, stops on Ctrl+C
+pnpm --filter mcpose-examples governance-proxy        # no upstream needed, prints its routing table and exits
 pnpm --filter mcpose-examples pii-redaction-audit     # needs an upstream MCP server
 pnpm --filter mcpose-examples oauth-upstream-client   # needs an OAuth-capable upstream
 ```
