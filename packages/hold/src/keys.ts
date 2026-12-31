@@ -27,6 +27,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { hmacHex, LABEL_KEYID, subkeyLabel } from './digest.js';
+import { syncDirectory } from './directory.js';
 
 const SECRET_BYTES = 32;
 const SECRET_VARIABLE = 'MCPOSE_HOLD_SECRET_FILE';
@@ -325,16 +326,6 @@ function writeDurably(
 }
 
 /** Makes the names in a directory durable. Windows cannot open one. */
-function syncDirectory(path: string): void {
-  if (process.platform === 'win32') return;
-  const fd = openSync(path, 'r');
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 /** Whether the name is taken, by a dangling symbolic link too. */
 function exists(path: string): boolean {
   return lstatSync(path, { throwIfNoEntry: false }) !== undefined;

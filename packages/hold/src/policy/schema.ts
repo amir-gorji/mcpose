@@ -196,6 +196,12 @@ function shape(
   };
 }
 
+/**
+ * The longest name that a record may hold, in UTF-16 units. A verifier rejects
+ * a record over a fixed size, so a name must not be able to reach it.
+ */
+export const MAX_NAME_LENGTH = 256;
+
 /** An object with one entry per name, and an optional note. */
 function entries(entry: Check, checkName?: (path: Path, name: string) => void) {
   return ((path, value) => {
@@ -205,6 +211,13 @@ function entries(entry: Check, checkName?: (path: Path, name: string) => void) {
       const at = [...path, name];
       if (name === '') {
         fail(at, 'has an empty name', 'It would never apply to anything.');
+      }
+      if (name.length > MAX_NAME_LENGTH) {
+        fail(
+          [...path, `${name.slice(0, 80)}...`],
+          `has a name longer than ${MAX_NAME_LENGTH} characters`,
+          'No record could hold it, so it would never apply to anything.',
+        );
       }
       checkName?.(at, name);
       entry(at, item);
@@ -228,6 +241,13 @@ function text(consequence: string): Check {
   return (path, value) => {
     if (typeof value !== 'string' || value === '') {
       fail(path, `is ${show(value)}, and it must be a name`, consequence);
+    }
+    if (value.length > MAX_NAME_LENGTH) {
+      fail(
+        path,
+        `is ${show(value)}, and a name has at most ${MAX_NAME_LENGTH} characters`,
+        'No record could hold it.',
+      );
     }
   };
 }

@@ -174,7 +174,7 @@ describe('createKeys in other processes', () => {
     const js = join(root, 'js');
     mkdirSync(js);
     writeFileSync(join(js, 'package.json'), '{"type":"module"}');
-    for (const name of ['keys', 'digest']) {
+    for (const name of ['keys', 'digest', 'directory']) {
       const source = readFileSync(
         join(import.meta.dirname, '..', `${name}.ts`),
         'utf8',

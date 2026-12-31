@@ -645,6 +645,18 @@ describe('the policy loader refuses', () => {
     },
   );
 
+  it('a name that is too long for a record', () => {
+    const name = 'n'.repeat(257);
+    for (const path of [['identity'], ['upstream']]) {
+      expect(refusal(changed(path, name))).toContain('at most 256 characters');
+    }
+    const rule = { effect: 'read', decision: 'allow' };
+    expect(refusal(changed(['tools', name], rule))).toContain(
+      'longer than 256 characters',
+    );
+    parsePolicy(changed(['tools', name.slice(1)], rule));
+  });
+
   it('without repeating a value that can be a secret', () => {
     const secret = 'tok-3f9a';
     for (const text of [
