@@ -20,6 +20,8 @@
 ### Changed
 
 - **Documentation**: the example to start with is `first-run`, which makes real calls with the policy off and on, verifies the audit trail, and shows an edited one fail (#341).
+- **Documentation**: the README opens with the known limits of 3.x, claims only what a test shows, and teaches `allowedTools` first.
+  `docs/claims.md` names the tests behind each claim, and the core README lists what the proxy does and does not relay (#342).
 - **Documentation**: the README and package READMEs describe mcpose as an audit, policy, and control plane for MCP, with response redaction as one worked example (#314).
 - **`mcpose`, `@mcpose/audit`**: an error that arrives from a backend is recorded as `outcome: 'error'`, with its name and message, even when its data carries a `rejectionReason`.
   It used to be recorded as a rejection by this proxy, and with `includeRejections: false` not at all.

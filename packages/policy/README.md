@@ -33,7 +33,7 @@ The engine implements [ADR-0017](https://github.com/amir-gorji/mcpose/blob/main/
 ## When to reach for it
 
 Reach for it when "which caller may call which tool" is a question your proxy should answer, rather than each backend answering it differently.
-`hiddenTools` decides what a caller can *see* and `resolveIdentity` decides *who they are*; this package is the missing third piece, deciding what they may *do*.
+`allowedTools` decides which tools *exist* for the client and `resolveIdentity` decides *who they are*; this package is the missing third piece, deciding what they may *do*.
 
 Skip it if every caller is equally trusted.
 Turning the engine on is opt-in, because it is ordinary middleware, so deny-by-default costs nothing until you wire it in.
@@ -76,11 +76,16 @@ await startHttpProxy(
   await createBackendClient({ command: 'node', args: ['./bank-server.js'] }),
   {
     name: 'bank-proxy',
+    // The tools that exist for the client. The rules decide who may call them.
+    allowedTools: ['get_balance', 'ssn_lookup', 'wire_funds'],
     toolMiddleware: [policy.middleware],
     promptMiddleware: [policy.promptMiddleware],
   },
   {
     resolveIdentity: async (req) => verifyJwt(req.headers.authorization),
+    // On every later request: the token is still valid and names the same caller.
+    validateSession: async (req, { identity }) =>
+      (await verifyJwt(req.headers.authorization)).sub === identity?.sub,
     // Release the session's budget counter when the session ends.
     onSessionClosed: (sessionId) => policy.evictSession(sessionId),
   },
@@ -255,7 +260,10 @@ In a mesh the name a rule must list is the namespaced one the client sees, `<bac
 - **No remote policy decision point.** Evaluation is local and synchronous, by design.
 - **No monetary cost model.** `budget` counts calls, not dollars or tokens.
 - **No persistence.** Budget counters are per-process and per-instance.
-- **No consent gating.** `CONSENT_MISSING` stays unowned.
+- **No rules on arguments.** A rule matches roles and names, so it cannot tell two calls of one tool apart.
+- **No approval step.** A call is allowed or denied, and nothing waits for a person.
+- **No cover for resource reads.** The two middlewares gate tool calls and prompt fetches.
+- **No consent gating.** That is [`@mcpose/consent`](https://www.npmjs.com/package/@mcpose/consent).
 - **It is not the audit trail.** Compose `@mcpose/audit` outside this middleware to get a record of what was denied.
 
 ## Documentation

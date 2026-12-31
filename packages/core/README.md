@@ -10,7 +10,8 @@
 
 mcpose sits between a **client** (an LLM or agent) and one or more **upstream** MCP servers, and runs tool calls, prompt fetches, resource reads, and `list_tools` through **pipelines** of composable middleware.
 It resolves who is calling, reads the delegation chain, filters what the client can see, and gives every control you add one place to run.
-It is a transparent proxy: the client talks to mcpose exactly as it would talk to the upstream, and the upstream server does not change.
+The client sees an MCP server, the upstream sees an MCP client, and the upstream server does not change.
+Not everything that MCP defines passes through; see [What the proxy relays](#what-the-proxy-relays).
 
 This is the core package, and the other controls plug into it:
 
@@ -29,7 +30,11 @@ This is the core package, and the other controls plug into it:
 - [Serving over HTTP/SSE](#serving-over-httpsse)
   - [Surviving a restart](#surviving-a-restart)
 - [Protocol revisions](#protocol-revisions)
+- [What the proxy relays](#what-the-proxy-relays)
 - [Core concepts](#core-concepts)
+- [Writing middleware](#writing-middleware)
+  - [Rewriting the tool list](#rewriting-the-tool-list)
+  - [Transforming results](#transforming-results)
 - [API surface](#api-surface)
   - [Backend config (`BackendConfig`)](#backend-config-backendconfig)
   - [Proxy options (`ProxyOptions`)](#proxy-options-proxyoptions)
@@ -54,7 +59,7 @@ mcpose earns its keep when the concern is cross-cutting, the server is not yours
 
 ## Features
 
-- **Transparent proxy**: wrap any upstream MCP server without modifying it.
+- **No change to the upstream**: put a proxy for its tools, prompts, and resources in front of an MCP server without modifying it.
 - **Composable middleware pipeline** with a predictable onion model: each layer runs before *and* after the layers inside it.
 - **Per-session identity resolution**: resolve a caller once, then read the same `Identity` from every request in the session.
 - **Delegation chains**: read the chain of agents that handed the request off, reject a malformed or looping one, and forward it to the upstream.
@@ -95,10 +100,15 @@ const loggingMW: ToolMiddleware = async (req, next) => {
 };
 
 // 3. Start the proxy on stdio.
-await startProxy(backend, { name: 'my-proxy', toolMiddleware: [loggingMW] });
+await startProxy(backend, {
+  name: 'my-proxy',
+  allowedTools: ['search', 'get_issue'], // every other tool is hidden; [] allows nothing
+  toolMiddleware: [loggingMW],
+});
 ```
 
-Point your MCP client at this process instead of the upstream, and every tool call flows through `loggingMW`.
+Point your MCP client at this process instead of the upstream, and each call to an allowed tool runs through `loggingMW`.
+Without `allowedTools`, every tool that nobody hid is offered and forwarded; see [`ProxyOptions`](#proxy-options-proxyoptions).
 
 ## Serving over HTTP/SSE
 
@@ -113,7 +123,11 @@ const backend = await createBackendClient({ url: 'http://localhost:9000/mcp' });
 
 const server = await startHttpProxy(
   backend,
-  { name: 'my-proxy', toolMiddleware: [loggingMW] },
+  {
+    name: 'my-proxy',
+    allowedTools: ['search', 'get_issue'],
+    toolMiddleware: [loggingMW],
+  },
   {
     port: 3000,
     resolveIdentity: extractJwt, // stamped on every ProxyContext in the session
@@ -200,6 +214,25 @@ The tests named below are in [`startHttpProxy.protocolRevision.test.ts`](https:/
 - **The move to the second SDK major is not decided.**
   Whether and how the engine moves is decided after users have tried the experimental `@mcpose/hold` package (ADR-0028).
 
+## What the proxy relays
+
+| MCP feature | Relayed |
+|---|---|
+| `tools/list`, `tools/call` | Yes, through `listToolsMiddleware` and `toolMiddleware`. |
+| `prompts/list`, `prompts/get` | Yes, `prompts/get` through `promptMiddleware` and `prompts/list` as it is. |
+| `resources/list`, `resources/read` | Yes, `resources/read` through `resourceMiddleware`. |
+| List-changed notifications for tools, prompts, and resources | Yes, when the upstream supports them. |
+| Progress and cancellation of a tool, prompt, or resource request | Yes. |
+| `resources/templates/list`, `resources/subscribe`, resource-updated notifications | No. |
+| `completion/complete` | No. |
+| `logging/setLevel` and log message notifications | No. |
+| `tasks/*` | No. |
+| Requests from the upstream to the client: sampling, elicitation, roots | No. |
+| The `instructions` that an upstream sends with `initialize` | No. |
+
+The proxy does not advertise a capability that it does not relay, so a client is not offered one, and an upstream that needs one from the client is told that it is not there.
+Request `_meta` and top-level result `_meta` are [stripped by default](#proxy-options-proxyoptions).
+
 ## Core concepts
 
 - **Middleware**: a single function `(req, next, ctx) => Promise<result>`.
@@ -211,6 +244,58 @@ The tests named below are in [`startHttpProxy.protocolRevision.test.ts`](https:/
   Note that `compose()` uses the opposite, outermost-first convention, so the two are not interchangeable.
   See [ADR-0002](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0002-proxy-options-array-response-processing-order.md).
 - **ProxyContext**: per-request metadata threaded through the pipeline: `requestId`, `transport`, `sessionId`, the resolved `identity`, the `delegatedFrom` delegation chain, and the `proxy` instance identity.
+
+## Writing middleware
+
+### Rewriting the tool list
+
+Reshape the tool catalog that the client sees without touching the upstream:
+
+```ts
+import type { ListToolsMiddleware } from 'mcpose';
+
+const enrichDescriptions: ListToolsMiddleware = async (req, next) => {
+  const result = await next(req);
+  return {
+    ...result,
+    tools: result.tools.map((tool) =>
+      tool.name === 'search'
+        ? { ...tool, description: `${tool.description ?? ''} (orders of the last 90 days)` }
+        : tool,
+    ),
+  };
+};
+```
+
+`allowedTools` and `hiddenTools` are applied again after this middleware, so it cannot add back a hidden tool.
+To strip URLs and configured patterns from descriptions, use the shipped sanitizer, last in the array:
+
+```ts
+listToolsMiddleware: [sanitizeToolDescriptions({ patterns: ['acme-corp'] })],
+```
+
+### Transforming results
+
+`mapToolResult` requires a handler for each payload channel of a tool result, so a channel cannot be forgotten:
+
+```ts
+import { mapToolResult } from 'mcpose';
+import type { ToolMiddleware } from 'mcpose';
+
+const scrub = (text: string) => text.replace(/\b\d{9}\b/g, '[REDACTED]');
+
+const scrubMW: ToolMiddleware = async (req, next) =>
+  mapToolResult(await next(req), {
+    onText: (block) => ({ ...block, text: scrub(block.text) }),
+    onOther: () => null, // drop images, audio, and resources that cannot be scrubbed
+    onStructured: (structured) => JSON.parse(scrub(JSON.stringify(structured))),
+  });
+```
+
+Put it before audit in `toolMiddleware`, so that audit records the scrubbed response.
+Audit still records the request arguments as the client sent them, so classify a tool whose arguments can carry personal data as `high`.
+For personal data and secrets, [`@mcpose/dlp`](https://www.npmjs.com/package/@mcpose/dlp) ships maintained detectors and this middleware ready-made.
+[`pii-redaction-audit.ts`](https://github.com/amir-gorji/mcpose/blob/main/examples/pii-redaction-audit.ts) is a full proxy built this way.
 
 ## API surface
 
@@ -281,7 +366,7 @@ await startProxy(
     crm: await createBackendClient({ url: 'https://crm.internal/mcp' }),
     docs: await createBackendClient({ command: 'node', args: ['./docs-server.mjs'] }),
   },
-  { name: 'my-proxy', hiddenTools: ['crm__delete_account'] },
+  { name: 'my-proxy', allowedTools: ['crm__lookup', 'docs__search'] },
 );
 ```
 
@@ -571,9 +656,6 @@ For the outbound direction, `outboundDelegationChain(context)` returns the oldes
 Core attaches it to every call it forwards to a backend, so the backend sees the chain the proxy can vouch for and never the caller's own copy, which the strip removed.
 A local tool handler calls out through your code, so your host attaches it: for an outbound MCP call, `serializeDelegationChain(outboundDelegationChain(context))` placed at `_meta[DELEGATION_META_KEY]` is exactly what core sends.
 The serializer drops `roles` and `claims` too, so a chain never leaves this proxy carrying privileges.
-
-Loop detection and the `@mcpose/testing` continuity assertion follow in [#125](https://github.com/amir-gorji/mcpose/issues/125) and [#126](https://github.com/amir-gorji/mcpose/issues/126).
-
 ### Rejection reasons
 
 Every blocked call embeds a `RejectionReason` in the MCP error `data` field.
@@ -598,7 +680,7 @@ type RejectionReason =
   | 'BACKEND_UNROUTABLE'    // mesh mode: the name or URI prefix names no configured backend
   | 'POLICY_DENIED'         // @mcpose/policy: a rule denied, or no rule allowed
   | 'IDENTITY_UNRESOLVED'   // identity could not be established
-  | 'CONSENT_MISSING'       // v3: GDPR/CCPA consent gate blocked the call
+  | 'CONSENT_MISSING'       // @mcpose/consent: the consent gate blocked the call
   | 'SENSITIVITY_BLOCKED'   // @mcpose/policy: a sensitivity-tier rule blocked the call
   | 'DELEGATION_INVALID'    // the presented delegation chain is malformed
   | 'BUDGET_EXCEEDED'       // @mcpose/policy: the per-session call budget is exhausted
@@ -609,7 +691,7 @@ type RejectionReason =
 </details>
 
 `POLICY_DENIED`, `SENSITIVITY_BLOCKED`, and `BUDGET_EXCEEDED` are emitted by [`@mcpose/policy`](https://www.npmjs.com/package/@mcpose/policy), which is also the first emitter of `IDENTITY_UNRESOLVED` without owning it ([ADR-0017](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0017-policy-engine-contract.md)).
-The values still marked v3 are reserved: the union is declared ahead of the middleware that will emit them so that `error.data` consumers written today keep compiling.
+`CONSENT_MISSING` is emitted by [`@mcpose/consent`](https://www.npmjs.com/package/@mcpose/consent).
 
 ### Test helpers: `mcpose/testing`
 
