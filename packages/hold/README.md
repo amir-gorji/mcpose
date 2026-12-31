@@ -2,7 +2,7 @@
 
 **Experimental. Nothing is enforced yet.**
 
-This package is a scaffold: the `mcpose-hold` command prints its version and its help, and does nothing else.
+The `mcpose-hold` command can check a policy file and record it as the active one, and does nothing else yet.
 Do not rely on it to stop, hold, or record a call.
 
 ## What it will do
@@ -24,9 +24,46 @@ The work is tracked in [issue #325](https://github.com/amir-gorji/mcpose/issues/
 
 Versions 0.x are experimental: anything may change between releases, the format of the trail included.
 
+## Policy
+
+The policy is one JSON file, `policy.json` in the state directory.
+It is closed by default and lists only what is open: a tool that it does not name is denied, also one that the server adds later.
+
+```json
+{
+  "version": 1,
+  "mode": "enforce",
+  "identity": "ops-agent",
+  "upstream": "infra",
+  "tools": {
+    "volume_list": { "effect": "read", "decision": "allow" },
+    "volume_delete": { "effect": "change", "decision": "ask" }
+  },
+  "approvers": {
+    "dana": { "tokenSha256": "<SHA-256 of a random token, in hex>" }
+  }
+}
+```
+
+- `effect` is `read` or `change`, and `decision` is `allow`, `ask` or `deny`.
+- `defaults.undeclared` is what happens to a tool that the file does not name.
+  It is `deny` when left out, and `ask` is the only other value.
+- There are no wildcards and no "everything except" rules.
+- A `note` string is allowed on every object and changes no decision.
+- Every key, with its default, and every case that the loader refuses is in the [design document](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/design.md), section "Policy file".
+
+| Command | What it does |
+|---|---|
+| `mcpose-hold policy activate --check` | Validates the file and changes nothing |
+| `mcpose-hold policy activate` | Validates the file, records it in the ledger as the active policy, and voids every pending hold |
+
+Both read the state directory that `--state <dir>` names, by default `$XDG_STATE_HOME/mcpose-hold` or `~/.local/state/mcpose-hold`.
+Activation needs keys and a ledger, which no command creates yet.
+The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong command line, policy or key file, and 70 when the ledger fails during the write.
+
 ## Keys
 
-No command creates or reads keys yet; this is the layout that the commands will use.
+No command creates keys yet; this is the layout that the commands will use.
 
 | File in the state directory | Content | Mode |
 |---|---|---|
@@ -45,7 +82,7 @@ No command creates or reads keys yet; this is the layout that the commands will 
 
 ## Ledger
 
-No command creates or reads a ledger yet; this is the layout that the commands will use.
+No command creates a ledger yet; this is the layout that the commands will use.
 
 | File in the state directory | Content | Mode |
 |---|---|---|

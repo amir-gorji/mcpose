@@ -604,6 +604,8 @@ It is printed to the terminal and sent nowhere.
 
 JSON, validated on load, with no comments and no expressions.
 A `note` string is allowed on every object and has no effect on any decision.
+Under `tools`, `limits` and `approvers`, a string named `note` is a note, and an object named `note` is an entry with that name.
+The scope of a limit is `{ "arg": "/customer" }` for one total per value, or `{ "identity": true }` for one total per identity.
 
 ```
 {
@@ -653,7 +655,16 @@ The loader refuses, with a message that explains the consequence:
 - `recovery: true` together with `limits`;
 - in `enforce` mode, a rule for a `change` tool with `decision: "ask"` that no approver could ever answer: no approvers listed and `sameUser` set to refuse;
 - an approver id equal to `identity`;
-- a duration it cannot parse, or `holdWait` longer than `approvalTtl`.
+- a duration it cannot parse, or `holdWait` longer than `approvalTtl`;
+- text that JSON parsing would change without a word: a key that is there twice in one object, or a number that is not written in its plain, exact form;
+- `"undeclared": "ask"`, or an `askAbove`, that no approver could ever answer, for the same reason as a rule;
+- a tool name with a `*` in it, a pointer with a `*` as a key, or an empty name, because there are no wildcards and the entry would match less than it seems to;
+- an empty or repeating list in a rule, or a rule that names an approver who is not listed;
+- an approver id that starts with `os:`, which is how the trail writes an operator, or two approvers with one token;
+- a limit that no tool uses, a limit on a tool that is an allowed `read` (it is sent without a reservation), or a `max` or `askAbove` with more decimals than the quantity;
+- a zero `window`, `approvalTtl` or `upstreamTimeout`, or a `holdWait` or `upstreamTimeout` longer than a Node.js timer can hold (24 days).
+
+A message names the place as a JSON pointer, and leaves out a token hash or a webhook URL, which can be a secret put in the wrong place.
 
 Activation is explicit.
 `policy activate` validates the file, records a `policy` record with the new digest, and voids every pending hold.
