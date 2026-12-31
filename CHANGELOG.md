@@ -24,6 +24,10 @@
   It now throws at construction, as does an empty, blank, or non-string entry; `startHttpProxy` reports it at startup.
   A proxy that starts today and passes such a value, for example the `['']` that splitting an empty environment variable gives, no longer starts: leave the entry out.
   `undefined` still means an empty list (#395).
+- **`mcpose`**: stricter validation. A mesh backend key that ends in `_` throws at construction, and at startup in `startHttpProxy`, when its backend offers tools or prompts.
+  Their exposed names did not lead back to that backend: a call was refused, or went to the backend whose key lacks the underscore.
+  A proxy with such a key no longer starts: rename the key, which renames what the client sees.
+  A backend with resources only keeps such a key, because resource URIs are not affected (#396).
 - **Documentation**: the example to start with is `first-run`, which makes real calls with the policy off and on, verifies the audit trail, and shows an edited one fail (#341).
 - **Documentation**: the README opens with the known limits of 3.x, claims only what a test shows, and teaches `allowedTools` first.
   `docs/claims.md` names the tests behind each claim, and the core README lists what the proxy does and does not relay (#342).

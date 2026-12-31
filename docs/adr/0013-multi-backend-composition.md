@@ -10,6 +10,8 @@ A `Record<string, BackendClient>` is **mesh mode**: the record keys are **backen
 
 Backend keys are validated at `createProxyServer`: an empty record, an empty key, or a key containing `__` throws.
 Because a key can never contain the separator, the first `__` in an exposed name always splits key from upstream name, even when the upstream name contains one itself.
+That was not enough: a key ending in `_` puts three underscores in a row, and the first `__` then falls inside the key.
+Such a key throws as well since [#396](https://github.com/amir-gorji/mcpose/issues/396), unless its backend offers neither tools nor prompts, because the resource form of [ADR-0022](./0022-mesh-resources-under-the-mcpose-scheme.md) is split at a slash.
 
 **A tool call that does not route fails loudly.**
 An un-namespaced name, an unknown prefix, or a prefix naming a backend without a `tools` capability is rejected with `MethodNotFound` and the new `BACKEND_UNROUTABLE` rejection reason.

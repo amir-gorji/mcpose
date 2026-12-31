@@ -14,7 +14,7 @@ A composable middleware proxy for MCP servers, plus a suite of compliance packag
 
 **Mesh**: A proxy configured with a record of named upstreams instead of one, serving all of them through a single pipeline, session, and audit trail. The single-upstream shape stays a 1:1 proxy (ADR-0013). _Avoid_: "cluster", "federation", "multiplexer"
 
-**Backend key**: The record key naming one upstream of a mesh. An identifier (`[A-Za-z0-9][A-Za-z0-9._-]*`, never containing `__`) that forms the `<backendKey>__<name>` prefix and the `mcpose://<backendKey>/` URI prefix the client sees. Part of the proxy's public contract: renaming one renames every tool and every resource. _Avoid_: "backend id", "namespace" for the key itself
+**Backend key**: The record key naming one upstream of a mesh. An identifier (`[A-Za-z0-9][A-Za-z0-9._-]*`, never containing `__`, and not ending in `_` unless its backend offers resources only) that forms the `<backendKey>__<name>` prefix and the `mcpose://<backendKey>/` URI prefix the client sees. Part of the proxy's public contract: renaming one renames every tool and every resource. _Avoid_: "backend id", "namespace" for the key itself
 
 **Namespaced name**: The name a mesh exposes for an upstream tool or prompt, `<backendKey>__<name>`. Every `ProxyOptions` predicate, list, and middleware sees this name, never the upstream one. _Avoid_: "prefixed name", "qualified name"
 

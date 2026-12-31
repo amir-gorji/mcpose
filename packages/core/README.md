@@ -371,7 +371,8 @@ await startProxy(
 ```
 
 The record keys are **backend keys**, and a mesh exposes every upstream tool and prompt as `<backendKey>__<name>`: `crm__lookup`, `docs__search`.
-A key must be non-empty and must not itself contain `__`, so the first separator in an exposed name always splits key from upstream name, even for an upstream name that contains one.
+A key must be non-empty, must not itself contain `__`, and must not end in `_` when its backend offers tools or prompts.
+The first separator in an exposed name therefore always splits key from upstream name, even for an upstream name that contains one or starts with an underscore.
 An empty record or an invalid key throws at `createProxyServer` (and at `startHttpProxy`, before the first session).
 
 | Behaviour | Mesh mode |
@@ -388,7 +389,8 @@ An empty record or an invalid key throws at `createProxyServer` (and at `startHt
 
 Degradation covers runtime failures, not startup: every backend in the record must already be connected, and `createProxyServer` throws and names the key of one that is not, exactly as it does for a single unconnected backend.
 Without an `onTelemetry` sink a degraded mesh is invisible, so wire one when you run a mesh.
-Backend keys are identifiers (`[A-Za-z0-9][A-Za-z0-9._-]*`, never containing `__`), because a key is spliced into tool names and into the authority of a resource URI.
+Backend keys are identifiers (`[A-Za-z0-9][A-Za-z0-9._-]*`, never containing `__`, and not ending in `_`), because a key is spliced into tool names and into the authority of a resource URI.
+The one exception is a backend with resources only, whose key may end in `_`, because a resource URI is split at a slash.
 See [ADR-0013](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0013-multi-backend-composition.md) and [ADR-0022](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0022-mesh-resources-under-the-mcpose-scheme.md).
 
 ### Proxy options (`ProxyOptions`)
