@@ -95,7 +95,7 @@ export function canonicalArguments(value: unknown): string {
   );
 }
 
-export const CASES = join(import.meta.dirname, 'cases');
+const CASES = join(import.meta.dirname, 'cases');
 
 export const caseGroups = (dir = CASES): string[] =>
   readdirSync(dir, { withFileTypes: true })

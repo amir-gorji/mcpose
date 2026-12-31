@@ -28,7 +28,7 @@ export interface Setting {
   readonly now: () => number;
 }
 
-export interface Answer {
+interface Answer {
   readonly holdId: string;
   readonly decision: AnswerStep['step'];
   /** A named approver with the token of the policy, or the same user. */

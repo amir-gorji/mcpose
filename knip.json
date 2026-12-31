@@ -46,7 +46,6 @@
         "src/index.ts",
         "src/cli.ts",
         "scripts/test.mjs",
-        "evidence/run.ts",
         "evidence/stdio-proxy.ts",
         "evidence/upstream/server.ts",
         "src/__tests__/scripted-upstream.ts"
