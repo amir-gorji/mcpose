@@ -52,5 +52,6 @@ Waiting costs little for clients that speak both eras, because they negotiate do
 ## Consequences
 
 - A client that speaks only 2026-07-28 cannot use mcpose 3.x.
-- `@modelcontextprotocol/client` is an exact-pinned devDependency of `packages/core`, for the tests alone. No runtime or peer dependency changes.
+- `@modelcontextprotocol/client` is an exact-pinned devDependency of `packages/core`, for the tests alone.
+  No runtime or peer dependency changes.
 - An SDK update that starts to serve another revision fails the test `serves nothing newer than 2025-11-25`, which is the signal to revisit this record.
