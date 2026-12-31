@@ -427,7 +427,30 @@ keys/signing.pub     Ed25519 public key
 Tables: `records` (the chained trail), `action_keys` and `payloads` (the erasable side), and the state tables `actions`, `holds`, `reservations` and `meta`.
 State tables are updated in the same transaction as the record that explains them.
 
+| Table | Columns |
+|---|---|
+| `records` | `seq`, `body`, `h`, `m`, `seal` |
+| `action_keys` | `action_id`, `key` |
+| `payloads` | `action_id`, `part`, `body` |
+| `actions` | `action_id`, `state`, `resolution`, `mode`, `effect`, `upstream`, `tool`, `iss`, `sub`, `intent_key`, `policy_digest`, `definition_digest`, `writer`, `created_at`, `committed_at`, `deadline`, `settled_at`, `detail` |
+| `holds` | `hold_id`, `action_id`, `state`, `authorization_digest`, `rule_id`, `reason`, `opened_at`, `expires_at`, `waiting_until`, `approver`, `channel`, `decided_at` |
+| `reservations` | `action_id`, `limit_id`, `scope_tag`, `amount`, `decimals`, `committed_at`, `released` |
+| `meta` | `k`, `v` |
+
+Times in the state tables are milliseconds since the epoch.
+`amount` is a whole number written as text, scaled by `decimals`, so that a sum is exact at any size.
+`released` is a flag and not a deleted row, because a late answer can restore a reservation.
+The database and the checkpoint file are created with mode 0600, because payloads are in clear.
+
 - Every writing transaction is `BEGIN IMMEDIATE`, which serializes commits across processes on one host.
+- A writer that waits longer than 5 seconds for the lock gives up.
+  Nothing was recorded then, so the call does not run, and the process goes on.
+- After any other error on the ledger the process stops using it and exits, and it keeps the first error.
+  The transaction can be in the ledger all the same, when the error came at or after its commit.
+- A process stops writing when the ledger file it opened is no longer the one under that name.
+- The ledger accepts only the record kinds and fields of ADR-0026, so an argument cannot reach a record by mistake.
+- A process that dies right after a commit leaves that commit without a line in `checkpoints.jsonl`.
+  The line of the next commit covers it.
 - New intents are refused when free space falls below a reserve (default 64 MiB), so that outcomes, approvals and resolutions can still be written.
 - `wrap` runs an integrity check at start and refuses to start on a damaged ledger, with a message that names `ledger rotate`.
 - `ledger rotate` starts a new ledger whose genesis record links to the last verifiable head of the old one and records the operator's reason.
