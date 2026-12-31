@@ -135,11 +135,12 @@ export async function listen(
       connectionsCheckingInterval: 1_000,
     },
     (request, response) => {
-      handle(request).then(
-        (reply) => send(response, reply),
+      // Kept, because a request that was cut short has lost its socket.
+      const { socket } = request;
+      handle(request)
+        .then((reply) => send(response, reply))
         // The client went away, or sent far more than any answer takes.
-        () => request.destroy(),
-      );
+        .catch(() => socket.destroy());
     },
   );
   server.maxConnections = MAX_CONNECTIONS;
