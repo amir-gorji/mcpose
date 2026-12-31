@@ -239,7 +239,11 @@ export function reserve(
 }
 
 /** The longest duration that was ever given for this key, this one included. */
-function longestSoFar(tx: LedgerTransaction, key: string, ms: number): number {
+export function longestSoFar(
+  tx: LedgerTransaction,
+  key: string,
+  ms: number,
+): number {
   const known = Number(
     tx.get('SELECT v FROM meta WHERE k = ?', key)?.['v'] ?? 0,
   );

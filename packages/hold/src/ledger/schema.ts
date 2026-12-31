@@ -58,6 +58,7 @@ CREATE TABLE actions (
 ) STRICT;
 CREATE INDEX actions_by_intent ON actions (intent_key, committed_at);
 CREATE INDEX actions_by_state ON actions (state, deadline);
+CREATE INDEX actions_by_end ON actions (settled_at);
 
 CREATE TABLE holds (
   hold_id              TEXT PRIMARY KEY,

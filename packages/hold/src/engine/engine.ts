@@ -25,7 +25,7 @@ import {
   builtin,
   commit,
   type DecidedCall,
-  isInFlight,
+  inFlight,
   onCall,
   Outdated,
   type Refusal,
@@ -38,6 +38,7 @@ import { findHold, type Hold, openHold } from './hold.js';
 import { checkLimits } from './limits.js';
 import { classify, type Outcome } from './outcome.js';
 import { recordLateAnswer, settleOverdue, voidHold } from './recovery.js';
+import { repeatFriction } from './repeats.js';
 
 /** One call that a client proposes. */
 export interface Proposal {
@@ -436,18 +437,14 @@ export class Engine {
           return { refusal };
         };
         if (objection) return refusing(objection);
-        if (enforced && call.effect === 'change' && isInFlight(tx, call)) {
-          return refusing(builtin('in-progress'));
-        }
+        const same =
+          enforced && call.effect === 'change' ? inFlight(tx, call) : undefined;
+        if (same) return refusing(same);
 
-        // The totals cannot change before this transaction ends, so what is
-        // decided here holds for the reservation below.
-        const { opinions, reservations } = checkLimits(
-          tx,
-          call,
-          this.#limitSubkey,
-          now,
-        );
+        // Nothing that is read here can change before this transaction
+        // ends, so what is decided here holds for the commit below.
+        const limits = checkLimits(tx, call, this.#limitSubkey, now);
+        const opinions = [...limits.opinions, ...repeatFriction(tx, call, now)];
         call = weighedWith(proposed, opinions);
         const denial = opinions.find((opinion) => opinion.decision === 'deny');
         if (enforced && denial) return refusing(denial.refusal);
@@ -476,6 +473,12 @@ export class Engine {
           if (ended) return { ended };
           const open = hold ?? openHold(tx, call, actionId, { writer, now });
           if (!('holdId' in open)) return refusing(open);
+          const why = opinions.flatMap((opinion) =>
+            opinion.decision === 'ask' ? (opinion.forOperator ?? []) : [],
+          );
+          if (!hold && why.length > 0) {
+            forOperator = `a call to ${quote(call.tool)} is held (${open.holdId}): ${why.join('. ')}`;
+          }
           if (open.state === 'pending') {
             tx.run(
               'UPDATE holds SET waiting_until = ? WHERE hold_id = ?',
@@ -499,7 +502,7 @@ export class Engine {
             writer,
             now,
             approval,
-            reservations,
+            reservations: limits.reservations,
           });
           return {
             actionId: id,

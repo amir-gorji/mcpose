@@ -9,6 +9,7 @@ import {
   STOP_EPOCH,
 } from './digests.js';
 import { type Reservation, reserve } from './limits.js';
+import { forgetEnded } from './repeats.js';
 
 /** One call, with everything that its decision rests on. */
 export interface DecidedCall {
@@ -51,7 +52,10 @@ export type Opinion =
   | {
       readonly decision: 'ask';
       readonly ruleId: string;
+      /** What an approver is told. */
       readonly reason: string;
+      /** What the operator is told, with the way to clear it. */
+      readonly forOperator?: string;
     }
   | {
       readonly decision: 'deny';
@@ -109,13 +113,21 @@ export function assertUnchanged(
   }
 }
 
-/** Whether the same call was committed and has no outcome yet. */
-export function isInFlight(tx: LedgerTransaction, call: DecidedCall): boolean {
+/** Refuses a call when the same one was committed and has no outcome yet. */
+export function inFlight(
+  tx: LedgerTransaction,
+  call: DecidedCall,
+): Refusal | undefined {
   const row = tx.get(
-    "SELECT 1 FROM actions WHERE intent_key = ? AND state = 'committed' LIMIT 1",
+    "SELECT action_id, deadline FROM actions WHERE intent_key = ? AND state = 'committed' LIMIT 1",
     call.intentKey,
   );
-  return row !== undefined;
+  if (row === undefined) return undefined;
+  const until = new Date(row['deadline'] as number).toISOString();
+  return {
+    ...builtin('in-progress'),
+    forOperator: `the identical action ${row['action_id'] as string} has no outcome yet, and gets one by ${until} at the latest`,
+  };
 }
 
 /** The fields that every record about a call carries. */
@@ -223,6 +235,7 @@ export function commit(
         actionId,
       );
     if (used !== 2) throw new Error('the approval was used already');
+    forgetEnded(tx, current.policy, now);
     return deadline;
   }
   tx.run(
@@ -245,5 +258,6 @@ export function commit(
     now,
     deadline,
   );
+  forgetEnded(tx, current.policy, now);
   return deadline;
 }

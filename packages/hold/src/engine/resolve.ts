@@ -62,7 +62,8 @@ export function resolveUnknown(
       'SELECT state, resolution, mode, settled_at FROM actions WHERE action_id = ?',
       actionId,
     );
-    if (action === undefined) return { refused: 'there is no such action' };
+    if (action === undefined)
+      return { refused: 'there is no such action, or it ended some time ago' };
     if (action['state'] !== 'unknown') {
       const state =
         action['state'] === 'committed'
