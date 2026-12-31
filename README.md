@@ -155,6 +155,7 @@ A fintech identity package was considered and rejected; identity mapping is host
 
 - Node.js 20 or newer.
 - `@modelcontextprotocol/sdk` `^1.17.0`, a peer dependency you install yourself.
+- An MCP client that speaks revision 2025-11-25 or older, or can negotiate down to it; see [Protocol revisions](./packages/core/README.md#protocol-revisions).
 
 ```bash
 npm install mcpose @modelcontextprotocol/sdk

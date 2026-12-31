@@ -58,6 +58,7 @@
     "@modelcontextprotocol/sdk": "^1.17.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.0.0",

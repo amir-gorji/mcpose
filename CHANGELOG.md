@@ -13,6 +13,7 @@
 ### Changed
 
 - **Documentation**: the README and package READMEs describe mcpose as an audit, policy, and control plane for MCP, with response redaction as one worked example (#314).
+- **`mcpose`**: the README states which MCP protocol revisions 3.x speaks, and tests with a client of the second SDK major pin it. See ADR-0028 (#343).
 
 ## [3.1.0] - 2026-10-19
 
