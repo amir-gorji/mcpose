@@ -19,6 +19,9 @@ mcpose relays tools, prompts, and resources, and [does not relay everything else
 
 It is for teams that run MCP servers where someone will later ask who called what, whether they were allowed to, and how you can prove it.
 
+**Here for data-leak prevention?**
+Start with [a test in which a leaking tool call is refused before the server is reached](./packages/dlp/src/__tests__/tool-level.test.ts), the [benchmark results and how to repeat them](#data-leak-prevention-claims-and-benchmark), and [what the detectors do not catch](./packages/dlp/README.md#what-it-protects-and-what-it-does-not).
+
 See it refuse a call, and see an edited audit trail fail verification, with no upstream server and no configuration:
 
 ```bash
