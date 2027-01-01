@@ -41,6 +41,17 @@ export function latinJson(json: string): string {
   });
 }
 
+/**
+ * Text for a terminal, whoever wrote it. Lines stay lines, and every other
+ * character that is not printable ASCII or a common Latin letter becomes a
+ * `\u` escape. It changes nothing in a summary that this package rendered.
+ */
+export function terminalSafe(text: string): string {
+  return text.replace(/[^\n\x20-\x7e]/g, (unit) =>
+    LATIN_LETTER.test(unit) ? unit : unicodeEscape(unit),
+  );
+}
+
 /** A string as one JSON literal in printable ASCII. */
 export function quote(text: string): string {
   return asciiJson(JSON.stringify(text));
