@@ -37,7 +37,8 @@ const policy: Policy = {
   mode: 'enforce',
   identity: 'ops-agent',
   upstream: 'infra',
-  defaults: { upstreamTimeout: '30s' },
+  // A repeat is what most tests here send, and repeats.test.ts is about them.
+  defaults: { upstreamTimeout: '30s', repeatWindow: 0 },
   tools: {
     look: { effect: 'read', decision: 'allow' },
     peek: { effect: 'read', decision: 'deny' },
@@ -530,12 +531,18 @@ describe('what is sent', () => {
 
 it('keeps the intent key over a new policy, and not the authorization', async () => {
   const next = closing('drop');
-  const other: Policy = { ...next, defaults: { upstreamTimeout: '31s' } };
+  const other: Policy = {
+    ...next,
+    defaults: { ...policy.defaults, upstreamTimeout: '31s' },
+  };
   const engine = newEngine({ reload: () => other });
+  const key = () => ledger.all('SELECT DISTINCT intent_key FROM actions');
   await engine.call(call('remove', { a: 1 }), newSend());
+  const first = key();
   activatePolicy(other, ledger, 'os:test');
   await engine.call(call('remove', { a: 1 }), newSend());
-  expect(ledger.all('SELECT DISTINCT intent_key FROM actions')).toHaveLength(1);
+  expect(first).toHaveLength(1);
+  expect(key()).toEqual(first);
   const digests = bodies('intent').map((b) => b['authorizationDigest']);
   expect(new Set(digests).size).toBe(2);
   expect(digests[0]).toMatch(/^[0-9a-f]{64}$/);

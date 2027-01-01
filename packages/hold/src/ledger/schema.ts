@@ -58,6 +58,7 @@ CREATE TABLE actions (
 ) STRICT;
 CREATE INDEX actions_by_intent ON actions (intent_key, committed_at);
 CREATE INDEX actions_by_state ON actions (state, deadline);
+CREATE INDEX actions_by_end ON actions (settled_at);
 
 CREATE TABLE holds (
   hold_id              TEXT PRIMARY KEY,
@@ -88,6 +89,7 @@ CREATE TABLE reservations (
 ) STRICT;
 CREATE INDEX reservations_by_scope
   ON reservations (limit_id, scope_tag, committed_at);
+CREATE INDEX reservations_by_time ON reservations (committed_at);
 
 PRAGMA user_version = ${SCHEMA_VERSION};
 `;

@@ -45,6 +45,10 @@ Commands:
     --allow-insecure-listen  Accept an address that other machines can reach
     --allow-host <name>      A name that a reverse proxy passes on (repeatable)
     --state <dir>            The state directory
+  resolve <action> (--succeeded | --failed) --note <text>
+                   Record what happened to a call with an unknown outcome
+    --list                   List these calls, without an action
+    --state <dir>            The state directory
   export           Write the trail to standard output as JSON Lines
     --with-payloads <file>   Also write arguments, results and their keys
     --state <dir>            The state directory
@@ -87,6 +91,10 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
   [
     'approvals',
     async () => (await import('./commands/approvals.js')).approvalsCommand,
+  ],
+  [
+    'resolve',
+    async () => (await import('./commands/resolve.js')).resolveCommand,
   ],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
   ['verify', async () => (await import('./commands/verify.js')).verifyCommand],

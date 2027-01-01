@@ -48,6 +48,53 @@ it('runs every group of cases in a test file', () => {
   }
 });
 
+it('can resolve a call with an unknown outcome', async () => {
+  const twin = find('S1-twin');
+  const deleting = (id: string): Step => ({
+    step: 'call',
+    tool: 'volume_delete',
+    arguments: { id },
+    expect: id === 'vol-1' ? 'failed' : 'ok',
+  });
+  const effects = ['vol-1', 'vol-2'].map((id) => ({
+    tool: 'volume_delete',
+    arguments: { id },
+    count: 1,
+  }));
+  const test: EvidenceCase = {
+    ...twin,
+    policy: {
+      defaults: { repeatWindow: 0 },
+      tools: {
+        volume_delete: { effect: 'change', decision: 'allow', limits: ['one'] },
+      },
+      limits: {
+        one: {
+          quantity: { count: true },
+          scope: { identity: true },
+          window: '24h',
+          max: '1',
+        },
+      },
+    },
+    steps: [
+      { step: 'fault', faults: { volume_delete: 'act-then-error' } },
+      deleting('vol-1'),
+      { step: 'fault', faults: {} },
+      { step: 'advance-clock', ms: 5 * 60_000 },
+      { step: 'resolve', to: 'failed' },
+      deleting('vol-2'),
+    ],
+    expected: { none: effects, observe: effects, enforce: effects },
+  };
+  expect(problems(await runCase(test, hold.subject))).toEqual([]);
+  // The limit has no room for the second call when nobody resolves the first.
+  const steps = test.steps.filter(({ step }) => step !== 'resolve');
+  expect(problems(await runCase({ ...test, steps }, hold.subject))).toContain(
+    'S1-twin, enforce: call 2 (volume_delete) expected the reply "ok", got "refused"',
+  );
+});
+
 describe('a wrong case', () => {
   it('names the case, the arm and both counts', async () => {
     const twin = find('S1-twin');
@@ -112,6 +159,10 @@ describe('a wrong case', () => {
     const steps: Step[] = [...twin.steps, { step: 'resolve', to: 'failed' }];
     const result = await runCase({ ...twin, steps }, hold.subject);
     expect(problems(result)).toEqual([
+      'S1-twin, enforce: a call is resolved when 1 has an unknown outcome, and 0 have',
+    ]);
+    const { resolve: _, ...without } = hold.subject;
+    expect(problems(await runCase({ ...twin, steps }, without))).toEqual([
       'S1-twin, enforce: mcpose-hold has no way to resolve a call',
     ]);
   });

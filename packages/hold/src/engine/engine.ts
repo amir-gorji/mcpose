@@ -19,22 +19,26 @@ import {
   type Policy,
   PolicyError,
 } from '../policy/schema.js';
+import { quote } from '../text.js';
 import {
   assertUnchanged,
   builtin,
   commit,
   type DecidedCall,
-  isInFlight,
+  inFlight,
   onCall,
   Outdated,
   type Refusal,
   refuse,
   upstreamTimeoutOf,
+  weighedWith,
 } from './commit.js';
 import { intentKey } from './digests.js';
 import { findHold, type Hold, openHold } from './hold.js';
+import { checkLimits } from './limits.js';
 import { classify, type Outcome } from './outcome.js';
-import { recordLateAnswer, settleOverdue } from './recovery.js';
+import { recordLateAnswer, settleOverdue, voidHold } from './recovery.js';
+import { repeatFriction } from './repeats.js';
 
 /** One call that a client proposes. */
 export interface Proposal {
@@ -165,6 +169,7 @@ export class Engine {
   readonly #options: EngineOptions;
   readonly #current: CurrentPolicy;
   readonly #intentSubkey: Uint8Array;
+  readonly #limitSubkey: Uint8Array;
   readonly #now: () => number;
   readonly #monotonic: () => number;
 
@@ -173,6 +178,7 @@ export class Engine {
     this.#options = options;
     this.#current = new CurrentPolicy(policy, ledger, reload);
     this.#intentSubkey = keys.subkey('intent');
+    this.#limitSubkey = keys.subkey('limit');
     this.#now = options.now ?? Date.now;
     this.#monotonic = options.monotonic ?? (() => performance.now());
   }
@@ -295,7 +301,9 @@ export class Engine {
       const reply = await this.#send(call, step, (isLate) =>
         sendIt(call, isLate),
       );
-      return held?.joined ? joinedReply(reply, held.hold.holdId) : reply;
+      return step.approved && held?.joined
+        ? joinedReply(reply, held.hold.holdId)
+        : reply;
     }
     return notSent('the rules for it changed while it was decided');
   }
@@ -345,13 +353,22 @@ export class Engine {
     const { policy } = current;
     const rule = entryOf(policy.tools, tool);
     const identity = { iss: 'local', sub: policy.identity };
+    const ruling = evaluate(policy, { tool });
     return {
       current,
       identity,
       tool,
       arguments: args,
       effect: rule?.effect ?? 'change',
-      ruling: evaluate(policy, { tool }),
+      ruling,
+      reasons:
+        ruling.decision !== 'ask'
+          ? []
+          : [
+              rule === undefined
+                ? 'the policy does not name this tool, and its default says ask'
+                : 'the rule for this tool says ask',
+            ],
       definitionDigest: this.#options.tools.definitionDigest(tool),
       description: this.#options.tools.description(tool),
       intentKey: intentKey(this.#intentSubkey, {
@@ -386,10 +403,11 @@ export class Engine {
    * one transaction. An allowed read has no intent, and passes.
    */
   #admit(
-    call: DecidedCall,
+    proposed: DecidedCall,
     objection: Refusal | undefined,
     { held, waitingUntil }: { held: Held | undefined; waitingUntil: number },
   ): Step {
+    let call = proposed;
     const enforced = call.current.policy.mode === 'enforce';
     if (
       objection === undefined &&
@@ -399,8 +417,9 @@ export class Engine {
       return 'read';
     }
     const actionId = randomId('a');
+    let forOperator: string | undefined;
     try {
-      return this.#transaction((tx) => {
+      const step = this.#transaction((tx): Step => {
         assertUnchanged(
           tx,
           call,
@@ -412,11 +431,40 @@ export class Engine {
         const refusing = (refusal: Refusal) => {
           const tried = hold?.state === 'approved' ? hold.holdId : undefined;
           refuse(tx, call, actionId, refusal, tried);
+          if (refusal.forOperator !== undefined) {
+            forOperator = `a call to ${quote(call.tool)} (action ${actionId}) was refused by ${quote(refusal.ruleId)}: ${refusal.forOperator}`;
+          }
           return { refusal };
         };
         if (objection) return refusing(objection);
-        if (enforced && call.effect === 'change' && isInFlight(tx, call)) {
-          return refusing(builtin('in-progress'));
+        const same =
+          enforced && call.effect === 'change' ? inFlight(tx, call) : undefined;
+        if (same) return refusing(same);
+
+        // Nothing that is read here can change before this transaction
+        // ends, so what is decided here holds for the commit below.
+        const limits = checkLimits(tx, call, this.#limitSubkey, now);
+        const opinions = [...limits.opinions, ...repeatFriction(tx, call, now)];
+        call = weighedWith(proposed, opinions);
+        const denial = opinions.find((opinion) => opinion.decision === 'deny');
+        if (enforced && denial) return refusing(denial.refusal);
+        if (hold && call.ruling.decision === 'allow') {
+          // What asked for it is over: the window of a limit has moved on.
+          if (hold.state === 'approved') {
+            // It must not stay behind for a call that nobody was asked about.
+            call = {
+              ...call,
+              ruling: { decision: 'ask', ruleId: hold.ruleId },
+            };
+          } else {
+            const { holdId: hold_id, actionId: action_id } = hold;
+            voidHold(
+              tx,
+              { hold_id, action_id, mode: 'enforce' },
+              'not-needed',
+              now,
+            );
+          }
         }
 
         let approval: Hold | undefined;
@@ -425,6 +473,12 @@ export class Engine {
           if (ended) return { ended };
           const open = hold ?? openHold(tx, call, actionId, { writer, now });
           if (!('holdId' in open)) return refusing(open);
+          const why = opinions.flatMap((opinion) =>
+            opinion.decision === 'ask' ? (opinion.forOperator ?? []) : [],
+          );
+          if (!hold && why.length > 0) {
+            forOperator = `a call to ${quote(call.tool)} is held (${open.holdId}): ${why.join('. ')}`;
+          }
           if (open.state === 'pending') {
             tx.run(
               'UPDATE holds SET waiting_until = ? WHERE hold_id = ?',
@@ -444,13 +498,25 @@ export class Engine {
         const committedAt = this.#monotonic();
         try {
           const id = approval?.actionId ?? actionId;
-          const deadline = commit(tx, call, id, { writer, now, approval });
-          return { actionId: id, committedAt, deadline };
+          const deadline = commit(tx, call, id, {
+            writer,
+            now,
+            approval,
+            reservations: limits.reservations,
+          });
+          return {
+            actionId: id,
+            committedAt,
+            deadline,
+            approved: approval !== undefined,
+          };
         } catch (error) {
           if (!(error instanceof LedgerLowSpace) || !enforced) throw error;
           return refusing(builtin('low-space'));
         }
       });
+      if (forOperator !== undefined) this.#options.diagnose(forOperator);
+      return step;
     } catch (error) {
       if (error instanceof Outdated) return 'outdated';
       throw error;
@@ -533,9 +599,11 @@ export class Engine {
         `The outcome of this call could not be recorded (action ${actionId}). It may have taken effect. Do not call it again; a person needs to check.`,
       );
     }
-    return settled.outcome === 'unknown'
-      ? unknownReply(observation, actionId)
-      : replyTo(observation);
+    if (settled.outcome !== 'unknown') return replyTo(observation);
+    this.#options.diagnose(
+      `the outcome of a call to ${quote(call.tool)} (action ${actionId}) is unknown: ${settled.detail}. When you know what happened, record it with: mcpose-hold resolve ${actionId} (--succeeded | --failed) --note <text>`,
+    );
+    return unknownReply(observation, actionId);
   }
 
   #settle(
@@ -639,6 +707,8 @@ interface Committed {
   readonly committedAt: number;
   /** On the clock of the ledger. */
   readonly deadline: number;
+  /** Whether it used up an approval. */
+  readonly approved: boolean;
 }
 
 /** The hold that a request waits for. */
@@ -754,7 +824,10 @@ const toolError = (text: string): Reply => ({ result: errorResult(text) });
 const notSent = (why: string): Reply =>
   toolError(`This call was not sent: ${why}.`);
 
-const REFUSED: Record<Exclude<Refusal['reason'], 'policy'>, string> = {
+const REFUSED: Record<
+  Exclude<Refusal['reason'], 'policy' | 'limit'>,
+  string
+> = {
   malformed:
     'its arguments are not a JSON object, or it has parameters that are not supported',
   'unknown-tool':
@@ -766,9 +839,14 @@ const REFUSED: Record<Exclude<Refusal['reason'], 'policy'>, string> = {
     'it needs approval, and its arguments are too large to be shown in full',
 };
 
-function refusedReply({ ruleId, reason }: Refusal): Reply {
+function refusedReply({ ruleId, reason, forClient }: Refusal): Reply {
+  if (forClient !== undefined) {
+    return toolError(
+      `This call was refused by a limit (rule ${ruleId}). It has not run. ${forClient}`,
+    );
+  }
   return toolError(
-    reason === 'policy'
+    reason === 'policy' || reason === 'limit'
       ? `This call was refused by policy (rule ${ruleId}). It has not run.`
       : `This call was refused (rule ${ruleId}): ${REFUSED[reason]}. This call has not run.`,
   );

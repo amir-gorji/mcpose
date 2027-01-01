@@ -187,7 +187,8 @@ describe.each(['legacy', 'auto'] as const)('a client of the %s era', (mode) => {
 });
 
 it('sends the bytes that it stored, for 200 generated arguments', async () => {
-  const bench = newBench(SCRIPT_RULES);
+  // Some of them are the same, and every one of them is to be sent.
+  const bench = newBench({ ...SCRIPT_RULES, defaults: { repeatWindow: 0 } });
   delete bench.env['LEDGER_FILE'];
   const { client } = await bench.open(SCRIPTED);
   const samples = fc.sample(

@@ -78,6 +78,7 @@ Clients of both SDK majors and of the older and newer protocol revisions work.
   It is recorded as `failed` only when it was never sent, when the server answered with the JSON-RPC code for an unknown method or invalid parameters, or when the tool's rule says `"onReportedError": "no-effect"` and the result is an error.
 - A wrapper that was killed leaves an intent without an outcome.
   Once its deadline has passed, which is `defaults.upstreamTimeout` plus 5 seconds after the intent, the next wrapper or policy activation on the same ledger records it as `unknown`.
+  `resolve --list` does that too.
   Until then no other process touches it, so several wrappers can share one state directory.
 - When the process of a server that the wrapper started ends, the wrapper ends too, so the client can start both again.
 - Only tools are passed on: no prompts, resources, sampling, elicitation or roots.
@@ -98,6 +99,7 @@ That includes a tool that the server adds while the wrapper runs.
 | Rule in the reply and the trail | The call is refused because |
 |---|---|
 | `tools.<name>` or `defaults.undeclared` | The policy says `deny` |
+| `limits.<name>` | The call would pass the limit, or its amount or scope cannot be read (see [Limits](#limits)) |
 | `builtin.unknown-tool` | The server does not list the tool, or lists more than one with this name |
 | `builtin.malformed` | The arguments are not a JSON object, or a call to a `change` tool carries `inputResponses` or `requestState` |
 | `builtin.in-progress` | An identical call to a `change` tool has no outcome yet |
@@ -268,6 +270,78 @@ When a hold opens, the wrapper posts `holdId`, `tool`, `identity` and `expiresAt
 - A redirect is not followed, and link-local addresses and those of cloud metadata services are never asked, whatever name leads to them.
 - The message is a hint and not proof of a hold.
   Look at the call with `holds` and `approve` before you answer.
+
+### Limits
+
+A limit adds up what the calls of its tools ask for, over all wrappers on one state directory and over restarts.
+
+```json
+"tools": {
+  "credit_issue": { "effect": "change", "decision": "allow", "limits": ["credit-per-customer"] }
+},
+"limits": {
+  "credit-per-customer": {
+    "quantity": { "arg": "/amount", "unit": "EUR", "decimals": 2 },
+    "scope": { "arg": "/customer" },
+    "window": "24h",
+    "max": "500.00",
+    "askAbove": "200.00"
+  }
+}
+```
+
+- `quantity` is read from the arguments that are sent, or is `{ "count": true }` to count calls.
+  Amounts are added up exactly.
+  An amount that is missing, negative, has more decimals than declared, or is not a plain number is refused.
+- `scope` is `{ "arg": ... }` for one total per value, or `{ "identity": true }`.
+  Values are compared character by character: when the server takes `c1` and `C1` for one customer, add a second limit per identity.
+- A call that would pass `max` is refused, also when it has an approval.
+  The approval stays until it expires.
+- A call that would pass `askAbove` needs approval.
+- The quantity is reserved in the transaction that records the intent.
+  It is released only when the call provably did not run, so a call with an unknown outcome keeps counting.
+- The total belongs to the name of the limit.
+  It goes on when you change the ceiling or the window, and it includes calls that were sent in observe mode.
+- The wrapper writes to standard error which limit refused a call, and when the oldest call that counts leaves the window.
+- Windows go by the clock of this host: a clock that is behind frees nothing early, and one that is ahead does.
+
+### Repeats
+
+A client that lost an answer often sends the call again, and nothing in the call says so.
+Two more rules therefore ask for approval, also for a tool whose decision is `allow`:
+
+| Rule | A call to a `change` tool needs approval |
+|---|---|
+| `builtin.unknown-open` | while a call to the same tool has an unknown outcome that nobody resolved |
+| `builtin.repeat` | when the same call was sent within `defaults.repeatWindow`, 10 minutes by default, and did not fail |
+
+- The approver reads which action it was, how it ended and when.
+- **When the policy lists no approver and does not accept the local command, nobody can say yes, so such a call is refused in effect**: its hold expires.
+  List an approver, resolve the unknown outcome, or wait for the window to pass.
+- Two calls are the same when all their arguments are.
+  List `identityFields` in the rule of a tool, such as `["/customer", "/amount"]`, to compare only those, so that other words in a comment do not make another call.
+- `"repeatWindow": 0` turns the second rule off.
+  Nothing turns the first one off.
+- Reads, and tools marked `"recovery": true`, are never held up by these rules.
+
+### Unknown outcomes
+
+```bash
+mcpose-hold resolve --list
+mcpose-hold resolve <action> --succeeded --note "found in the server's own log"
+mcpose-hold resolve <action> --failed --note "not there after 10 minutes"
+```
+
+A call without a clear answer stays `unknown`, and counts against its limits, until you record what happened.
+Until then every call to that tool needs approval too.
+The wrapper names the action on standard error.
+
+- Look at the server first: nothing here can find out for you.
+- `--failed` gives back what the call had reserved.
+  It is refused until `defaults.settleAfter` has passed, 5 minutes by default, because a request can still wait at the server.
+- An action is resolved once, and that cannot be changed.
+- The note is stored beside the trail, and the trail holds only a commitment to it.
+- The command writes to the ledger, so any process that can write the state directory can run it, an agent under your own user too.
 
 ## A server over HTTP
 
