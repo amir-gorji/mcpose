@@ -488,6 +488,7 @@ State lives in one directory, `--state <dir>`, by default under `$XDG_STATE_HOME
 ```
 ledger.db            SQLite, WAL, synchronous=FULL (fullfsync on macOS)
 checkpoints.jsonl    one line per sealed commit, outside the database
+ledger.lock          empty, locked while the ledger is opened or replaced
 policy.json          the policy file
 keys/secret.key      32 random bytes, mode 0600
 keys/signing.pem     Ed25519 private key, mode 0600
@@ -557,7 +558,8 @@ A new ledger knows nothing of what was spent or sent before, and the rule is tha
   When there is none either, nothing is changed, and there is no new ledger without a link.
 - **A rotation waits for every process that has the ledger open**, and is refused while there is one.
   SQLite ends its write-ahead log only for the last process on a file, so this does not rest on a list of processes.
-  Who opens the old file in that moment finds it without a log and stops, so nobody writes to it under its old name.
+  A process that is just opening the ledger is not one of them yet, so opening and rotating also lock `ledger.lock`, an empty file that stays.
+  Without that lock such a process could read the old file together with the log of the new one, because SQLite finds a log by its name.
   A wrapper whose file was moved by hand still stops at its next record.
 - `--new-keys` moves the old keys to a directory of their own and puts the old public key beside the old ledger.
   With keys from the environment, the operator replaces those files and leaves the old public key in the state directory under a name that ends in `.pub`.

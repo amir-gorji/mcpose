@@ -90,7 +90,8 @@ function thrownBy(action: () => unknown): Error {
 function openWithConnection(): { ledger: Ledger; db: DatabaseSync } {
   const exec = vi.spyOn(DatabaseSync.prototype, 'exec');
   const ledger = open();
-  const db = exec.mock.contexts[0] as DatabaseSync;
+  // The first one only locks the name of the file.
+  const db = exec.mock.contexts.at(-1) as DatabaseSync;
   exec.mockRestore();
   return { ledger, db };
 }

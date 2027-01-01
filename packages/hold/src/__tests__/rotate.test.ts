@@ -25,7 +25,13 @@ import { Engine, type Observation, type Reply } from '../engine/engine.js';
 import { openUnknowns } from '../engine/resolve.js';
 import { createKeys, loadKeys } from '../keys.js';
 import type { LedgerRecord } from '../ledger/format.js';
-import { createLedger, type Ledger, openLedger } from '../ledger/store.js';
+import {
+  createLedger,
+  type Ledger,
+  LedgerBusy,
+  lockName,
+  openLedger,
+} from '../ledger/store.js';
 import { main } from '../main.js';
 import { activatePolicy } from '../policy/activate.js';
 import { parsePolicy } from '../policy/load.js';
@@ -237,7 +243,7 @@ describe('a rotation', () => {
     const { stdout, stderr } = await rotated();
     expect(stderr).toBe('');
     const suffix = '20270118T100000000Z';
-    expect(files(/^(?:ledger|checkpoints|\.)/)).toEqual([
+    expect(files(/^(?:ledger\.db|checkpoints|\.)/)).toEqual([
       'checkpoints.jsonl',
       `checkpoints.jsonl.${suffix}`,
       'ledger.db',
@@ -674,15 +680,17 @@ describe('a process that still has the old ledger', () => {
     expect(records()).toHaveLength(1);
   });
 
-  it('cannot use it once it was replaced, and leaves no log beside it', async () => {
+  it('cannot open it while another file gets its name', async () => {
+    const name = lockName(dir, 'alone');
+    const keys = keysNow();
+    expect(() =>
+      openLedger({ stateDir: dir, keys, busyTimeoutMs: 20 }),
+    ).toThrow(LedgerBusy);
+    name.close();
+    const opening = lockName(dir, 'shared');
+    openLedger({ stateDir: dir, keys, busyTimeoutMs: 20 }).close();
+    opening.close();
     await rotated();
-    const [old] = replacedFiles();
-    const other = mkdtempSync(join(dir, 'other-'));
-    copyFileSync(at(old!), join(other, 'ledger.db'));
-    expect(() => openLedger({ stateDir: other, keys: keysNow() })).toThrow(
-      /was being replaced/,
-    );
-    expect(readdirSync(other)).toEqual(['ledger.db']);
   });
 });
 
@@ -815,7 +823,13 @@ if (!isCut) process.exitCode = 99;
       args.push('--state', dir);
       const pristine = at('pristine');
       mkdirSync(pristine);
-      const setUp = ['ledger.db', 'checkpoints.jsonl', 'policy.json', 'keys'];
+      const setUp = [
+        'ledger.db',
+        'ledger.lock',
+        'checkpoints.jsonl',
+        'policy.json',
+        'keys',
+      ];
       for (const name of setUp) {
         cpSync(at(name), join(pristine, name), { recursive: true });
       }

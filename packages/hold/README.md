@@ -489,6 +489,7 @@ The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong c
 |---|---|---|
 | `ledger.db` | The SQLite database with the trail, the payloads and the state of limits and holds | 0600 |
 | `checkpoints.jsonl` | One line per commit that added records | 0600 |
+| `ledger.lock` | Nothing. It is locked while a process opens or replaces the ledger | 0600 |
 
 - Arguments and results are stored in clear in `ledger.db`, so protect the file and its copies.
   The trail itself holds only commitments to them.

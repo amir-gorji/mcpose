@@ -33,7 +33,13 @@ import {
 } from './archive.js';
 import { type Checkpoint, readCheckpoint, sealPreimage } from './format.js';
 import { SCHEMA_VERSION } from './schema.js';
-import { createLedger, LedgerBusy, LedgerError, primaryCode } from './store.js';
+import {
+  createLedger,
+  LedgerBusy,
+  LedgerError,
+  lockName,
+  primaryCode,
+} from './store.js';
 
 const BUSY_TIMEOUT_MS = 5_000;
 const MAX_CHECKPOINT_BYTES = 64 * 1024;
@@ -84,7 +90,9 @@ export async function rotateLedger(options: RotateOptions): Promise<Rotated> {
   }
   const staging = mkdtempSync(join(stateDir, '.rotate-'));
   let old: OldLedger | undefined;
+  let name: DatabaseSync | undefined;
   try {
+    name = lockAlone(stateDir);
     old = OldLedger.open(stateDir, staging);
     const now = Date.now();
     const { publicKey, head, complete } = await headOf(old, stateDir, env);
@@ -132,6 +140,7 @@ export async function rotateLedger(options: RotateOptions): Promise<Rotated> {
     };
   } finally {
     old?.close();
+    name?.close();
     rmSync(staging, { recursive: true, force: true });
   }
 }
@@ -192,10 +201,22 @@ class OldLedger {
   }
 }
 
+function lockAlone(stateDir: string): DatabaseSync {
+  try {
+    return lockName(stateDir, 'alone');
+  } catch (error) {
+    if (primaryCode(error) !== SQLITE_BUSY) throw error;
+    throw new LedgerBusy(
+      'another process is opening or replacing the ledger. Try again. Nothing was changed',
+      { cause: error },
+    );
+  }
+}
+
 /**
  * Ends the write-ahead log, which SQLite allows only to the last process that
- * has the file open, and locks the file. The mode is kept in the file, so who
- * opens it from now on sees that it is not in use any more.
+ * has the file open, and locks the file. So nobody uses the old ledger, and
+ * one file is the whole of it.
  *
  * @returns false when the file is too damaged for that.
  */

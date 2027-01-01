@@ -9,7 +9,7 @@ import {
   statSync,
   writeSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   DatabaseSync,
   type SQLInputValue,
@@ -170,14 +170,6 @@ export function createLedger(
 
   const id = randomBytes(16).toString('hex');
   return opening(path, options, (db) => {
-    // Before anything is changed, so that another ledger stays as it is.
-    assertNothingIn(db.prepare(COUNT_TABLES).get(), path);
-    const mode = db.prepare('PRAGMA journal_mode = WAL').get();
-    if (mode?.['journal_mode'] !== 'wal') {
-      throw new LedgerError(
-        `${path} is on a filesystem without write-ahead logging`,
-      );
-    }
     const ledger = new SqliteLedger(db, id, options);
     ledger.initialize({
       kind: 'genesis',
@@ -228,16 +220,6 @@ export function openLedger(options: LedgerOptions): Ledger {
       );
     }
 
-    // A rotation takes this mode away before it gives the name to another file.
-    // Who opened the old one in that moment must not turn it on again: the log
-    // would get the name of the log of the new ledger.
-    const mode = db.prepare('PRAGMA journal_mode').get();
-    if (mode?.['journal_mode'] !== 'wal') {
-      throw new LedgerError(
-        `${path} was being replaced by a new ledger. Try again, and if this message stays, the rotation was not finished: run mcpose-hold ledger rotate`,
-      );
-    }
-
     const first = db.prepare('SELECT body FROM records WHERE seq = 0').get();
     if (first === undefined) throw damaged(path);
     const genesis = parseBody(first['body'], path);
@@ -263,15 +245,28 @@ function opening(
   use: (db: DatabaseSync) => Ledger,
 ): Ledger {
   let db: DatabaseSync | undefined;
+  let inPlace: DatabaseSync | undefined;
   try {
+    inPlace = lockName(dirname(path), 'shared', busyTimeoutMs);
     db = new DatabaseSync(path);
     db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
+    const mode = db.prepare('PRAGMA journal_mode = WAL').get();
+    if (mode?.['journal_mode'] !== 'wal') {
+      throw new LedgerError(
+        `${path} is on a filesystem without write-ahead logging`,
+      );
+    }
     db.exec('PRAGMA synchronous = FULL');
     // Makes a flush reach the drive on macOS. It has no effect elsewhere.
     db.exec('PRAGMA fullfsync = ON');
+    // From the first read on, SQLite itself shows that the file is in use.
+    db.prepare('SELECT count(*) FROM sqlite_schema').get();
+    inPlace.close();
+    inPlace = undefined;
     return use(db);
   } catch (error) {
     quietly(() => db?.close());
+    quietly(() => inPlace?.close());
     if (error instanceof LedgerError) throw error;
     switch (primaryCode(error)) {
       case SQLITE_BUSY:
@@ -282,6 +277,34 @@ function opening(
       default:
         throw new LedgerError(`cannot open ${path}`, { cause: error });
     }
+  }
+}
+
+/**
+ * Locks which file has the name `ledger.db`. Whoever opens the ledger shares
+ * the lock until SQLite knows that the file is in use, and a rotation has it
+ * alone. Without it, a process could open the old file right before it loses
+ * its name and read it right after: SQLite finds a write-ahead log by name, so
+ * it would mix the log of the new ledger into the old file.
+ *
+ * The lock is an empty database that stays, and closing it gives up the lock.
+ */
+export function lockName(
+  stateDir: string,
+  how: 'shared' | 'alone',
+  busyTimeoutMs = BUSY_TIMEOUT_MS,
+): DatabaseSync {
+  const path = join(stateDir, 'ledger.lock');
+  closeSync(openSync(path, 'a', 0o600));
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
+    db.exec(how === 'alone' ? 'BEGIN EXCLUSIVE' : 'BEGIN');
+    db.prepare('SELECT count(*) FROM sqlite_schema').get();
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
   }
 }
 
@@ -317,8 +340,12 @@ class SqliteLedger implements Ledger {
   initialize(genesis: GenesisInput): void {
     try {
       this.#commit((draft) => {
-        // Again, because another process can have been quicker.
-        assertNothingIn(this.get(COUNT_TABLES), this.#path);
+        const { n } = this.get('SELECT count(*) AS n FROM sqlite_schema')!;
+        if (n !== 0) {
+          throw new LedgerError(
+            `${this.#path} exists already, and a ledger is never overwritten`,
+          );
+        }
         this.#sql(() => this.#db.exec(SCHEMA));
         draft.append(genesis);
       });
@@ -686,15 +713,6 @@ interface Draft {
 const SQLITE_BUSY = 5;
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;
-
-const COUNT_TABLES = 'SELECT count(*) AS n FROM sqlite_schema';
-
-function assertNothingIn(counted: Row | undefined, path: string): void {
-  if (counted?.['n'] === 0) return;
-  throw new LedgerError(
-    `${path} exists already, and a ledger is never overwritten`,
-  );
-}
 
 /** The SQLite result code without its extended part. */
 export function primaryCode(error: unknown): number | undefined {
