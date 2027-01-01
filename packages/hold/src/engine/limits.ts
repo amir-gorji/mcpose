@@ -1,6 +1,6 @@
 import { canonicalJson } from '../canonical.js';
 import { hmacHex, LABEL_LIMIT } from '../digest.js';
-import type { LedgerTransaction } from '../ledger/store.js';
+import type { Ledger, LedgerTransaction } from '../ledger/store.js';
 import { resolvePointer } from '../pointer.js';
 import {
   entriesOf,
@@ -125,6 +125,70 @@ function scopeTag(
   );
 }
 
+/**
+ * The exact sum of rows with `amount`, `decimals` and `times`, and the scale
+ * that it is in. An earlier policy may have counted the same limit with other
+ * decimals.
+ */
+function addUp(
+  rows: ReturnType<LedgerTransaction['all']>,
+  decimals: number,
+): { scaled: (value: bigint, decimals: number) => bigint; sum: bigint } {
+  const scale = Math.max(decimals, ...rows.map((r) => r['decimals'] as number));
+  const scaled = (value: bigint, by: number) =>
+    value * 10n ** BigInt(scale - by);
+  const sum = rows.reduce(
+    (total, row) =>
+      total +
+      scaled(BigInt(row['amount'] as string), row['decimals'] as number) *
+        BigInt(row['times'] as number),
+    0n,
+  );
+  return { scaled, sum };
+}
+
+/** What one scope of a limit has used up. */
+export interface Usage {
+  /** The keyed tag of the scope, which says nothing about its value. */
+  readonly scopeTag: string;
+  /** In whole percent of the ceiling, rounded down. */
+  readonly percent: number;
+}
+
+/** What counts against a limit at this moment, the busiest scope first. */
+export function usageOf(
+  ledger: Pick<Ledger, 'all'>,
+  limitId: string,
+  { quantity, window, max }: Limit,
+  now: number,
+): Usage[] {
+  const decimals = 'arg' in quantity ? quantity.decimals : 0;
+  const rows = ledger.all(
+    `SELECT scope_tag, amount, decimals, count(*) AS times
+       FROM reservations
+      WHERE limit_id = ? AND committed_at > ? AND released = 0
+      GROUP BY scope_tag, amount, decimals`,
+    limitId,
+    now - parseDuration(window)!,
+  );
+  const byScope = new Map<string, typeof rows>();
+  for (const row of rows) {
+    const scopeTag = row['scope_tag'] as string;
+    byScope.set(scopeTag, [...(byScope.get(scopeTag) ?? []), row]);
+  }
+  return [...byScope]
+    .map(([scopeTag, own]) => {
+      const { scaled, sum } = addUp(own, decimals);
+      const ceiling = scaled(parseDecimal(max, decimals)!, decimals);
+      // Under a ceiling of zero nothing has room, whatever was used.
+      const percent = ceiling === 0n ? 100 : Number((sum * 100n) / ceiling);
+      return { scopeTag, percent };
+    })
+    .sort(
+      (a, b) => b.percent - a.percent || (a.scopeTag < b.scopeTag ? -1 : 1),
+    );
+}
+
 /** Whether the limit has room for the reservation, or asks a person first. */
 function weigh(
   tx: LedgerTransaction,
@@ -143,20 +207,11 @@ function weigh(
     tag,
     since,
   );
-  // An earlier policy may have counted the same limit with other decimals.
-  const scale = Math.max(decimals, ...rows.map((r) => r['decimals'] as number));
-  const scaled = (value: bigint, by: number) =>
-    value * 10n ** BigInt(scale - by);
+  const { scaled, sum } = addUp(rows, decimals);
   const own = scaled(amount, decimals);
-  const total = rows.reduce(
-    (sum, row) =>
-      sum +
-      scaled(BigInt(row['amount'] as string), row['decimals'] as number) *
-        BigInt(row['times'] as number),
-    own,
-  );
-  const passes = (ceiling: string, sum: bigint) =>
-    sum > scaled(parseDecimal(ceiling, decimals)!, decimals);
+  const total = sum + own;
+  const passes = (ceiling: string, reached: bigint) =>
+    reached > scaled(parseDecimal(ceiling, decimals)!, decimals);
 
   const unit = 'arg' in quantity ? quantity.unit : 'calls';
   if (passes(max, own)) {

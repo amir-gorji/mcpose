@@ -67,10 +67,22 @@ export const verifyCommand: Command = async (args, output) => {
  */
 function formatResult(result: VerifyResult): string[] {
   if (result.ok) return formatReport(result.report);
-  const { seq, message } = result.failure;
-  const where = seq === undefined ? '' : ` at seq ${seq}`;
-  return [NOT_COVERED, row('result', `FAILED${where}: ${message}`)];
+  return [NOT_COVERED, row('result', resultText(result))];
 }
+
+/** The line that says whether the trail verifies, and up to where. */
+export function resultText(result: VerifyResult): string {
+  if (result.ok) {
+    return verifiedText(result.report.lastSeq, result.report.anchoredSeq);
+  }
+  return `${failedText(result)}: ${result.failure.message}`;
+}
+
+/** The same without anything that came from the file. */
+export const failedText = ({
+  failure: { seq },
+}: Extract<VerifyResult, { ok: false }>): string =>
+  seq === undefined ? 'FAILED' : `FAILED at seq ${seq}`;
 
 function formatReport(report: TrailReport): string[] {
   const { calls, holds, lastSeq, anchoredSeq } = report;
@@ -133,12 +145,15 @@ function formatReport(report: TrailReport): string[] {
       `the public key being the operator's${anchoredSeq === undefined ? '' : ', and the checkpoint or head having been kept outside the ledger'}`,
     ),
     NOT_COVERED,
-    row('result', resultText(lastSeq, anchoredSeq)),
+    row('result', verifiedText(lastSeq, anchoredSeq)),
   ];
 }
 
 /** Never says more than what an outside value or the file itself proves. */
-function resultText(lastSeq: number, anchoredSeq: number | undefined): string {
+function verifiedText(
+  lastSeq: number,
+  anchoredSeq: number | undefined,
+): string {
   if (anchoredSeq === undefined) {
     return `VERIFIED up to seq ${lastSeq}, as far as this file goes`;
   }

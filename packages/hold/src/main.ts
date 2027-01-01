@@ -49,6 +49,11 @@ Commands:
                    Record what happened to a call with an unknown outcome
     --list                   List these calls, without an action
     --state <dir>            The state directory
+  report           Show what was called, what is open and how full limits are
+    --since <duration>       Only calls that began in that time, such as 24h
+    --json                   The same as JSON
+    --share                  Instead, a card with counts and versions only
+    --state <dir>            The state directory
   export           Write the trail to standard output as JSON Lines
     --with-payloads <file>   Also write arguments, results and their keys
     --state <dir>            The state directory
@@ -96,6 +101,7 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
     'resolve',
     async () => (await import('./commands/resolve.js')).resolveCommand,
   ],
+  ['report', async () => (await import('./commands/report.js')).reportCommand],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
   ['verify', async () => (await import('./commands/verify.js')).verifyCommand],
 ]);

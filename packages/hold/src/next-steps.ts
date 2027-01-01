@@ -79,7 +79,7 @@ The server offers ${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}. Every call
 
    ${shell('policy', 'activate', ...state)}
 
-   and restart the client. The records say what the policy would have done.
+   and restart the client. The command report says what it would have done.
 
 4. When that is what you want, set "mode" to "enforce" and activate again.
    A closed tool is then neither offered nor called, and "ask" holds a call.
