@@ -96,6 +96,7 @@ pnpm --filter @mcpose/hold scorecard
 
 This builds the wrapper from the sources, plays every case, prints the result and writes `../scorecards/<version>.json`.
 The scorecard is written when something failed too, and then the exit code is 1.
+P5 is judged by the [crash harness](../crash/README.md), whose full sweep is a part of this and takes a few minutes.
 It names the commit of the code and the commit of the [pass criteria](../../../../docs/hold/pass-criteria.md) it was judged against.
 It is not written when that file does not exist, when a change is not committed, or from a shallow clone, because then the commits would not say what was judged.
 A scorecard that was judged against other criteria is never replaced.
@@ -108,8 +109,6 @@ Each criterion has one of four states:
 | `unmet`      | It does not hold, and the scorecard says in which cases.                                                                                           |
 | `incomplete` | It holds in the cases that ran, and planned cases are missing. The scorecard names them.                                                           |
 | `not judged` | Nothing here judges it for this subject. P5 to P7 are judged for `mcpose-hold` only, and P8 for a subject that says which words belong to its approval mechanism. |
-
-P5 is judged by the [crash harness](../crash/README.md).
 
 For P8, the runner searches every message that a client got from the wrapper, in both arms that have one.
 It looks for the name of the command, the path of the approval endpoint, its default port and the port that it listens on in the case.
