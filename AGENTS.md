@@ -52,7 +52,15 @@ pnpm --filter @mcpose/audit mutation    # stryker run, packages/audit
 pnpm --filter mcpose mutation           # stryker run, packages/core
 pnpm --filter @mcpose/policy mutation   # stryker run, packages/policy
 pnpm --filter @mcpose/consent mutation  # stryker run, packages/consent
+pnpm --filter @mcpose/hold mutation     # stryker run, packages/hold, about half an hour
 ```
+
+The lane of `packages/hold` measures less than the package.
+A mutant is active only in the process of the test, and many tests of that package start the command as a child process.
+So the lane mutates the parts that decide, record and verify, and runs only the tests that reach them in their own process.
+Its [`stryker.config.mjs`](./packages/hold/stryker.config.mjs) lists the files that the score says nothing about, and [`vitest.mutation.config.ts`](./packages/hold/vitest.mutation.config.ts) the tests that do not run.
+Tag a new test there with `processes` when it starts a process, and keep `src` calls out of `beforeAll`, which makes every mutant they pass through run the whole suite.
+A full run may take 60 minutes in CI.
 
 The crash sweep of `packages/hold` is outside the chain for the same reason.
 The test suite has one run for each fault point, and the full sweep has 1,100 runs.
@@ -63,7 +71,9 @@ pnpm --filter @mcpose/hold crash        # packages/hold/evidence/crash
 ```
 
 `@stryker-mutator/vitest-runner` carries a `pnpm patch` (`patches/`, declared in `pnpm-workspace.yaml`): on vitest 5 the per-test name filter matched nothing, so every covered mutant survived ([stryker-js#6210](https://github.com/stryker-mutator/stryker-js/issues/6210), [issue #206](https://github.com/amir-gorji/mcpose/issues/206)).
-Drop the patch once a runner release fixes it, and re-measure both packages after any runner or vitest bump: a wrong score in this lane looks like a real one.
+The patch also makes a run fail when a test file does not load.
+The runner dropped such a file without a word, and one mutant that is a syntax error, such as `\V` in a regular expression with the `u` flag, took ten test files of `packages/hold` with it and left the engine without coverage ([issue #373](https://github.com/amir-gorji/mcpose/issues/373)).
+Drop the patch once a runner release fixes both, and re-measure every package after any runner or vitest bump: a wrong score in this lane looks like a real one.
 Stryker mutates in place rather than in a sandbox, because a sandbox copy breaks the relative `extends` in each package `tsconfig.json`.
 A completed run restores the originals, but a killed run can leave mutated sources behind, so check `git status` before trusting the working tree after an interrupted run.
 
@@ -81,7 +91,7 @@ Which layer enforces what:
 The per-edit layer is the Claude Code `PostToolUse` hook in [`.claude/hooks/ts-quality.sh`](./.claude/hooks/ts-quality.sh): it runs `prettier --write` then `eslint --fix` on every `.ts` file an agent edits and blocks the tool result on failure.
 CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs the whole chain on a Node 20 / 22 / 24 matrix, plus gitleaks and osv-scan, with all actions SHA-pinned.
 The mutation lane ([`.github/workflows/mutation.yml`](./.github/workflows/mutation.yml)) is a separate workflow, so the pre-push chain still matches the `ci.yml` matrix exactly.
-It runs on pushes to `main` that touch `packages/audit/**`, `packages/core/**`, `packages/policy/**`, `packages/consent/**`, a Stryker config, or the workflow itself, and on `workflow_dispatch`.
+It runs on pushes to `main` that touch `packages/audit/**`, `packages/core/**`, `packages/policy/**`, `packages/consent/**`, `packages/hold/**`, a Stryker config, or the workflow itself, and on `workflow_dispatch`.
 There is no cron: a nightly run would re-mutate unchanged code for no new information, and GitHub disables schedules on quiet repositories.
 Because it only reports after a merge, run it locally before landing a change that reshapes test assertions in either package.
 `git push --no-verify` is the emergency escape hatch and is not a normal workflow.
