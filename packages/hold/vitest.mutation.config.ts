@@ -2,15 +2,34 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node';
 import { defineConfig } from 'vitest/config';
 import config from './vitest.config.js';
 
+/** From the quickest of them to the slowest. All others are quick. */
+const SLOW = [
+  'engine',
+  'recovery',
+  'report',
+  'resolve',
+  'enforce',
+  'repeats',
+  'verify',
+  'limits',
+  'rotate',
+  'hold',
+].map((name) => `/${name}.test.ts`);
+
 /**
  * A mutant is done with at its first failing test, so the quick files go
- * first. Vitest runs the slow ones first, which took several times as long.
+ * first. Vitest begins with the slow ones. The order is written down, because
+ * a file that stops at a failure looks quick the next time.
  */
 class QuickestFirst extends BaseSequencer {
-  override async sort(
-    files: TestSpecification[],
-  ): Promise<TestSpecification[]> {
-    return (await super.sort(files)).reverse();
+  override sort(files: TestSpecification[]): Promise<TestSpecification[]> {
+    const rank = ({ moduleId }: TestSpecification) =>
+      SLOW.findIndex((name) => moduleId.endsWith(name));
+    return Promise.resolve(
+      [...files].sort(
+        (a, b) => rank(a) - rank(b) || (a.moduleId < b.moduleId ? -1 : 1),
+      ),
+    );
   }
 }
 
