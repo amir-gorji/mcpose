@@ -121,8 +121,12 @@ It covers one wrapper, one host, and tools only.
 It starts in observe mode, which records and holds nothing, so the first thing it gives you is a report of what your agent did and what a rule would have held.
 The published packages and audit format v2 are not touched.
 
+Development of `@mcpose/hold` is paused since January 1, 2027, after its first release.
+The package stays published, and the 3.x packages are not part of this pause.
+
 **The gate.**
-Within four weeks of that release, three people the maintainer does not know must run it against a real server, and at least one must turn on a hold.
+Before the hold is developed further, three people the maintainer does not know must run it against a real server, and at least one must turn on a hold.
+The gate has no date while the work is paused: it is counted when the work resumes.
 There is no telemetry, so this is counted only from run cards that people choose to post.
 A run card holds counts and versions, and nothing that identifies a deployment.
 Downloads and stars are not counted.

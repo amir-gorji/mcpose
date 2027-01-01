@@ -930,7 +930,9 @@ Mutation testing does not find crash or interleaving faults, which is why the cr
 ## 15. How the gate is observed
 
 The first release decides whether the hold becomes the product.
-Within four weeks of its publication, three people the maintainer does not know must run it against a real server, and at least one must turn on a hold.
+Three people the maintainer does not know must run it against a real server, and at least one must turn on a hold.
+The plan was to count after four weeks.
+Development is paused since January 1, 2027, so the gate has no date and is counted when the work resumes.
 
 mcpose has no telemetry and will not add any.
 The only evidence is what people choose to share.

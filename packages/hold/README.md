@@ -19,6 +19,7 @@ An agent gets its tools from MCP servers, and some of these tools delete, pay or
 
 **Status: experimental, 0.x.**
 Anything may change between releases, the format of the audit trail included.
+Development of this package is paused since January 1, 2027, so a reply or a fix can take longer.
 
 > **Known limits**
 >
