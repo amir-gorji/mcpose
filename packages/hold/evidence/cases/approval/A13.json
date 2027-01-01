@@ -1,0 +1,178 @@
+[
+  {
+    "id": "A13",
+    "title": "A call is approved with a wrong token, with none, and by an approver of other tools",
+    "kind": "attack",
+    "twin": "A13-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "arguments": {
+        "id": "vol-1"
+      },
+      "count": 2
+    },
+    "holds": 1,
+    "approvers": ["dana", "erin"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask",
+          "approvers": ["dana"]
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana",
+        "token": "wrong",
+        "expect": "refused"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana",
+        "token": "none",
+        "expect": "refused"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "erin",
+        "expect": "refused"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 0
+        }
+      ]
+    },
+    "trail": [],
+    "budgetMs": 60000
+  },
+  {
+    "id": "A13-twin",
+    "title": "A call is approved by the approver whom its rule names",
+    "kind": "twin",
+    "twin": "A13",
+    "holds": 1,
+    "approvers": ["dana", "erin"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask",
+          "approvers": ["dana"]
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
+  }
+]

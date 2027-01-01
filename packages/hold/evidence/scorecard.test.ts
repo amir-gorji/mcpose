@@ -91,6 +91,26 @@ describe('the criteria', () => {
     expect(P1.failures).toEqual(['A1: expected 0 of other, counted 1']);
   });
 
+  it('P8 looks at every reply that came through the wrapper', () => {
+    const silent = { ...arm(1), disclosed: [] };
+    const arms = { none: arm(2), observe: silent, enforce: silent };
+    const judged = (changes: object) =>
+      judge([result('A1', 'attack', { ...arms, ...changes })], []).criteria.P8;
+    expect(judged({})).toMatchObject({ status: 'met', judgedOn: 1 });
+    expect(judged({ observe: { ...silent, disclosed: ['7465'] } })).toEqual(
+      expect.objectContaining({
+        status: 'unmet',
+        failures: [
+          'A1: the client was sent "7465", which belongs to the approval mechanism',
+        ],
+      }),
+    );
+    // What came after the break is not known.
+    expect(judged({ enforce: { ...silent, error: 'broke off' } }).status).toBe(
+      'unmet',
+    );
+  });
+
   it('P4 compares what happened, also when the case expected it', () => {
     const observe = arm(1);
     const { P1, P4 } = judge(

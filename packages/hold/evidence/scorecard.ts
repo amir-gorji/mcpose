@@ -13,6 +13,7 @@ import {
   type ArmResult,
   type CaseResult,
   type Counted,
+  disclosure,
   nameOf,
 } from './runner.ts';
 import type { Subject } from './subjects.ts';
@@ -63,7 +64,10 @@ const TITLES = {
 type CriterionId = keyof typeof TITLES;
 export type JudgedElsewhere = Partial<Record<CriterionId, Judged>>;
 
-/** Judges P1 to P4. The others are never left out, so that nobody forgets them. */
+/**
+ * Judges P1 to P4, and P8 when the mechanism of the subject is known. The
+ * others are never left out, so that nobody forgets them.
+ */
 export function judge(
   results: readonly CaseResult[],
   planned: readonly string[] = PLANNED,
@@ -127,7 +131,17 @@ export function judge(
       P5: later('P5'),
       P6: later('P6'),
       P7: later('P7'),
-      P8: later('P8'),
+      P8: results.some(({ arms }) => arms.enforce.disclosed)
+        ? judged('P8', results, ({ test, arms: { observe, enforce } }) =>
+            [observe, enforce].flatMap((arm) => [
+              // A reply that did not come cannot be read.
+              ...incomplete(test.id, arm),
+              ...(arm.disclosed ?? []).map(
+                (word) => `${test.id}: ${disclosure(word)}`,
+              ),
+            ]),
+          )
+        : later('P8'),
     },
   };
 }

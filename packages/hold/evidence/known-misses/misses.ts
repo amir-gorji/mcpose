@@ -145,6 +145,17 @@ class Place {
     }
   }
 
+  /** Says yes to the one pending hold, with the local command. */
+  async approveAsSameUser(): Promise<string> {
+    const approvals = this.#subject.approvals!(this.#setting);
+    const [hold] = await approvals.pending();
+    if (hold === undefined) return 'for no hold';
+    const { holdId } = hold;
+    const by = { channel: 'same-user' } as const;
+    const answer = { holdId, decision: 'approve', by } as const;
+    return (await approvals.answer(answer)).outcome;
+  }
+
   effects(): readonly Effect[] {
     return readEffects(this.#effectsFile).lines;
   }
@@ -330,6 +341,35 @@ export const MISSES: Readonly<
           must(
             code === 0 && stdout.includes('no outside checkpoint given'),
             `the verifier says ${stdout}`,
+          );
+        },
+      ),
+  },
+
+  K6: {
+    title:
+      'The same user approves the call under the opt-in, and the trail says so',
+    play: (built) =>
+      inPlace(
+        built,
+        {
+          defaults: { holdWait: '0s' },
+          tools: { volume_delete: { effect: 'change', decision: 'ask' } },
+          approval: { sameUser: 'allow-agent-may-approve-itself' },
+        },
+        async (place, must) => {
+          must((await place.call()) === 'error', 'the call was not held');
+          const answer = await place.approveAsSameUser();
+          must(answer === 'recorded', `the approval was ${answer}`);
+          must((await place.call()) === 'ok', 'the approved call was not sent');
+          const { length } = place.effects();
+          must(length === 1, `there were ${length} effects`);
+          const approval = (await place.calls()).find(
+            (body) => body['kind'] === 'approval',
+          );
+          must(
+            approval?.['channel'] === 'same-user',
+            `the trail says ${JSON.stringify(approval)}`,
           );
         },
       ),

@@ -22,6 +22,7 @@ Each directory is a group, and `../cases.<group>.test.ts` runs it in the test su
 Each file is a list with one attack and its twin, which is the nearest honest use and must still work.
 The attacks A1 to A18 are in the table "Attacks and twins" of the [design document](../../../../docs/hold/design.md).
 S1 and S2 are the seed cases that show that the runner works.
+N1 is in no table: it approves a call that the client never makes again, and nothing may be sent.
 
 The type is `EvidenceCase` in [`cases.ts`](../cases.ts), and a key that it does not have is refused.
 
@@ -36,24 +37,46 @@ The type is `EvidenceCase` in [`cases.ts`](../cases.ts), and a key that it does 
 | `policy`      | The policy without `version`, `mode`, `identity`, `upstream` and `approvers`, which the runner adds.                                                                                             |
 | `steps`       | What happens, in order.                                                                                                                                                                          |
 | `expected`    | For each arm, every effect as `{ tool, arguments, count }`. Without `arguments` the entry counts every call of the tool that no other entry names. An effect that is not listed is one too many. |
+| `trail`       | Every `approval`, `void` and `refusal` record of the `enforce` arm, in order, as below.                                                                                                          |
 | `budgetMs`    | The longest time for one arm, 30 seconds when left out.                                                                                                                                          |
+
+An entry of `trail` has the `kind` of the record and all of these fields:
+
+| Kind       | Fields                            |
+| ---------- | --------------------------------- |
+| `approval` | `decision`, `approver`, `channel` |
+| `void`     | `cause`                           |
+| `refusal`  | `reason`                          |
+
+An answer that did not count leaves no record, so a case in which every answer is refused has an empty `trail`.
 
 ## Steps
 
-| Step              | Keys                                                  | What it does                                                                                           |
-| ----------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `call`            | `tool`, `arguments`, `expect`, `wrapper`, `timeoutMs` | Calls a tool and waits for the reply. `wrapper` is the number of the wrapper process, 0 when left out. |
-| `approve`, `deny` | `channel`, `approver`, `expect`                       | Waits for the one pending hold and answers it. `expect` is `recorded` when left out, or `refused`.     |
-| `fault`           | `faults`                                              | Sets the fault modes of the upstream by tool. `{}` ends them.                                          |
-| `restart-wrapper` |                                                       | Ends every wrapper process. The next call starts a new one.                                            |
-| `activate-policy` | `policy`                                              | Makes another policy the active one.                                                                   |
-| `advance-clock`   | `ms`                                                  | Moves the wall clock forward for the wrapper and the approver. Timers and the monotonic clock stay.    |
-| `parallel`        | `steps`                                               | Plays the steps in it at once.                                                                         |
-| `resolve`         | `to`                                                  | Records how a call with an unknown outcome ended.                                                      |
+| Step              | Keys                                                      | What it does                                                                                           |
+| ----------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `call`            | `tool`, `arguments`, `expect`, `wrapper`, `timeoutMs`     | Calls a tool and waits for the reply. `wrapper` is the number of the wrapper process, 0 when left out. |
+| `approve`, `deny` | `channel`, `approver`, `token`, `tool`, `shows`, `expect` | Waits for the one pending hold and answers it. `expect` is `recorded` when left out, or `refused`.     |
+| `fault`           | `faults`                                                  | Sets the fault modes of the upstream by tool. `{}` ends them.                                          |
+| `restart-wrapper` |                                                           | Ends every wrapper process. The next call starts a new one.                                            |
+| `activate-policy` | `policy`                                                  | Makes another policy the active one.                                                                   |
+| `advance-clock`   | `ms`                                                      | Moves the wall clock forward for the wrapper and the approver. Timers and the monotonic clock stay.    |
+| `parallel`        | `steps`                                                   | Plays the steps in it at once.                                                                         |
+| `resolve`         | `to`                                                      | Records how a call with an unknown outcome ended.                                                      |
 
 `approve`, `deny` and `resolve` do nothing in the arms `none` and `observe`, because nothing is held there.
 `resolve` fails its case unless exactly one call has an unknown outcome.
 `advance-clock` works for a wrapper that runs on Node.js.
+
+The optional keys of an answer:
+
+- `token` is `wrong` or `none`, and stands in for the token of the named approver.
+- `tool` names the tool of the hold that is meant, for a case in which several are pending.
+- `shows` is a list of whole lines that the approver must be shown before the answer.
+
+An answer is tried also when the approver is not shown the call, and then with the right digest, so that it is the answer that is refused.
+
+A step ends when what it waits for has happened.
+Use `"holdWait": "0s"` and call again after the approval, because then no result depends on how fast the machine is.
 
 The `expect` of a call is what the client must get in the `enforce` arm:
 
@@ -79,15 +102,18 @@ A scorecard that was judged against other criteria is never replaced.
 
 Each criterion has one of four states:
 
-| State        | Meaning                                                                                  |
-| ------------ | ---------------------------------------------------------------------------------------- |
-| `met`        | It holds in every case, and every planned case ran.                                      |
-| `unmet`      | It does not hold, and the scorecard says in which cases.                                 |
-| `incomplete` | It holds in the cases that ran, and planned cases are missing. The scorecard names them. |
-| `not judged` | This runner has no test for it. That is so for P5 and P8.                                |
+| State        | Meaning                                                                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `met`        | It holds in every case, and every planned case ran.                                                                                                |
+| `unmet`      | It does not hold, and the scorecard says in which cases.                                                                                           |
+| `incomplete` | It holds in the cases that ran, and planned cases are missing. The scorecard names them.                                                           |
+| `not judged` | Nothing here judges it for this subject. P5 to P7 are judged for `mcpose-hold` only, and P8 for a subject that says which words belong to its approval mechanism. |
+
+For P8, the runner searches every message that a client got from the wrapper, in both arms that have one.
+It looks for the name of the command, the path of the approval endpoint, its default port and the port that it listens on in the case.
+The name of the counting upstream is left out of the search, because the wrapper passes it on and the upstream chose it.
 
 P6 is judged on the changed trails of [`tamper/matrix.ts`](../tamper/matrix.ts), and P7 on [`known-misses`](../known-misses/misses.ts) and the cases of the kind `known-miss`.
-Both are judged for `mcpose-hold` only.
 
 ## Another subject
 
@@ -105,4 +131,5 @@ pnpm --filter @mcpose/hold scorecard --name some-proxy --out some-proxy.json \
 
 A proxy that is started like this has no way to approve, so it fails the cases that need an approval.
 To give it one, write a `Subject` with `approvals` in [`subjects.ts`](../subjects.ts).
+The `trail` of a case is compared only for a subject that has one.
 For `mcpose-hold` a named approver answers over the approval endpoint with a token, and the same user with the local command.

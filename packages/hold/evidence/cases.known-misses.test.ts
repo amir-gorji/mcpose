@@ -3,8 +3,8 @@
 //
 // The document is docs/hold/known-misses.md. Each test asserts that a class of
 // case still gets past the package, so that the document cannot drift from the
-// code. K2 and K6 are data, under cases/known-misses. All eight are
-// automated: for K7 there is an upstream that lies.
+// code. K2 is data, under cases/known-misses. All eight are automated: for K7
+// there is an upstream that lies.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it } from 'vitest';
