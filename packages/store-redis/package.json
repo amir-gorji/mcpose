@@ -56,8 +56,8 @@
     "redis": "^5.0.0 || ^6.0.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "@types/node": "^26.6.6",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "5.1.2",
     "mcpose": "workspace:*",
     "redis": "^6.3.1",
