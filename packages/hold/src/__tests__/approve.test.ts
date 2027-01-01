@@ -249,7 +249,9 @@ describe('deny', () => {
     );
     expect(sealed).toHaveLength(1);
     await remove(client, 'd');
-    expect((await run(bench, ['deny', '--all'])).stdout).toContain('denied by');
+    expect((await run(bench, ['deny', '--all'])).stdout).toMatch(
+      new RegExp(`^H-\\S+ denied by ${ME} over same-user\\n$`),
+    );
     expect((await run(bench, ['holds'])).stdout).toBe('no open holds\n');
     await bench.verify();
   });

@@ -28,13 +28,22 @@ Commands:
     --check                  Only validate it
     --state <dir>            The state directory
   holds            List the calls that wait for approval
-    --state <dir>            The state directory
   approve <hold>   Show one held call, and approve exactly that call
     --yes                    Do not ask whether to approve it
-    --state <dir>            The state directory
   deny <hold>      Say no to one held call
     --all                    Say no to every one that waits
     --identity <name>        With --all, only to those of this agent
+  holds, approve and deny
+    --state <dir>            The state directory
+    --url <url>              Or the approval endpoint, as a named approver
+    --token-file <file>      The approver's token, in a private file
+  approver add <id>
+                   Print a new token once, and put its hash into policy.json
+    --state <dir>            The state directory
+  approvals serve  Run the approval endpoint, for approvers with a token
+    --listen <address:port>  Default 127.0.0.1:7465
+    --allow-insecure-listen  Accept an address that other machines can reach
+    --allow-host <name>      A name that a reverse proxy passes on (repeatable)
     --state <dir>            The state directory
   resolve <action> (--succeeded | --failed) --note <text>
                    Record what happened to a call with an unknown outcome
@@ -76,6 +85,14 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
   ],
   ['deny', async () => (await import('./commands/approve.js')).denyCommand],
   [
+    'approver',
+    async () => (await import('./commands/approver.js')).approverCommand,
+  ],
+  [
+    'approvals',
+    async () => (await import('./commands/approvals.js')).approvalsCommand,
+  ],
+  [
     'resolve',
     async () => (await import('./commands/resolve.js')).resolveCommand,
   ],
@@ -90,6 +107,7 @@ const EXIT_CODES = new Map([
   ['StateError', 2],
   ['PolicyError', 2],
   ['SummaryError', 1],
+  ['EndpointError', 1],
   ['LedgerError', 1],
   ['LedgerBusy', 1],
   ['LedgerLowSpace', 1],

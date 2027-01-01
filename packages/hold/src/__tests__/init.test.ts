@@ -108,7 +108,7 @@ describe('a newcomer', () => {
   it('reads how to enforce the policy and how to answer a held call', async () => {
     const { stdout } = await init(newBench());
     expect(stdout).toContain('set "mode" to "enforce" and activate again');
-    expect(stdout).toContain('holds, approve and deny');
+    expect(stdout).toContain('approver add and approvals serve');
     expect(stdout).toContain('the agent can too');
     expect(stdout).not.toContain('cannot refuse');
   });

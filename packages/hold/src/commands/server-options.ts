@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { UsageError } from '../command.js';
 import { readPrivateFile } from '../keys.js';
+import { isLoopback } from '../loopback.js';
 import { type HttpServer, httpRoute } from '../mcp/http.js';
 import { connect, connectUpstream, type Upstream } from '../mcp/upstream.js';
 
@@ -147,13 +148,4 @@ function parseUrl(address: string, insecure: boolean): URL {
     );
   }
   return url;
-}
-
-/** `URL` has already brought every spelling of an address into one form. */
-function isLoopback(hostname: string): boolean {
-  return (
-    hostname === 'localhost' ||
-    hostname === '[::1]' ||
-    /^127\.\d+\.\d+\.\d+$/.test(hostname)
-  );
 }

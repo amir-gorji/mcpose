@@ -83,8 +83,8 @@ The server offers ${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}. Every call
 
 4. When that is what you want, set "mode" to "enforce" and activate again.
    A closed tool is then neither offered nor called, and "ask" holds a call.
-   The commands holds, approve and deny answer it. As this user can run them,
-   the agent can too, so the policy has to accept that for approve.
+   The commands approver add and approvals serve let a named person answer it.
+   As this user can run approve, the agent can too, so that is off by default.
 `;
 }
 

@@ -502,6 +502,7 @@ class ArmRun {
   /** Nothing may still run when the effects are counted. */
   async #end(): Promise<void> {
     await this.#close();
+    await this.#approvals?.close?.();
     for (let waited = 0; waited < 10_000; waited += POLL_MS) {
       if (processesWith(this.#effectsFile).length === 0) return;
       await delay(POLL_MS);
