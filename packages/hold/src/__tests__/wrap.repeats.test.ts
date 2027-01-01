@@ -4,6 +4,8 @@ import { digestOf } from './ledger.helpers.js';
 import { calling, COUNTING, textOf, useBenches } from './wrap.helpers.js';
 
 const newBench = useBenches();
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const policy: Partial<Policy> = {
   mode: 'enforce',
@@ -73,7 +75,10 @@ it('sends a repeat only with an approval while everything happens at once', asyn
         const client = await bench.connect(wrapper);
         const loop = async () => {
           while (!gone && !over) {
-            await client.callTool(calling('volume_delete', { id: pick(ids) }));
+            const reply = await client.callTool(
+              calling('volume_delete', { id: pick(ids) }),
+            );
+            if (reply.isError) await pause(20);
           }
         };
         await Promise.all([loop(), loop(), loop()]);
@@ -87,8 +92,17 @@ it('sends a repeat only with an approval while everything happens at once', asyn
   };
   const drivers = [1, 2, 3].map(drive);
 
-  const end = performance.now() + 15_000;
-  for (let i = 0; performance.now() < end; i++) {
+  /** The deletes that the server did. */
+  const deletes = () =>
+    bench.effects().filter(({ tool }) => tool === 'volume_delete');
+  const asked = () => bench.records('hold').map(({ ruleId }) => ruleId);
+  const isBusy = () =>
+    deletes().length > ids.length && asked().includes('builtin.repeat');
+  // At least 10 seconds, and on a slow machine until there were repeats.
+  const start = performance.now();
+  for (let i = 0; ; i++) {
+    const ms = performance.now() - start;
+    if (ms > 50_000 || (ms > 10_000 && i % 10 === 0 && isBusy())) break;
     bench.setClock(pick([0, 0, -30, -1, 1, 40]) * day);
     bench.setFaults(
       pick([
@@ -112,9 +126,12 @@ it('sends a repeat only with an approval while everything happens at once', asyn
       const { client, child } = await bench.open();
       await client.callTool(calling('volume_restore', { id: String(i) }));
       child.kill('SIGKILL');
+      // With no unknown outcome left, only the repeat rule asks.
+      bench.setFaults({});
+      bench.resolveAll();
       bench.activate({ ...policy, note: String(i) });
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await pause(150);
   }
   over = true;
   await Promise.all(drivers);
@@ -137,15 +154,27 @@ it('sends a repeat only with an approval while everything happens at once', asyn
     const id = idOf(actionId);
     approved.set(id, (approved.get(id) ?? 0) + 1);
   }
-  const effects = bench.effects().filter((e) => e.tool === 'volume_delete');
+  // Without an approval, every earlier call like it must have had no effect.
+  const ended = new Map(
+    bench
+      .records('outcome')
+      .map(({ actionId, outcome }) => [actionId, outcome]),
+  );
+  const seen = new Set<string>();
+  for (const { holdId, actionId } of intents) {
+    const id = idOf(actionId);
+    if (holdId === undefined) expect(seen).not.toContain(id);
+    const outcome = ended.get(actionId);
+    if (outcome !== 'failed' && outcome !== 'not-sent') seen.add(id);
+  }
+
+  const effects = deletes();
   for (const id of ids) {
     const ran = effects.filter((e) => e.arguments === JSON.stringify({ id }));
     expect(ran.length).toBeLessThanOrEqual(1 + (approved.get(id) ?? 0));
   }
   expect(effects.length).toBeLessThanOrEqual(intents.length);
-  expect(effects.length).toBeGreaterThan(ids.length);
-  const rules = bench.records('hold').map(({ ruleId }) => ruleId);
-  expect(rules).toContain('builtin.unknown-open');
-  expect(rules).toContain('builtin.repeat');
+  expect(isBusy()).toBe(true);
+  expect(asked()).toContain('builtin.unknown-open');
   await bench.verify();
-});
+}, 90_000);

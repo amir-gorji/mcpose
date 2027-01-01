@@ -88,7 +88,8 @@ export function repeatFriction(
 
 /**
  * Forgets calls that no later call can repeat any more. An unknown outcome is
- * kept, resolved or not: an answer that comes late has to find it.
+ * kept, resolved or not: an answer that comes late has to find it. A call
+ * that has not ended has no `settled_at`.
  */
 export function forgetEnded(
   tx: LedgerTransaction,
@@ -105,7 +106,7 @@ export function forgetEnded(
   tx.run(
     `DELETE FROM actions
       WHERE settled_at <= ? AND coalesce(committed_at, created_at) <= ?
-        AND state NOT IN ('held', 'committed', 'unknown')`,
+        AND state <> 'unknown'`,
     now - keep,
     now - keep,
   );

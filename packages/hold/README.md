@@ -165,6 +165,25 @@ A limit adds up what the calls of its tools ask for, over all wrappers on one st
 - The wrapper writes to standard error which limit refused a call, and when the oldest call that counts leaves the window.
 - Windows go by the clock of this host: a clock that is behind frees nothing early, and one that is ahead does.
 
+### Repeats
+
+A client that lost an answer often sends the call again, and nothing in the call says so.
+Two more rules therefore ask for approval, also for a tool whose decision is `allow`:
+
+| Rule | A call to a `change` tool needs approval |
+|---|---|
+| `builtin.unknown-open` | while a call to the same tool has an unknown outcome that nobody resolved |
+| `builtin.repeat` | when the same call was sent within `defaults.repeatWindow`, 10 minutes by default, and did not fail |
+
+- The approver reads which action it was, how it ended and when.
+- **Without an approver in the policy nobody can say yes, so such a call is refused in effect**: its hold expires.
+  List an approver, resolve the unknown outcome, or wait for the window to pass.
+- Two calls are the same when all their arguments are.
+  List `identityFields` in the rule of a tool, such as `["/customer", "/amount"]`, to compare only those, so that other words in a comment do not make another call.
+- `"repeatWindow": 0` turns the second rule off.
+  Nothing turns the first one off.
+- Reads, and tools marked `"recovery": true`, are never held up by these rules.
+
 ### Unknown outcomes
 
 ```bash
@@ -174,6 +193,7 @@ mcpose-hold resolve <action> --failed --note "not there after 10 minutes"
 ```
 
 A call without a clear answer stays `unknown`, and counts against its limits, until you record what happened.
+Until then every call to that tool needs approval too.
 The wrapper names the action on standard error.
 
 - Look at the server first: nothing here can find out for you.

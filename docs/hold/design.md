@@ -141,7 +141,9 @@ Using one value for both would make an unknown outcome forgettable whenever the 
 It is stable across policy changes, definition changes and restarts.
 It is used for recognising a repeat, for the block on an in-flight call, for friction after an unknown outcome, and for finding a hold that a call may join.
 It never decides a join by itself: with `identityFields` declared, two calls with different arguments can share an intent key, and a call joins a hold only when every input of the authorization digest is the same.
-It lives only in the mutable state tables, is pruned when its window has passed, and never enters the chained records.
+It lives only in the mutable state tables and never enters the chained records.
+It is pruned when the longest repeat window that any policy on this ledger has had is over, except for a call whose outcome was unknown, because an answer that comes late has to find that call.
+A policy that gives a tool other `identityFields` gives its calls other intent keys, so a repeat over such a change is not recognised by its key.
 
 **Authorization digest.**
 `HMAC(K_action, canonical({d: "mcpose-hold/t1/authz", v: 1, actionId, upstream, tool, identity: {iss, sub}, arguments, definitionDigest, policyDigest, stopEpoch, expiresAt}))`.
@@ -299,7 +301,15 @@ For a `change` tool that is not marked `recovery`, two more rules apply:
 - any call to that tool **by the same identity while one of its outcomes is unknown** gets `ask`, and the summary shows the open action;
 - an identical call **inside the repeat window** (`repeatWindow`, default 10 minutes, 0 to disable) after a committed call that did not end as `failed` or `not-sent`, and was not resolved as `failed`, gets `ask`, with the text "identical to action A, succeeded at 10:02. Send again?".
 
+The unknown outcome counts by tool and identity and not by intent key, so no change of the policy makes the wrapper forget it.
+Both rules are checked in the transaction that commits the call.
+They add to what the tool's own rule says, and the approver reads every reason that applies.
+An approval stands for what the approver was shown: an unknown outcome that came up after the hold opened does not end it.
+When the reason has gone, because the outcome was resolved or the window is over, a pending hold is voided as `not-needed` and the call is decided by its rule.
+The wrapper tells the operator on standard error which action a held call waits for, and how to resolve it.
+
 This is friction, not a block: a person can say yes to a legitimate repeat.
+With no approver in the policy nobody can, and such a hold only expires.
 Two real calls with identical arguments cannot be told apart from a retry by anything but a person or a field the operator declares.
 
 ### Crashes and deadlines
@@ -547,6 +557,7 @@ Honest limits, each stated in the documentation in these terms:
   Setting it back lets an approval live longer, and it still sends one call at most.
   For limits, a clock that is behind frees nothing early: a new reservation is never stamped earlier than the newest one there is.
   A clock that is ahead ends windows early for as long as it is ahead, and for good when two or more limited calls are sent in that time.
+  The same goes for the repeat window, for good after one call, and not for an unknown outcome, which has no window.
   What was reserved meanwhile counts until the clock has really reached that time, so after a large jump a limit can stay used up until the operator gives it another name.
 - **The operator.**
   Whoever holds the signing key and the ledger can rewrite history, unless checkpoints were copied somewhere that person cannot rewrite.
