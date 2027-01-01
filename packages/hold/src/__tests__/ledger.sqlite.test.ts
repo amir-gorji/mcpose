@@ -373,7 +373,8 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   },
 );
 
-describe('several processes on one ledger', { timeout: 120_000 }, () => {
+const inProcesses = { timeout: 120_000, tags: ['processes'] };
+describe('several processes on one ledger', inProcesses, () => {
   let script: string;
   let children: ChildProcess[];
 

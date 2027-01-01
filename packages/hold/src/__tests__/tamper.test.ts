@@ -52,7 +52,7 @@ describe.each(['detected', 'not covered', 'twin'] as const)('%s', (is) => {
 
 it(
   'any single changed byte up to the checkpoint is found at its record',
-  { timeout: 180_000 },
+  { timeout: 180_000, tags: ['exhaustive'] },
   async () => {
     expect(MUTATIONS).toBeGreaterThanOrEqual(500);
     expect(await undetectedMutations(target)).toEqual([]);

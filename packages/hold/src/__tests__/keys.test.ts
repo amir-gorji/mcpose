@@ -82,6 +82,7 @@ function thrownBy(action: () => unknown): Error {
 describe('createKeys', () => {
   posix.each([0o000, 0o022, 0o077, 0o177])(
     'sets the modes whatever the umask is (%i)',
+    { tags: ['processes'] },
     (umask) => {
       mkdirSync(stateDir);
       const before = process.umask(umask);
@@ -166,7 +167,7 @@ describe('createKeys', () => {
   });
 });
 
-describe('createKeys in other processes', () => {
+describe('createKeys in other processes', { tags: ['processes'] }, () => {
   let script: string;
 
   beforeEach(() => {

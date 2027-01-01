@@ -1,4 +1,9 @@
-import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+} from 'node:crypto';
 import {
   appendFileSync,
   mkdtempSync,
@@ -21,6 +26,7 @@ import type { Keys } from '../keys.js';
 import type { RecordInput } from '../ledger/format.js';
 import { createLedger, type Ledger } from '../ledger/store.js';
 import { main } from '../main.js';
+import { printable } from '../verify.js';
 import {
   canonical,
   deriveSubkey,
@@ -289,14 +295,18 @@ describe('a file from someone without the keys', () => {
   });
 
   it('refuses options that would weaken the check unseen', async () => {
-    for (const options of [
-      { publicKey: privateKey },
-      { publicKey, secret: new Uint8Array(31) },
-      { publicKey, expectedHead: 'ABC' },
-    ]) {
-      await expect(verifyTrail(vectorLines, options)).rejects.toThrow(
-        TypeError,
-      );
+    const { h } = vectors.records[2]!;
+    for (const [options, message] of [
+      [{ publicKey: privateKey }, 'an Ed25519 public key'],
+      [generateKeyPairSync('x25519'), 'an Ed25519 public key'],
+      [{ publicKey, secret: new Uint8Array(31) }, 'at least 32 bytes'],
+      [{ publicKey, expectedHead: 'ABC' }, '64 lowercase hex'],
+      [{ publicKey, expectedHead: `${h}0` }, '64 lowercase hex'],
+      [{ publicKey, expectedHead: `0${h}` }, '64 lowercase hex'],
+    ] as const) {
+      const verified = verifyTrail(vectorLines, options);
+      await expect(verified).rejects.toThrow(TypeError);
+      await expect(verified).rejects.toThrow(message);
     }
   });
 });
@@ -354,6 +364,29 @@ describe('a trail that its writer sealed', () => {
   it('lists a field that it does not know', async () => {
     const lines = signed([genesis, { ...policy, ticket: 'T-1' }]);
     expect((await reportOf(lines)).unknownFields).toEqual(['ticket']);
+  });
+
+  it('lists no more fields than somebody can read', async () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 21 }, (_, i) => [`x${i}`, i]),
+    );
+    const report = await reportOf(signed([genesis, { ...policy, ...many }]));
+    expect(report.unknownFields).toHaveLength(20);
+  });
+
+  it('may hold a payload that only an unknown kind or field names', async () => {
+    const payload = { actionId: 'a-1', part: 'arguments', value: {} };
+    const payloads = [canonical(payload)];
+    expect(await failureOf(signed([genesis]), { payloads })).toMatchObject({
+      kind: 'payload',
+    });
+    for (const body of [{ kind: 'pause' }, { ...policy, ticket: 'T-1' }]) {
+      const report = await reportOf(signed([genesis, body]), {
+        payloads,
+        allowUnknownKinds: true,
+      });
+      expect(report.payloads).toMatchObject({ matched: 0, unnamed: 1 });
+    }
   });
 
   it('accepts the reserved values', async () => {
@@ -425,6 +458,29 @@ describe('checkpoints', () => {
     ).toBe('checkpoint');
   });
 
+  it('must agree with each other', async () => {
+    const message = 'two of the given checkpoints for seq 2 differ';
+    const h = 'a'.repeat(64);
+    for (const other of [
+      { h, seal: sealOf(2, h) },
+      { h },
+      { seal: sealOf(2, h) },
+    ]) {
+      const checkpoints = [points[2]!, change(points[2]!, other)];
+      expect(await failureOf(long, { checkpoints })).toEqual({
+        kind: 'checkpoint',
+        message,
+      });
+    }
+  });
+
+  it('do not show that a file was cut when nobody sealed them', async () => {
+    const forged = change(points[5]!, { seal: sealOf(4, 'x') });
+    expect(
+      await failureOf(long.slice(0, 3), { checkpoints: [forged] }),
+    ).toMatchObject({ kind: 'checkpoint' });
+  });
+
   it('must be for this ledger, readable and sealed', async () => {
     const other = change(points[1]!, { ledger: '0'.repeat(32) });
     const unsealed = change(points[1]!, { seal: sealOf(9, 'x') });
@@ -446,6 +502,58 @@ describe('checkpoints', () => {
       'expected-head',
     );
   });
+});
+
+describe('the trail of the ledger that this one replaced', () => {
+  const older = { ledger: '0'.repeat(32) };
+  const policy = { ...samples.policy, ...older };
+  const old = signed([{ ...genesis, ...older }, policy, policy, policy]);
+  const link = {
+    ...{ ...older, seq: 2, h: parse(old[2]!).h },
+    ...{ operator: 'os:dana', reason: 'x', limits: 'exhausted' },
+    ...{ complete: true, carried: 0, repeats: 'ask' },
+  };
+  const trail = signed([{ ...genesis, previous: link }]);
+
+  it('is the one that holds the record of the link', async () => {
+    const report = await reportOf(trail, { previous: old });
+    expect(report.previous).toEqual({ ...link, linked: { linesAfter: 1 } });
+  });
+
+  it.each<[string, string[]]>([
+    [
+      'has another record there, in a chain of its own',
+      signed([
+        { ...genesis, ...older },
+        policy,
+        { ...policy, activatedBy: 'os:mallory' },
+      ]),
+    ],
+    ['has a changed number', [old[0]!, change(old[1]!, { seq: 2 }), old[2]!]],
+    ['lost a record', [old[0]!, old[2]!, old[3]!]],
+    ['ends before it', old.slice(0, 2)],
+    ['is the one of another ledger', vectorLines],
+  ])('is not one that %s', async (_, previous) => {
+    expect(await failureOf(trail, { previous })).toMatchObject({
+      kind: 'previous',
+      seq: 0,
+    });
+  });
+});
+
+it.each([
+  ['a-1', 'a-1'],
+  ['two words', '"two words"'],
+  ['', '""'],
+  ['x\x1b[2K', '"x\\u001b[2K"'],
+  ['\u{e9}', '"\\u00e9"'],
+  ['x'.repeat(80), 'x'.repeat(80)],
+  ['x'.repeat(81), `"${'x'.repeat(80)}..."`],
+  [`${'x'.repeat(79)} `, `"${'x'.repeat(79)} "`],
+  [7, '7'],
+  [undefined, 'none'],
+])('prints %j as %s', (value, text) => {
+  expect(printable(value)).toBe(text);
 });
 
 describe('the commands', () => {

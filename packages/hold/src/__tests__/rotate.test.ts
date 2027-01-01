@@ -591,6 +591,24 @@ describe('a damaged ledger', () => {
     expect(previousNow()).toMatchObject({ complete: false });
   });
 
+  it('is not called complete when its last record was sealed again', async () => {
+    await call('other', { id: 1 });
+    const { seq, body } = records().at(-1)!;
+    const { h: prev } = records().at(-2)!;
+    const { chainHash, sealPreimage } = await import('../ledger/format.js');
+    const next = { ...body, settledBy: 'w-other' };
+    const h = chainHash(prev, next);
+    const seal = keysNow().seal(sealPreimage(body['ledger'] as string, seq, h));
+    const db = new DatabaseSync(at('ledger.db'));
+    db.prepare(
+      'UPDATE records SET body = json(?), h = ?, seal = ? WHERE seq = ?',
+    ).run(JSON.stringify(next), h, seal, seq);
+    db.close();
+    // Only the checkpoint file remembers the record that was there.
+    await rotated();
+    expect(previousNow()).toMatchObject({ seq, h, complete: false });
+  });
+
   it.each([
     ['is no database', () => writeFileSync(at('ledger.db'), 'x'.repeat(5000))],
     ['is gone', () => rmSync(at('ledger.db'))],
@@ -742,7 +760,8 @@ describe('new keys', () => {
   });
 });
 
-describe('a rotation that is cut short', { timeout: 120_000 }, () => {
+const inProcesses = { timeout: 120_000, tags: ['processes'] };
+describe('a rotation that is cut short', inProcesses, () => {
   let script: string;
 
   beforeEach(() => {

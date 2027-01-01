@@ -1,8 +1,17 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { answerHold, type Approver } from '../approval/answer.js';
+import {
+  type Answer,
+  answerHold,
+  type Approver,
+  denyAllHolds,
+  mayAnswerHold,
+  objectionTo,
+} from '../approval/answer.js';
+import { openHolds, shownCall } from '../approval/open-holds.js';
 import {
   Engine,
   type EngineOptions,
@@ -643,6 +652,46 @@ it('names no way to approve in any reply', async () => {
   );
 });
 
+it('sends nothing when its approval turns out to be used', async () => {
+  const holdId = holdIn(await call());
+  approve(holdId);
+  const real = connect();
+  const broken = vi.fn<(error: Error) => void>();
+  const engine = newEngine({
+    stop: broken,
+    ledger: {
+      id: real.id,
+      get: (...query) => real.get(...query),
+      all: (...query) => real.all(...query),
+      read: (from) => real.read(from),
+      close: () => {},
+      transaction: (fn) =>
+        real.transaction((tx) =>
+          fn({
+            actionKey: (id) => tx.actionKey(id),
+            append: (input) => tx.append(input),
+            get: (...query) => tx.get(...query),
+            all: (...query) => tx.all(...query),
+            putPayload: (...payload) => tx.putPayload(...payload),
+            setMeta: (...entry) => tx.setMeta(...entry),
+            run(sql, ...values) {
+              if (sql.includes("state = 'consumed'")) tx.run(sql, ...values);
+              return tx.run(sql, ...values);
+            },
+          }),
+        ),
+    },
+  });
+  const reply = await call('remove', { id: 'a' }, undefined, engine);
+  expect(textOf(reply)).toContain('could not be recorded');
+  expect(broken).toHaveBeenCalledWith(
+    expect.objectContaining({ message: 'the approval was used already' }),
+  );
+  expect(send).not.toHaveBeenCalled();
+  expect(bodies('intent')).toEqual([]);
+  expect(newestHold()['state']).toBe('approved');
+});
+
 describe('an answer', () => {
   let other: Reply;
   const user: Approver = { channel: 'same-user', user: 'amir' };
@@ -730,6 +779,54 @@ describe('an answer', () => {
     expect(newestHold()['state']).toBe('pending');
   });
 
+  it('without a digest is only a no', async () => {
+    const holdId = holdIn(await call());
+    const blind = { holdId, approver: dana };
+    const yes = { ...blind, decision: 'approve' } as Answer;
+    expect(answerHold(ledger, file, yes, () => now)).toEqual({
+      refused: 'the answer is about another call than this hold is for',
+    });
+    expect(bodies('approval')).toEqual([]);
+    const no = { ...blind, decision: 'deny' } as const;
+    expect(answerHold(ledger, file, no, () => now)).toEqual({ recorded: true });
+    expect(newestHold()['state']).toBe('declined');
+  });
+
+  it('would be refused for the reason that is given before it', async () => {
+    const objection = (holdId: string, approver: Approver) =>
+      objectionTo(ledger, file, { holdId, decision: 'approve', approver }, now);
+    expect(objection('H-0000-0000-0000', dana)).toBe('there is no such hold');
+    const holdId = holdIn(await call('pay'));
+    expect(objection(holdId, erin)).toBeUndefined();
+    expect(objection(holdId, dana)).toContain('may not answer for this tool');
+    // No transaction has ended the hold yet.
+    now += TTL - 1;
+    expect(objection(holdId, erin)).toBeUndefined();
+    now += 1;
+    expect(objection(holdId, erin)).toBe('this hold is expired already');
+  });
+
+  it('is open to the approvers of the call, also when it has ended', async () => {
+    const holdId = holdIn(await call('pay'));
+    answer(holdId, 'deny', erin);
+    expect(mayAnswerHold(ledger, file, 'erin', holdId)).toBe(true);
+    expect(mayAnswerHold(ledger, file, 'dana', holdId)).toBe(false);
+    expect(mayAnswerHold(ledger, file, 'erin', 'H-0000-0000-0000')).toBe(false);
+  });
+
+  it('can be a no to every call, of one identity or of all', async () => {
+    activate({ ...policy, identity: 'other-agent' });
+    approve(holdIn(await call()));
+    const first = holdIn(await call('undo'));
+    const deny = (identity?: string) =>
+      denyAllHolds(ledger, file, { approver: user, identity }, () => now);
+    expect(deny('ops-agent')).toEqual([]);
+    expect(deny('other-agent')).toEqual([first]);
+    expect(deny()).toEqual([]);
+    const second = holdIn(await call('undo'));
+    expect(deny()).toEqual([second]);
+  });
+
   it('is given once, and only to a hold that is pending', async () => {
     expect(answer('H-0000-0000-0000')).toEqual({
       refused: 'there is no such hold',
@@ -754,5 +851,100 @@ describe('an answer', () => {
       answer(holdId, 'approve', { channel: 'separate-principal', id: 'eve' }),
     ).toThrow('active');
     expect(newestHold()['state']).toBe('pending');
+  });
+});
+
+describe('what an approver is shown', () => {
+  const euro = { arg: '/amount', unit: 'EUR', decimals: 2 };
+  const max = { window: '24h', max: '100' } as const;
+  const limited: Policy = {
+    ...policy,
+    tools: {
+      tag: {
+        ...ask,
+        identityFields: ['/id'],
+        limits: ['spend', 'calls', 'twice'],
+      },
+      undo: ask,
+    },
+    limits: {
+      spend: { quantity: euro, scope: { arg: '/customer' }, ...max },
+      calls: { quantity: { count: true }, scope: { identity: true }, ...max },
+      twice: { quantity: euro, scope: { identity: true }, ...max },
+    },
+  };
+  /** As somebody does who can write the file. */
+  const outside = (sql: string) => {
+    const db = new DatabaseSync(join(stateDir, 'ledger.db'));
+    db.exec(sql);
+    db.close();
+  };
+
+  it('names the fields that make the call and its amounts', async () => {
+    activate(limited);
+    const args = { id: 'a', amount: '9.50', customer: 'c', note: 'x' };
+    const { summary } = shownCall(ledger, holdIn(await call('tag', args)));
+    expect(summary).toMatch(
+      /^fields {6}\/id {2}"a"\n {12}\/amount {2}"9\.50"\narguments/m,
+    );
+    const other = shownCall(ledger, holdIn(await call('undo', args)));
+    expect(other.summary).toMatch(/^fields {6}none$/m);
+  });
+
+  it('is the call that the hold is for', async () => {
+    const holdId = holdIn(await call());
+    expect(shownCall(ledger, holdId)).toEqual({
+      summary: expect.stringContaining(holdId) as string,
+      authorizationDigest: bodies('hold')[0]!['authorizationDigest'],
+    });
+  });
+
+  const summaryTo = (body: string) =>
+    `UPDATE payloads SET body = ${body} WHERE part = 'summary'`;
+  it.each([
+    ['the summary was changed', summaryTo("replace(body, 'remove', 'rename')")],
+    ['the summary is no text', summaryTo("'{}'")],
+    ['the summary is no JSON', summaryTo("'{'")],
+    ['the summary is gone', "DELETE FROM payloads WHERE part = 'summary'"],
+    ['the key is gone', 'DELETE FROM action_keys'],
+    [
+      'the digest was changed',
+      `UPDATE holds SET authorization_digest = '${digestOf('x')}'`,
+    ],
+  ])('is nothing when %s', async (_, sql) => {
+    const holdId = holdIn(await call());
+    outside(`CREATE TABLE p AS SELECT * FROM payloads;
+      CREATE TABLE k AS SELECT * FROM action_keys; ${sql}`);
+    expect(() => shownCall(ledger, holdId)).toThrow('is not shown');
+    // The payloads are checked after each test.
+    outside(`DELETE FROM payloads; DELETE FROM action_keys;
+      INSERT INTO payloads SELECT * FROM p; DROP TABLE p;
+      INSERT INTO action_keys SELECT * FROM k; DROP TABLE k`);
+  });
+
+  it('is nothing for a hold that is not there', () => {
+    expect(() => shownCall(ledger, 'H-0000-0000-0000')).toThrow('is not shown');
+  });
+
+  it('says whether the client still waits', async () => {
+    activate(waiting('10s'));
+    const client = new AbortController();
+    const reply = call('remove', { id: 'a' }, { signal: client.signal });
+    const holdId = await pendingHold();
+    const identity = { iss: 'local', sub: 'ops-agent' };
+    const open = { holdId, tool: 'remove', state: 'pending', identity };
+    expect(openHolds(ledger, now)).toEqual([
+      expect.objectContaining({ ...open, clientWaiting: true }),
+    ]);
+    expect(openHolds(ledger, now + 10_001)).toEqual([
+      expect.objectContaining({ ...open, clientWaiting: false }),
+    ]);
+    expect(openHolds(ledger, now + TTL)).toEqual([]);
+    client.abort();
+    await reply;
+    approve(holdId);
+    expect(openHolds(ledger, now)).toEqual([
+      expect.objectContaining({ state: 'approved', clientWaiting: false }),
+    ]);
   });
 });

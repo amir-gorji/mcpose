@@ -199,7 +199,8 @@ function serverText(description: string | undefined) {
 
 /** What to call unusual characters, shown or not. The first match counts. */
 const KINDS: [RegExp, string][] = [
-  [/[\n\v\f\r\x85\u{2028}\u{2029}]/u, 'line break'],
+  // \x0b and not \v: Stryker would mutate that to \V, which is a syntax error.
+  [/[\n\x0b\f\r\x85\u{2028}\u{2029}]/u, 'line break'],
   [/\p{Cc}/u, 'control character'],
   [/\p{Bidi_Control}/u, 'direction control'],
   [/\p{Default_Ignorable_Code_Point}|\p{Cf}/u, 'invisible character'],
