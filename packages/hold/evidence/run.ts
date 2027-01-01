@@ -23,6 +23,9 @@ import {
   commandSubject,
   packageVersion,
 } from './subjects.ts';
+import { judgeMisses, playMisses } from './known-misses/misses.ts';
+import { judgeTampering } from './tamper/matrix.ts';
+import { packageIn } from './tamper/reference.ts';
 
 const REPOSITORY = join(import.meta.dirname, '..', '..', '..');
 
@@ -54,9 +57,15 @@ const { subject, dist, remove }: BuiltSubject = isOther
     }
   : buildHold();
 
+let missed: Awaited<ReturnType<typeof playMisses>> | undefined;
 const results: CaseResult[] = [];
 const elsewhere: JudgedElsewhere = {};
 try {
+  // The trail and the misses are of this package, and of no other subject.
+  if (dist) {
+    elsewhere.P6 = await judgeTampering(await packageIn(dist));
+    missed = await playMisses({ subject, dist });
+  }
   for (const test of caseGroups().flatMap((group) => loadGroup(group))) {
     results.push(await runCase(test, subject));
   }
@@ -65,6 +74,8 @@ try {
 } finally {
   remove();
 }
+if (missed) elsewhere.P7 = judgeMisses(missed, results);
+
 // The sources must still be the ones that the scorecard names.
 if (JSON.stringify(provenanceOf(REPOSITORY)) !== JSON.stringify(provenance)) {
   throw new Error('no scorecard is written: the repository changed meanwhile');

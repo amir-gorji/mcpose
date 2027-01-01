@@ -131,6 +131,8 @@ For P8, the runner searches every message that a client got from the wrapper, in
 It looks for the name of the command, the path of the approval endpoint, its default port and the port that it listens on in the case.
 The name of the counting upstream is left out of the search, because the wrapper passes it on and the upstream chose it.
 
+P6 is judged on the changed trails of [`tamper/matrix.ts`](../tamper/matrix.ts), and P7 on [`known-misses`](../known-misses/misses.ts) and the cases of the kind `known-miss`.
+
 ## Another subject
 
 The same cases can be pointed at any stdio MCP proxy:

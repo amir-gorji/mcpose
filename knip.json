@@ -48,6 +48,7 @@
         "scripts/test.mjs",
         "evidence/crash/entry.ts",
         "evidence/stdio-proxy.ts",
+        "evidence/known-misses/lying-upstream.ts",
         "evidence/upstream/server.ts",
         "src/__tests__/scripted-upstream.ts"
       ],
