@@ -208,7 +208,7 @@ Two more rules therefore ask for approval, also for a tool whose decision is `al
 | `builtin.repeat` | when the same call was sent within `defaults.repeatWindow`, 10 minutes by default, and did not fail |
 
 - The approver reads which action it was, how it ended and when.
-- **Without an approver in the policy nobody can say yes, so such a call is refused in effect**: its hold expires.
+- **When the policy lists no approver and does not accept the local command, nobody can say yes, so such a call is refused in effect**: its hold expires.
   List an approver, resolve the unknown outcome, or wait for the window to pass.
 - Two calls are the same when all their arguments are.
   List `identityFields` in the rule of a tool, such as `["/customer", "/amount"]`, to compare only those, so that other words in a comment do not make another call.

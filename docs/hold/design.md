@@ -312,7 +312,7 @@ When the reason has gone, because the outcome was resolved or the window is over
 The wrapper tells the operator on standard error which action a held call waits for, and how to resolve it.
 
 This is friction, not a block: a person can say yes to a legitimate repeat.
-With no approver in the policy nobody can, and such a hold only expires.
+When the policy lists no approver and refuses the same-user channel, nobody can, and such a hold only expires.
 Two real calls with identical arguments cannot be told apart from a retry by anything but a person or a field the operator declares.
 
 ### Crashes and deadlines

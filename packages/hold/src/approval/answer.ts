@@ -182,11 +182,12 @@ function findHold(
   const hold = ledger.get(
     `SELECT h.action_id, h.state, h.authorization_digest, h.expires_at,
             a.mode, a.effect, a.tool, a.sub
-       FROM holds h JOIN actions a ON a.action_id = h.action_id
+       FROM holds h LEFT JOIN actions a ON a.action_id = h.action_id
       WHERE h.hold_id = ?`,
     holdId,
   );
   if (hold === undefined) return 'there is no such hold';
+  // The action of a hold that ended can be forgotten by now, and the hold not.
   const state = hold['state'] as string;
   if (state !== 'pending') return `this hold is ${state} already`;
   // No transaction has ended it yet.

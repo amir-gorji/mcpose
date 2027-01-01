@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { answerHold } from '../approval/answer.js';
 import type { Observation, Reply } from '../engine/engine.js';
 import { resolveUnknown } from '../engine/resolve.js';
 import type { Policy } from '../policy/schema.js';
@@ -322,6 +323,23 @@ describe('the ledger', () => {
       { tool: 'signed', state: 'held' },
       { tool: 'undo', state: 'succeeded' },
     ]);
+  });
+
+  it('still knows how a hold ended', async () => {
+    const { ledger } = setup();
+    const holdId = holdIn(await call('signed'));
+    setup().now += 30 * MINUTE;
+    await call('undo');
+    await call('undo');
+    setup().now += 30 * MINUTE;
+    await call('undo');
+    expect(ledger.all("SELECT 1 FROM actions WHERE tool = 'signed'")).toEqual(
+      [],
+    );
+    const approver = { channel: 'same-user', user: 'x' } as const;
+    expect(
+      answerHold(ledger, policy, { holdId, decision: 'deny', approver }),
+    ).toEqual({ refused: 'this hold is expired already' });
   });
 
   it('keeps a resolved call for an answer that comes late', async () => {
