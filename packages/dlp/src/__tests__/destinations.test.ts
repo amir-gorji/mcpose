@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { isTrustedDestination } from '../index.js';
 import type { TrustedDestination } from '../index.js';
+import { growth, LINEAR_BELOW } from './growth.js';
 
 const LIST: TrustedDestination[] = [
   { destination: 'alerts@internal.corp.test', match: 'exact' },
@@ -174,8 +175,9 @@ describe('isTrustedDestination: prefix entries', () => {
       }
       return best;
     };
-    const small = cost(25_000);
-    expect(cost(100_000) / small).toBeLessThan(10);
+    expect(growth(() => cost(100_000) / cost(25_000))).toBeLessThan(
+      LINEAR_BELOW,
+    );
   }, 60_000);
 
   it('does not mistake dots in a name for a parent segment', () => {

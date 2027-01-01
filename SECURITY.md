@@ -45,7 +45,7 @@ In scope:
   The [package README](./packages/dlp/README.md#what-it-protects-and-what-it-does-not) lists the limits that are already known.
 - The OpenTelemetry span adapter (`@mcpose/otel`).
 - The Redis and Postgres event stores and session registries (`@mcpose/store-redis`, `@mcpose/store-postgres`).
-- The approval hold (`@mcpose/hold`). Its 0.x versions are experimental, and it enforces nothing yet.
+- The approval hold (`@mcpose/hold`). It is experimental and not released yet: it records calls and can enforce a policy that refuses or holds them, and the commands that approve a held call are still to come.
 
 Out of scope:
 

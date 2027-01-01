@@ -44,6 +44,7 @@ Turning the engine on is opt-in, because it is ordinary middleware, so deny-by-d
 
 - Node.js 20 or newer.
 - `mcpose` 3.x, a peer dependency you install yourself.
+  The examples here set `allowedTools`, which needs 3.2.0 or newer: an earlier release ignores it without an error.
 
 ```bash
 npm install @mcpose/policy
