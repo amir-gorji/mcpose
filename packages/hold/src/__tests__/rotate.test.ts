@@ -770,7 +770,9 @@ let isCut = false;
 for (const name of ['linkSync', 'renameSync', 'unlinkSync']) {
   const original = fs[name];
   fs[name] = (...paths) => {
-    if (!isCut && step++ === Number(n)) {
+    // Node.js 22 removes the files of a directory with unlinkSync.
+    const isCleanup = name === 'unlinkSync' && paths[0].includes('.rotate-');
+    if (!isCut && !isCleanup && step++ === Number(n)) {
       isCut = true;
       if (how === 'die') process.kill(process.pid, 'SIGKILL');
       throw Object.assign(new Error('cut'), { code: 'EIO', syscall: 'x' });

@@ -141,7 +141,11 @@ export async function rotateLedger(options: RotateOptions): Promise<Rotated> {
   } finally {
     old?.close();
     name?.close();
-    rmSync(staging, { recursive: true, force: true });
+    try {
+      rmSync(staging, { recursive: true, force: true });
+    } catch {
+      // What is left there was never used. The result of the rotation stands.
+    }
   }
 }
 
