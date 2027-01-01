@@ -56,9 +56,9 @@ const { subject, dist, remove }: BuiltSubject = isOther
     }
   : buildHold();
 
+let missed: Awaited<ReturnType<typeof playMisses>> | undefined;
 const results: CaseResult[] = [];
 const elsewhere: JudgedElsewhere = {};
-let missed: Awaited<ReturnType<typeof playMisses>> | undefined;
 try {
   // The trail and the misses are of this package, and of no other subject.
   if (dist) {
