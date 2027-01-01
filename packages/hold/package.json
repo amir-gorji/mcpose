@@ -1,6 +1,6 @@
 {
   "name": "@mcpose/hold",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Experimental: a wrapper for one MCP server that enforces a policy on tool calls, holds the ones that need approval and records them in a tamper-evident trail",
   "type": "module",
   "main": "./dist/index.js",
@@ -22,6 +22,7 @@
   "files": [
     "dist",
     "src",
+    "!src/__tests__",
     "README.md"
   ],
   "keywords": [
@@ -49,6 +50,7 @@
     "scorecard": "node --experimental-strip-types --disable-warning=ExperimentalWarning ./evidence/run.ts",
     "mutation": "stryker run",
     "crash": "node --experimental-strip-types --disable-warning=ExperimentalWarning ./evidence/crash/run.ts",
+    "separate-user": "./evidence/separate-user/run.sh",
     "prepublishOnly": "pnpm run ts:ci && pnpm run test && pnpm run build"
   },
   "engines": {

@@ -34,6 +34,8 @@ Any other approaches you considered and why they are worse.
 - [ ] `@mcpose/testing`
 - [ ] `@mcpose/policy`
 - [ ] `@mcpose/consent`
+- [ ] `@mcpose/dlp`
+- [ ] `@mcpose/hold`
 - [ ] `@mcpose/otel`
 - [ ] `@mcpose/store-redis`
 - [ ] `@mcpose/store-postgres`

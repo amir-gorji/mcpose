@@ -1,5 +1,40 @@
 # Changelog
 
+## [@mcpose/hold 0.1.0] - 2027-01-01
+
+The first release of `@mcpose/hold`, a command that stands between an MCP client and one MCP server.
+It holds the risky tool calls of an agent until a person you named says yes, and keeps an audit trail that others can check.
+It is experimental: anything may change between 0.x releases, the format of the trail included.
+It needs Node.js 22.13 or newer, and no other mcpose package.
+
+### What it does
+
+- **Closed by default.** A policy file says for each tool whether it is open, closed or needs approval, and a tool that the file does not name is neither offered nor called.
+- **Approval of one exact call.** An approval covers the arguments, the policy and the tool definition that were shown, expires, and sends one call at most.
+- **Approval by somebody else.** An approver has a token of their own and answers over a local endpoint.
+- **Limits that add up.** Amounts and numbers of calls count over time, over several processes and over restarts.
+- **Lost answers stay open.** A call whose answer never came is `unknown`, it keeps counting, and a repeat of it is held until somebody settles it with `resolve`.
+- **Recorded before it is sent.** Each call that changes something is in a sealed trail first, and its outcome is added after.
+  `verify` checks an exported trail with the public key.
+- **Observe mode.** The default of `init` holds and refuses nothing, and `report` shows what your agent did.
+
+### What it does not do
+
+- It sees only the calls that go through it.
+- It is no boundary against an agent that runs as the same operating-system user.
+  [The README](./packages/hold/README.md#keep-the-agent-away-from-the-approval) has a setup with separate users.
+- It governs tools only, on one host, and stores arguments and results in clear with no command to erase them.
+- Linux is tested, macOS is not, and Windows is not supported.
+- How models behave when a call is held is not measured yet.
+
+The full lists are the [threat model](./docs/hold/threat-model.md) and the [known misses](./docs/hold/known-misses.md).
+The [claims table](./docs/hold/claims.md) says what each claim rests on, and the [scorecard](./packages/hold/evidence/scorecards/0.1.0.json) has the results for this version.
+
+### Tell us that you ran it
+
+There is no telemetry, so nobody knows that you use this package unless you say so.
+`mcpose-hold report --share` prints a card with counts and versions only, and the issue form "I ran @mcpose/hold" takes it.
+
 ## [3.2.0] - 2027-01-01
 
 Three packages ship in this release: `mcpose` 3.2.0, `@mcpose/audit` 3.2.0 and `@mcpose/policy` 1.0.2.

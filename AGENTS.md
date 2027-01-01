@@ -70,6 +70,9 @@ Run it locally before landing a change to the engine, the ledger or the sending 
 pnpm --filter @mcpose/hold crash        # packages/hold/evidence/crash
 ```
 
+`pnpm --filter @mcpose/hold separate-user` runs the setup with separate operating-system users in a container, and CI does not.
+Run it after a change to the commands, the files of the state directory or that part of the README.
+
 `@stryker-mutator/vitest-runner` carries a `pnpm patch` (`patches/`, declared in `pnpm-workspace.yaml`): on vitest 5 the per-test name filter matched nothing, so every covered mutant survived ([stryker-js#6210](https://github.com/stryker-mutator/stryker-js/issues/6210), [issue #206](https://github.com/amir-gorji/mcpose/issues/206)).
 The patch also makes a run fail when a test file does not load.
 The runner dropped such a file without a word, and one mutant that is a syntax error, such as `\V` in a regular expression with the `u` flag, took ten test files of `packages/hold` with it and left the engine without coverage ([issue #373](https://github.com/amir-gorji/mcpose/issues/373)).
