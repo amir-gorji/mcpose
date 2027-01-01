@@ -201,7 +201,7 @@ The trail says nothing about a call that did not pass through the wrapper, and n
 ## Tamper cases: format v2 beside `t1`
 
 One row per test under `packages/audit/src/__tests__` that alters an artifact and expects it to be rejected.
-Planned `t1` cases live in `packages/hold/src/__tests__/tamper.test.ts` unless the row says otherwise.
+The `t1` cases are in `packages/hold/evidence/tamper/matrix.ts`, which `packages/hold/src/__tests__/tamper.test.ts` runs, and those with other keys are in `verify.test.ts` beside it.
 This table is the starting point for the later decision on the published format.
 
 | Test file | Case in format v2 | Equivalent in `t1` |

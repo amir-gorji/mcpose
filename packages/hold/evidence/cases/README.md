@@ -84,7 +84,10 @@ Each criterion has one of four states:
 | `met`        | It holds in every case, and every planned case ran.                                      |
 | `unmet`      | It does not hold, and the scorecard says in which cases.                                 |
 | `incomplete` | It holds in the cases that ran, and planned cases are missing. The scorecard names them. |
-| `not judged` | This runner has no test for it. That is so for P5 to P8.                                 |
+| `not judged` | This runner has no test for it. That is so for P5 and P8.                                |
+
+P6 is judged on the changed trails of [`tamper/matrix.ts`](../tamper/matrix.ts), and P7 on [`known-misses`](../known-misses/misses.ts) and the cases of the kind `known-miss`.
+Both are judged for `mcpose-hold` only.
 
 ## Another subject
 

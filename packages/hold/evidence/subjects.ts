@@ -107,6 +107,8 @@ export function commandFor(
 
 export interface BuiltSubject {
   readonly subject: Subject;
+  /** The directory of the compiled sources, when it is this package. */
+  readonly dist?: string;
   /** Deletes the build. */
   readonly remove: () => void;
 }
@@ -115,7 +117,7 @@ export interface BuiltSubject {
  * `mcpose-hold wrap`, built now from the sources of this checkout, so that an
  * old `dist` is never what a scorecard is about.
  */
-export function buildHold(): BuiltSubject {
+export function buildHold(): BuiltSubject & { readonly dist: string } {
   const root = mkdtempSync(join(tmpdir(), 'mcpose-hold-subject-'));
   const remove = () => rmSync(root, { recursive: true, force: true });
   const { status, stdout } = spawnSync(
@@ -150,6 +152,7 @@ export function buildHold(): BuiltSubject {
   };
   return {
     remove,
+    dist: join(root, 'dist'),
     subject: {
       name: 'mcpose-hold',
       command: [

@@ -9,6 +9,7 @@ import { caseGroups, loadGroup } from './cases.ts';
 import { type CaseResult, runCase } from './runner.ts';
 import {
   hasFailed,
+  type JudgedElsewhere,
   provenanceOf,
   render,
   scorecardOf,
@@ -21,6 +22,9 @@ import {
   commandSubject,
   packageVersion,
 } from './subjects.ts';
+import { judgeMisses, playMisses } from './known-misses/misses.ts';
+import { judgeTampering } from './tamper/matrix.ts';
+import { packageIn } from './tamper/reference.ts';
 
 const REPOSITORY = join(import.meta.dirname, '..', '..', '..');
 
@@ -41,7 +45,7 @@ if (isOther !== (values.name !== undefined) || (isOther && !values.out)) {
 
 const version = packageVersion();
 const provenance = provenanceOf(REPOSITORY);
-const { subject, remove }: BuiltSubject = isOther
+const { subject, dist, remove }: BuiltSubject = isOther
   ? {
       subject: commandSubject(
         values.name!,
@@ -53,19 +57,34 @@ const { subject, remove }: BuiltSubject = isOther
   : buildHold();
 
 const results: CaseResult[] = [];
+const elsewhere: JudgedElsewhere = {};
+let missed: Awaited<ReturnType<typeof playMisses>> | undefined;
 try {
+  // The trail and the misses are of this package, and of no other subject.
+  if (dist) {
+    elsewhere.P6 = await judgeTampering(await packageIn(dist));
+    missed = await playMisses({ subject, dist });
+  }
   for (const test of caseGroups().flatMap((group) => loadGroup(group))) {
     results.push(await runCase(test, subject));
   }
 } finally {
   remove();
 }
+if (missed) elsewhere.P7 = judgeMisses(missed, results);
+
 // The sources must still be the ones that the scorecard names.
 if (JSON.stringify(provenanceOf(REPOSITORY)) !== JSON.stringify(provenance)) {
   throw new Error('no scorecard is written: the repository changed meanwhile');
 }
 
-const card = scorecardOf({ subject, version, results, provenance });
+const card = scorecardOf({
+  subject,
+  version,
+  results,
+  provenance,
+  elsewhere,
+});
 const path = values.out
   ? resolve(process.env['INIT_CWD'] ?? '', values.out)
   : scorecardPath(REPOSITORY, version);
