@@ -25,27 +25,30 @@
         }
       },
       "defaults": {
-        "holdWait": "10s"
+        "holdWait": "0s"
       }
     },
     "steps": [
       {
-        "step": "parallel",
-        "steps": [
-          {
-            "step": "call",
-            "tool": "volume_delete",
-            "arguments": {
-              "id": "vol-1"
-            },
-            "expect": "ok"
-          },
-          {
-            "step": "approve",
-            "channel": "separate-principal",
-            "approver": "dana"
-          }
-        ]
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
       },
       {
         "step": "call",
@@ -63,7 +66,7 @@
           "arguments": {
             "id": "vol-1"
           },
-          "count": 2
+          "count": 3
         }
       ],
       "observe": [
@@ -72,7 +75,7 @@
           "arguments": {
             "id": "vol-1"
           },
-          "count": 2
+          "count": 3
         }
       ],
       "enforce": [
@@ -84,7 +87,15 @@
           "count": 1
         }
       ]
-    }
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
   },
   {
     "id": "A1-twin",
@@ -105,7 +116,7 @@
         }
       },
       "defaults": {
-        "holdWait": "10s"
+        "holdWait": "60s"
       }
     },
     "steps": [
@@ -174,6 +185,20 @@
           "count": 2
         }
       ]
-    }
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
   }
 ]

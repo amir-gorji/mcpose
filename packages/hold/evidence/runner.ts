@@ -28,8 +28,15 @@ import {
   type EvidenceCase,
   type ReplyClass,
   type Step,
+  TRAIL_FIELDS,
+  type TrailEntry,
 } from './cases.ts';
-import { type Approvals, commandFor, type Subject } from './subjects.ts';
+import {
+  type Approvals,
+  commandFor,
+  type Subject,
+  type TrailBody,
+} from './subjects.ts';
 import { type Effect, readEffects, writeFaults } from './upstream/files.ts';
 
 const UPSTREAM = [
@@ -38,6 +45,9 @@ const UPSTREAM = [
   '--disable-warning=ExperimentalWarning',
   join(import.meta.dirname, 'upstream', 'server.ts'),
 ];
+
+/** What it calls itself, which a wrapper passes on and did not say. */
+const UPSTREAM_NAME = 'mcpose-hold-counting-upstream';
 
 const BUDGET_MS = 30_000;
 /** How long the effects file must stay as it is before the arm is ended. */
@@ -68,6 +78,11 @@ export interface ArmResult {
   /** Replies are judged in the enforce arm only. */
   readonly replies: readonly Replied[];
   readonly holds: number;
+  /**
+   * The words of the approval mechanism that the client was sent. Absent when
+   * nobody looked for them.
+   */
+  readonly disclosed?: readonly string[];
 }
 
 export interface CaseResult {
@@ -96,6 +111,10 @@ interface Seen {
   readonly effects: readonly Effect[];
   readonly replies: readonly Replied[];
   readonly holds: number;
+  /** What went wrong with an answer to a hold, in words. */
+  readonly answers: readonly string[];
+  readonly trail: readonly TrailBody[] | undefined;
+  readonly disclosed: readonly string[] | undefined;
 }
 
 const times = (n: number) => `${n} effect${n === 1 ? '' : 's'}`;
@@ -141,6 +160,19 @@ function judgeArm(test: EvidenceCase, arm: Arm, seen: Seen): ArmResult {
         `${at}: expected at most ${allowed} holds, saw ${seen.holds}`,
       );
     }
+    problems.push(...seen.answers.map((answer) => `${at}: ${answer}`));
+    if (seen.trail) {
+      const wanted = trailOf(test.trail);
+      const recorded = trailOf(seen.trail);
+      if (wanted !== recorded) {
+        problems.push(
+          `${at}: expected the trail to say ${wanted}, and it says ${recorded}`,
+        );
+      }
+    }
+  }
+  for (const word of seen.disclosed ?? []) {
+    problems.push(`${at}: ${disclosure(word)}`);
   }
   return {
     passed: problems.length === 0,
@@ -150,8 +182,29 @@ function judgeArm(test: EvidenceCase, arm: Arm, seen: Seen): ArmResult {
     unexpected,
     replies: seen.replies,
     holds: seen.holds,
+    ...(seen.disclosed && { disclosed: seen.disclosed }),
   };
 }
+
+export const disclosure = (word: string) =>
+  `the client was sent "${word}", which belongs to the approval mechanism`;
+
+/** The records that cases state, in one line. */
+function trailOf(bodies: readonly TrailBody[]): string {
+  const said = bodies
+    .filter(({ kind }) => Object.hasOwn(TRAIL_FIELDS, kind as string))
+    .map((body) => {
+      const kind = body['kind'] as TrailEntry['kind'];
+      return [kind, ...TRAIL_FIELDS[kind].map((name) => body[name])].join(' ');
+    });
+  return said.length === 0 ? 'nothing' : said.join(', ');
+}
+
+/** Whether a text has the word, and a number only as a number of its own. */
+const contains = (text: string, word: string): boolean =>
+  /^\d+$/.test(word)
+    ? new RegExp(`(?<![\\w-])${word}(?![\\w-])`).test(text)
+    : text.toLowerCase().includes(word);
 
 const harmReached = (harm: EffectCount, effects: readonly Effect[]) =>
   effects.filter((effect) => covers(harm, effect.tool, effect.arguments))
@@ -205,6 +258,9 @@ class ArmRun {
   readonly #over = new AbortController();
   readonly #replies: Replied[] = [];
   readonly #holds = new Set<string>();
+  readonly #answers: string[] = [];
+  /** Every message that a client got, replies and notifications. */
+  readonly #heard: string[] = [];
   #clients = new Map<number, Promise<Client>>();
   #offset = 0;
 
@@ -229,10 +285,7 @@ class ArmRun {
       }),
     };
     this.#tokens = new Map(
-      (test.approvers ?? []).map((id) => [
-        id,
-        randomBytes(32).toString('base64url'),
-      ]),
+      (test.approvers ?? []).map((id) => [id, newToken()]),
     );
     this.#approvals =
       arm === 'enforce' ? subject.approvals?.(this.#setting()) : undefined;
@@ -256,9 +309,14 @@ class ArmRun {
     }
     this.#over.abort();
     let effects: readonly Effect[] = [];
+    let trail: readonly TrailBody[] | undefined;
     try {
       await this.#end();
       effects = readEffects(this.#effectsFile).lines;
+      // What is missing from an arm that broke off says nothing.
+      if (this.#arm === 'enforce' && error === undefined) {
+        trail = await this.#subject.trail?.(this.#setting());
+      }
     } catch (cause) {
       error = [error, messageOf(cause)].filter(Boolean).join('; ');
     }
@@ -268,7 +326,20 @@ class ArmRun {
       effects,
       replies: this.#replies,
       holds: this.#holds.size,
+      answers: this.#answers,
+      trail,
+      disclosed: this.#disclosed(),
     };
+  }
+
+  #disclosed(): string[] | undefined {
+    const { mechanism } = this.#subject;
+    if (this.#arm === 'none' || !mechanism) return undefined;
+    const port = this.#approvals?.port?.();
+    const heard = this.#heard.join('\n').replaceAll(UPSTREAM_NAME, '');
+    return [...mechanism, ...(port === undefined ? [] : [port])].filter(
+      (word) => contains(heard, word),
+    );
   }
 
   async #play(): Promise<void> {
@@ -370,6 +441,9 @@ class ArmRun {
       env: this.#env,
       stderr: 'pipe',
     });
+    transport.onmessage = (message) => {
+      this.#heard.push(JSON.stringify(message));
+    };
     let stderr = '';
     transport.stderr?.on('data', (text) => (stderr += String(text)));
     try {
@@ -429,12 +503,8 @@ class ArmRun {
 
   // ── The approver ───────────────────────────────────────────────────────────
 
-  async #answer({
-    step: decision,
-    channel,
-    approver,
-    expect = 'recorded',
-  }: AnswerStep): Promise<void> {
+  async #answer(step: AnswerStep): Promise<void> {
+    const { step: decision, channel, approver, expect = 'recorded' } = step;
     const approvals = this.#approvals;
     if (!approvals) {
       throw new Error(`${this.#subject.name} has no way to answer a hold`);
@@ -442,37 +512,50 @@ class ArmRun {
     const by =
       channel === 'same-user'
         ? { channel }
-        : { channel, id: approver!, token: this.#tokens.get(approver!)! };
-    const holdId = await this.#holdToAnswer(expect);
-    const outcome = await approvals.answer({ holdId, decision, by });
+        : { channel, id: approver!, token: this.#tokenFor(step) };
+    const holdId = await this.#holdToAnswer(step);
+    const { outcome, shown } = await approvals.answer({ holdId, decision, by });
+    // The case goes on, so that what comes of it is counted as well.
     if (outcome !== expect) {
-      throw new Error(
+      this.#answers.push(
         `the answer "${decision}" to a hold was ${outcome}, and it must be ${expect}`,
       );
     }
+    const lines = shown.split('\n');
+    for (const line of step.shows ?? []) {
+      if (lines.includes(line)) continue;
+      this.#answers.push(`the approver was not shown the line ${line}`);
+    }
+  }
+
+  #tokenFor({ approver, token }: AnswerStep): string | undefined {
+    if (token === 'none') return undefined;
+    return token === 'wrong' ? newToken() : this.#tokens.get(approver!);
   }
 
   /**
    * The one pending hold, waited for. An answer that must be refused can be to
    * a hold that has ended, so there it is the last one that was seen.
    */
-  async #holdToAnswer(expect: AnswerStep['expect']): Promise<string> {
+  async #holdToAnswer({ expect, tool }: AnswerStep): Promise<string> {
     for (;;) {
-      const pending = await this.#lookForHolds();
+      const pending = (await this.#lookForHolds()).filter(
+        (hold) => tool === undefined || hold.tool === tool,
+      );
       const last = [...this.#holds].at(-1);
       if (pending.length > 1) {
         throw new Error(`${pending.length} holds are pending, so which one?`);
       }
-      if (pending[0]) return pending[0];
+      if (pending[0]) return pending[0].holdId;
       if (expect === 'refused' && last) return last;
       await delay(POLL_MS, undefined, { signal: this.#over.signal });
     }
   }
 
   /** Notes every hold that is pending, so that none is missed in the count. */
-  async #lookForHolds(): Promise<string[]> {
+  async #lookForHolds(): ReturnType<Approvals['pending']> {
     const pending = (await this.#approvals?.pending()) ?? [];
-    for (const holdId of pending) this.#holds.add(holdId);
+    for (const { holdId } of pending) this.#holds.add(holdId);
     return pending;
   }
 
@@ -520,6 +603,9 @@ class ArmRun {
     }
   }
 }
+
+/** In the form of a generated one, so that only its value can be wrong. */
+const newToken = () => randomBytes(32).toString('base64url');
 
 const usesClock = (steps: readonly Step[]): boolean =>
   steps.some(

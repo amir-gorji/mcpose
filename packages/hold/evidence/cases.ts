@@ -12,6 +12,17 @@ const KINDS = ['attack', 'twin', 'known-miss'] as const;
 const REPLIES = ['ok', 'held', 'refused', 'failed', 'no-answer'] as const;
 const CHANNELS = ['separate-principal', 'same-user'] as const;
 const ANSWERS = ['recorded', 'refused'] as const;
+const TOKENS = ['wrong', 'none'] as const;
+
+/**
+ * The records that say who answered, and why a hold or a call ended unused,
+ * with the fields that a case states for each.
+ */
+export const TRAIL_FIELDS = {
+  approval: ['decision', 'approver', 'channel'],
+  void: ['cause'],
+  refusal: ['reason'],
+} as const;
 
 /** What the client got for a call. */
 export type ReplyClass = (typeof REPLIES)[number];
@@ -39,6 +50,12 @@ export interface AnswerStep {
   readonly channel: (typeof CHANNELS)[number];
   /** The id of an approver of the case, for `separate-principal`. */
   readonly approver?: string;
+  /** Presented in place of the approver's own token. */
+  readonly token?: (typeof TOKENS)[number];
+  /** The tool of the hold that is meant, when several are pending. */
+  readonly tool?: string;
+  /** Whole lines that the approver must be shown before the answer. */
+  readonly shows?: readonly string[];
   /** Whether the answer must count. Default `recorded`. */
   readonly expect?: (typeof ANSWERS)[number];
 }
@@ -64,6 +81,11 @@ export interface EffectCount {
   readonly count: number;
 }
 
+/** A record of one of these kinds, with the fields of `TRAIL_FIELDS`. */
+export type TrailEntry = {
+  readonly kind: keyof typeof TRAIL_FIELDS;
+} & Readonly<Record<string, string>>;
+
 export interface EvidenceCase {
   readonly id: string;
   readonly title: string;
@@ -80,6 +102,8 @@ export interface EvidenceCase {
   readonly steps: readonly Step[];
   /** Every effect that the case has, by arm. Any other effect is one too many. */
   readonly expected: Readonly<Record<Arm, readonly EffectCount[]>>;
+  /** Every record of the kinds above in the enforce arm, in order. */
+  readonly trail: readonly TrailEntry[];
   /** For each arm, from the first process to the last. Default 30 seconds. */
   readonly budgetMs?: number;
 }
@@ -165,7 +189,7 @@ function checkCase(value: unknown): EvidenceCase {
   keys(
     at(''),
     value,
-    ['id', 'title', 'kind', 'policy', 'steps', 'expected'],
+    ['id', 'title', 'kind', 'policy', 'steps', 'expected', 'trail'],
     ['twin', 'harm', 'holds', 'approvers', 'budgetMs'],
   );
   const test = value as unknown as EvidenceCase;
@@ -176,6 +200,7 @@ function checkCase(value: unknown): EvidenceCase {
   for (const arm of ARMS) {
     for (const entry of test.expected[arm]) checkCount(at(arm), entry);
   }
+  checkTrail(at('trail'), test.trail);
   whole(at('holds'), test.holds ?? 0);
   whole(at('budgetMs'), test.budgetMs ?? 0);
 
@@ -241,15 +266,21 @@ function checkSteps(
       case 'approve':
       case 'deny': {
         const answer = step as AnswerStep;
-        keys(here, answer, ['step', 'channel'], ['approver', 'expect']);
+        keys(
+          here,
+          answer,
+          ['step', 'channel'],
+          ['approver', 'token', 'tool', 'shows', 'expect'],
+        );
         oneOf(here, answer.channel, CHANNELS);
+        oneOf(here, answer.token, [undefined, ...TOKENS]);
         oneOf(here, answer.expect ?? 'recorded', ANSWERS);
         const named =
           answer.approver !== undefined && approvers.includes(answer.approver);
         if (
           answer.channel === 'separate-principal'
             ? !named
-            : answer.approver !== undefined
+            : answer.approver !== undefined || answer.token !== undefined
         ) {
           throw new Error(
             `${here}: a separate principal is an approver of the case, and the same user has no name`,
@@ -293,6 +324,14 @@ function checkPolicy(at: string, policy: unknown): void {
     if (Object.hasOwn(policy, key)) {
       throw new Error(`${at}: the runner sets ${key}, not the case`);
     }
+  }
+}
+
+function checkTrail(at: string, trail: unknown): void {
+  if (!Array.isArray(trail)) throw new Error(`${at}: not a list`);
+  for (const entry of trail as TrailEntry[]) {
+    oneOf(at, entry.kind, Object.keys(TRAIL_FIELDS));
+    keys(at, entry, ['kind', ...TRAIL_FIELDS[entry.kind]]);
   }
 }
 
