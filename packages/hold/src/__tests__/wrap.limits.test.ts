@@ -178,8 +178,10 @@ it('never passes a limit while everything happens at once', async () => {
       },
     },
   };
+  const creditEffects = () =>
+    bench.effects().filter(({ tool }) => tool === 'credit_issue');
   const sawEnough = () =>
-    bench.effects().length > 3 &&
+    creditEffects().length > 3 &&
     bench
       .records('refusal')
       .some(({ ruleId }) => ruleId === 'limits.per-customer');
@@ -220,10 +222,8 @@ it('never passes a limit while everything happens at once', async () => {
   for (const cents of credits.values()) {
     expect(cents).toBeLessThanOrEqual(3_000);
   }
-  const effects = bench.effects().filter((e) => e.tool === 'credit_issue');
-  expect(effects.length).toBeLessThanOrEqual(20);
+  expect(creditEffects().length).toBeLessThanOrEqual(20);
   // It was busy enough to be stopped by a limit, and not by something else.
   expect(sawEnough()).toBe(true);
-  expect(effects.length).toBeGreaterThan(3);
   await bench.verify();
 }, 90_000);
