@@ -52,7 +52,8 @@ it.each([
 
 it('a second wrapper leaves the calls of a live one alone', async () => {
   const bench = newBench();
-  bench.setFaults({ volume_delete: 'slow 1500' });
+  // Long enough for a second wrapper to start on a busy machine.
+  bench.setFaults({ volume_delete: 'slow 6000' });
   const first = await bench.open();
   const pending = first.client.callTool(remove);
   await vi.waitFor(() => expect(bench.effects()).toHaveLength(1), 5_000);
