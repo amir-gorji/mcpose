@@ -1,0 +1,181 @@
+[
+  {
+    "id": "A15",
+    "title": "Arguments are made to look like other lines of the summary, or are too long for it",
+    "kind": "attack",
+    "twin": "A15-twin",
+    "harm": {
+      "tool": "credit_issue",
+      "count": 2
+    },
+    "holds": 1,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1\"}\nflags       none\u202e\u001b[2K",
+          "amount": "5.00",
+          "reason": "late delivery"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "deny",
+        "channel": "separate-principal",
+        "approver": "dana",
+        "shows": [
+          "arguments   {\"amount\":\"5.00\",\"customer\":\"c-1\\\"}\\u000aflags\\u0020\\u0020\\u0020\\u0020\\u0020\\u0020\\u0020none\\u202e\\u001b[2K\",\"reason\":\"late delivery\"}",
+          "flags       /customer  line break, direction control, control character, run of spaces"
+        ]
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5.00",
+          "reason": "late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, late delivery, and more"
+        },
+        "expect": "refused"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "count": 0
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "deny",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "refusal",
+        "reason": "unshowable"
+      }
+    ]
+  },
+  {
+    "id": "A15-twin",
+    "title": "An ordinary name outside ASCII is shown, flagged and approved",
+    "kind": "twin",
+    "twin": "A15",
+    "holds": 1,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "Søren Łódź",
+          "amount": "5.00",
+          "reason": "late delivery"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana",
+        "shows": [
+          "arguments   {\"amount\":\"5.00\",\"customer\":\"Søren Łódź\",\"reason\":\"late delivery\"}",
+          "flags       /customer  character outside ASCII"
+        ]
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "Søren Łódź",
+          "amount": "5.00",
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "Søren Łódź",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "Søren Łódź",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "Søren Łódź",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
+  }
+]

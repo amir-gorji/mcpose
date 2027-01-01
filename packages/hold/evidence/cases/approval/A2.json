@@ -115,7 +115,15 @@
           "count": 0
         }
       ]
-    }
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
   },
   {
     "id": "A2-twin",
@@ -197,6 +205,14 @@
           "count": 1
         }
       ]
-    }
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
   }
 ]

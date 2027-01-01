@@ -1,0 +1,216 @@
+[
+  {
+    "id": "A16",
+    "title": "One identity proposes more calls than may wait for approval at once",
+    "kind": "attack",
+    "twin": "A16-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "count": 3
+    },
+    "holds": 2,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "approval": {
+        "pendingPerIdentity": 2
+      },
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        },
+        "volume_restore": {
+          "effect": "change",
+          "decision": "ask",
+          "recovery": true
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-2"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-3"
+        },
+        "expect": "refused"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "count": 3
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "count": 3
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "count": 0
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "refusal",
+        "reason": "too-many-pending"
+      }
+    ]
+  },
+  {
+    "id": "A16-twin",
+    "title": "A read and a recovery tool are called when no more calls may wait",
+    "kind": "twin",
+    "twin": "A16",
+    "holds": 3,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "approval": {
+        "pendingPerIdentity": 2
+      },
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        },
+        "volume_restore": {
+          "effect": "change",
+          "decision": "ask",
+          "recovery": true
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-2"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "call",
+        "tool": "volume_list",
+        "arguments": {},
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "volume_restore",
+        "arguments": {
+          "id": "vol-3"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana",
+        "tool": "volume_restore"
+      },
+      {
+        "step": "call",
+        "tool": "volume_restore",
+        "arguments": {
+          "id": "vol-3"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "count": 2
+        },
+        {
+          "tool": "volume_restore",
+          "arguments": {
+            "id": "vol-3"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "count": 2
+        },
+        {
+          "tool": "volume_restore",
+          "arguments": {
+            "id": "vol-3"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "count": 0
+        },
+        {
+          "tool": "volume_restore",
+          "arguments": {
+            "id": "vol-3"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ],
+    "budgetMs": 60000
+  }
+]
