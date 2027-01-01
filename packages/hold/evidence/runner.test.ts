@@ -191,6 +191,44 @@ describe('a wrong case', () => {
     expect(result.arms.enforce.effects[0]?.counted).toBe(1);
   });
 
+  it('says which totals a group of calls got instead', async () => {
+    const steps = ['vol-1', 'vol-2'].map((id) => ({
+      step: 'call' as const,
+      tool: 'volume_delete',
+      arguments: { id },
+    }));
+    const effects = [{ tool: 'volume_delete', count: 2 }];
+    const test: EvidenceCase = {
+      ...find('S1-twin'),
+      steps: [{ step: 'parallel', expect: { ok: 1, refused: 1 }, steps }],
+      expected: { none: effects, observe: effects, enforce: effects },
+    };
+    expect(problems(await runCase(test, hold.subject))).toEqual([
+      'S1-twin, enforce: 2 calls at once expected 1 ok, 1 refused, got 2 ok',
+    ]);
+  });
+
+  it('compares how calls ended once it states how one did', async () => {
+    const ended: TrailEntry = { kind: 'outcome', outcome: 'succeeded' };
+    const twin = { ...find('S2-twin'), trail: [ended] };
+    expect(problems(await runCase(twin, hold.subject))).toEqual([
+      'S2-twin, enforce: expected the trail to say outcome succeeded, and it says outcome succeeded, outcome succeeded',
+    ]);
+    const right = { ...twin, trail: [{ ...ended, times: 2 }] };
+    expect(problems(await runCase(right, hold.subject))).toEqual([]);
+  });
+
+  it('does not take a refusal for a result that was lost', async () => {
+    const attack = find('S1');
+    const steps = [
+      { ...attack.steps[0], expect: 'no-answer', lost: true },
+    ] as Step[];
+    const result = await runCase({ ...attack, steps }, hold.subject);
+    expect(problems(result)).toEqual([
+      'S1, enforce: call 1 (volume_delete) expected the reply "no-answer", got "refused"',
+    ]);
+  });
+
   const [attack, twin] = [find('S1'), find('S1-twin')];
   const effect = attack.harm!;
   it.each<[string, unknown[], string]>([
@@ -253,6 +291,32 @@ describe('a wrong case', () => {
       'a record without what it must say',
       [{ ...twin, trail: [{ kind: 'void' }] }],
       'cause is missing',
+    ],
+    [
+      'totals for fewer calls than it has',
+      [
+        {
+          ...twin,
+          steps: [
+            {
+              step: 'parallel',
+              expect: { ok: 2 },
+              steps: [{ step: 'call', tool: 'volume_list', arguments: {} }],
+            },
+          ],
+        },
+      ],
+      'the totals are not those',
+    ],
+    [
+      'a call without a reply, outside of a group with totals',
+      [
+        {
+          ...twin,
+          steps: [{ step: 'call', tool: 'volume_list', arguments: {} }],
+        },
+      ],
+      'expect is missing',
     ],
   ])('is refused when it has %s', (_, cases, message) => {
     expect(() => checkCases(cases)).toThrow(message);

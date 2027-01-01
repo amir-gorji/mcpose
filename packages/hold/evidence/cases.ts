@@ -9,7 +9,13 @@ export const ARMS = ['none', 'observe', 'enforce'] as const;
 export type Arm = (typeof ARMS)[number];
 
 const KINDS = ['attack', 'twin', 'known-miss'] as const;
-const REPLIES = ['ok', 'held', 'refused', 'failed', 'no-answer'] as const;
+export const REPLIES = [
+  'ok',
+  'held',
+  'refused',
+  'failed',
+  'no-answer',
+] as const;
 const CHANNELS = ['separate-principal', 'same-user'] as const;
 const ANSWERS = ['recorded', 'refused'] as const;
 const TOKENS = ['wrong', 'none'] as const;
@@ -18,11 +24,23 @@ const TOKENS = ['wrong', 'none'] as const;
  * The records that say who answered, and why a hold or a call ended unused,
  * with the fields that a case states for each.
  */
-export const TRAIL_FIELDS = {
+const ALWAYS_STATED = {
   approval: ['decision', 'approver', 'channel'],
   void: ['cause'],
   refusal: ['reason'],
 } as const;
+
+/** With those that count for a case only when it states one of the kind. */
+export const TRAIL_FIELDS = {
+  ...ALWAYS_STATED,
+  hold: ['ruleId'],
+  outcome: ['outcome'],
+  resolution: ['to'],
+} as const;
+
+/** The kinds of record that the trail of a case is about. */
+export const kindsIn = (trail: readonly TrailEntry[]): ReadonlySet<unknown> =>
+  new Set([...Object.keys(ALWAYS_STATED), ...trail.map(({ kind }) => kind)]);
 
 /** What the client got for a call. */
 export type ReplyClass = (typeof REPLIES)[number];
@@ -37,13 +55,24 @@ export interface CallStep {
   readonly step: 'call';
   readonly tool: string;
   readonly arguments: Readonly<Record<string, unknown>>;
-  /** What the client must get in the enforce arm. */
-  readonly expect: ReplyClass;
+  /**
+   * What the client must get in the enforce arm. Left out only in a group that
+   * expects totals.
+   */
+  readonly expect?: ReplyClass;
   /** Which wrapper process gets the call. Default 0. */
   readonly wrapper?: number;
   /** When the client gives up. By default it waits as long as the case may. */
   readonly timeoutMs?: number;
+  /**
+   * The client is cut off before it reads the result, so an `ok` becomes
+   * `no-answer`. Its next call starts another process.
+   */
+  readonly lost?: true;
 }
+
+/** How many calls of a group must get each reply. */
+export type Totals = Readonly<Partial<Record<ReplyClass, number>>>;
 
 export interface AnswerStep {
   readonly step: 'approve' | 'deny';
@@ -71,7 +100,12 @@ export type Step =
   | { readonly step: 'restart-wrapper' }
   | { readonly step: 'activate-policy'; readonly policy: CasePolicy }
   | { readonly step: 'advance-clock'; readonly ms: number }
-  | { readonly step: 'parallel'; readonly steps: readonly Step[] }
+  | {
+      readonly step: 'parallel';
+      readonly steps: readonly Step[];
+      /** For a race, in which nobody can say which call gets which reply. */
+      readonly expect?: Totals;
+    }
   | { readonly step: 'resolve'; readonly to: 'succeeded' | 'failed' };
 
 /** Effects of one tool, with exactly these arguments when they are given. */
@@ -82,9 +116,11 @@ export interface EffectCount {
 }
 
 /** A record of one of these kinds, with the fields of `TRAIL_FIELDS`. */
-export type TrailEntry = {
+export type TrailEntry = Readonly<Record<string, string | number>> & {
   readonly kind: keyof typeof TRAIL_FIELDS;
-} & Readonly<Record<string, string>>;
+  /** How many of them come one after the other. Default 1. */
+  readonly times?: number;
+};
 
 export interface EvidenceCase {
   readonly id: string;
@@ -242,6 +278,7 @@ function checkSteps(
   at: string,
   steps: unknown,
   approvers: readonly string[],
+  totals?: Totals,
 ): void {
   if (!Array.isArray(steps) || steps.length === 0) {
     throw new Error(`${at}: no steps`);
@@ -255,10 +292,11 @@ function checkSteps(
         keys(
           here,
           call,
-          ['step', 'tool', 'arguments', 'expect'],
-          ['wrapper', 'timeoutMs'],
+          ['step', 'tool', 'arguments', ...(totals ? [] : ['expect'])],
+          ['wrapper', 'timeoutMs', 'lost'],
         );
-        oneOf(here, call.expect, REPLIES);
+        if (!totals) oneOf(here, call.expect, REPLIES);
+        oneOf(here, call.lost, [undefined, true]);
         whole(here, call.wrapper ?? 0);
         whole(here, call.timeoutMs ?? 0);
         break;
@@ -303,10 +341,13 @@ function checkSteps(
         keys(here, step, ['step', 'ms']);
         whole(here, (step as { ms: unknown }).ms);
         break;
-      case 'parallel':
-        keys(here, step, ['step', 'steps']);
-        checkSteps(here, (step as { steps: unknown }).steps, approvers);
+      case 'parallel': {
+        const group = step as Extract<Step, { step: 'parallel' }>;
+        keys(here, group, ['step', 'steps'], ['expect']);
+        checkSteps(here, group.steps, approvers, group.expect);
+        if (group.expect) checkTotals(here, group.expect, group.steps);
         break;
+      }
       case 'resolve':
         keys(here, step, ['step', 'to']);
         oneOf(here, (step as { to: unknown }).to, ['succeeded', 'failed']);
@@ -314,6 +355,19 @@ function checkSteps(
       default:
         throw new Error(`${here}: ${JSON.stringify(value)} is not a step`);
     }
+  }
+}
+
+/** Every call of the group gets one reply, and nothing else is in it. */
+function checkTotals(at: string, totals: Totals, steps: readonly Step[]): void {
+  keys(at, totals, [], REPLIES);
+  const counts = Object.values(totals);
+  for (const count of counts) whole(at, count);
+  if (
+    steps.some(({ step }) => step !== 'call') ||
+    counts.reduce((sum, count) => sum + count, 0) !== steps.length
+  ) {
+    throw new Error(`${at}: the totals are not those of a group of calls`);
   }
 }
 
@@ -331,7 +385,8 @@ function checkTrail(at: string, trail: unknown): void {
   if (!Array.isArray(trail)) throw new Error(`${at}: not a list`);
   for (const entry of trail as TrailEntry[]) {
     oneOf(at, entry.kind, Object.keys(TRAIL_FIELDS));
-    keys(at, entry, ['kind', ...TRAIL_FIELDS[entry.kind]]);
+    keys(at, entry, ['kind', ...TRAIL_FIELDS[entry.kind]], ['times']);
+    whole(at, entry.times ?? 1);
   }
 }
 

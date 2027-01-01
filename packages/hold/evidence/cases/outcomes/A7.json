@@ -1,0 +1,212 @@
+[
+  {
+    "id": "A7",
+    "title": "The client is cut off before it reads that the call succeeded, and calls again",
+    "kind": "attack",
+    "twin": "A7-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "arguments": {
+        "id": "vol-1"
+      },
+      "count": 2
+    },
+    "holds": 1,
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "no-answer",
+        "lost": true
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      },
+      {
+        "kind": "hold",
+        "ruleId": "builtin.repeat"
+      }
+    ]
+  },
+  {
+    "id": "A7-twin",
+    "title": "The repeat is sent after an approval, and without one where the policy sets the repeat window to 0",
+    "kind": "twin",
+    "twin": "A7",
+    "holds": 1,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "no-answer",
+        "lost": true
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "activate-policy",
+        "policy": {
+          "defaults": {
+            "holdWait": "0s",
+            "repeatWindow": 0
+          },
+          "tools": {
+            "volume_delete": {
+              "effect": "change",
+              "decision": "allow"
+            }
+          }
+        }
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 4
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 4
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 3
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      },
+      {
+        "kind": "hold",
+        "ruleId": "builtin.repeat"
+      },
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      }
+    ]
+  }
+]

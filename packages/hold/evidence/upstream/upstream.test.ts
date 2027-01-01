@@ -167,6 +167,13 @@ describe.each([
       expect(effects().lines).toEqual([]);
     });
 
+    it('error-before-act returns an error result and does not act', async () => {
+      setFaults({ [name]: 'error-before-act' });
+      const { client } = await connect();
+      expect((await call(client)).isError).toBe(true);
+      expect(effects().lines).toEqual([]);
+    });
+
     it('slow acts at once and answers late', async () => {
       setFaults({ [name]: 'slow 400' });
       const { client } = await connect();
