@@ -82,8 +82,9 @@ The server offers ${toolCount} ${toolCount === 1 ? 'tool' : 'tools'}. Every call
    and restart the client. The records say what the policy would have done.
 
 4. When that is what you want, set "mode" to "enforce" and activate again.
-   A closed tool is then neither offered nor called. "ask" holds a call for
-   approval, but no command can approve one yet, so held calls expire.
+   A closed tool is then neither offered nor called, and "ask" holds a call.
+   The commands holds, approve and deny answer it. As this user can run them,
+   the agent can too, so the policy has to accept that for approve.
 `;
 }
 

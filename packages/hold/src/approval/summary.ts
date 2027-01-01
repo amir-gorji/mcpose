@@ -149,7 +149,7 @@ function escapeRuns(json: string): string {
 }
 
 /** A name bare when nothing in it can mislead, and as a JSON string if not. */
-function name(text: string): string {
+export function name(text: string): string {
   return /^[\w.:@-]+$/.test(text) ? text : show(text);
 }
 

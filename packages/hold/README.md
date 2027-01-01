@@ -1,9 +1,9 @@
 # @mcpose/hold
 
-**Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval. No command can approve a call yet.**
+**Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval.**
 
-This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, check and activate a policy, export a trail and verify one.
-Until the approval commands are built, every held call expires without being sent.
+This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, list, approve and deny held calls, check and activate a policy, export a trail and verify one.
+Approval works for now only as a local command, which [does not stop an agent that runs as the same user](#approve-or-deny-a-held-call).
 
 ## What it will do
 
@@ -129,6 +129,38 @@ The wrapper records the hold and waits up to `defaults.holdWait`, 45 seconds by 
   Many clients give up after 60 seconds, and some after 30.
 - A loop can read `_meta["mcpose/hold"]` in the reply: `status`, `holdId`, `retryAfterMs` and `expiresAt`.
 - Expiry goes by the clock of this host.
+
+### Approve or deny a held call
+
+```bash
+mcpose-hold holds
+mcpose-hold approve H-7F3K-Q2MB-9XTD
+mcpose-hold deny H-7F3K-Q2MB-9XTD
+```
+
+`approve` prints the call as it was recorded, with every argument in full, and asks whether to approve exactly that call.
+
+- The text is compared with its commitment in the trail first, and one that was changed is not shown and cannot be approved.
+- Characters that could steer a terminal or pass for others are shown as escapes, and listed under `flags`.
+- `--yes` approves without the question, and lifts no rule.
+- An approval sends nothing by itself.
+  The call is sent when the client next asks, once.
+- `deny --all` says no to every pending hold, and `--identity <name>` limits that to one agent.
+- `holds` also lists approvals that no call has used yet.
+  An approval cannot be taken back, except by activating another policy: change any `note` in it.
+- The exit code is 1 when the answer was not recorded.
+
+**The local command does not prove that a person approved.**
+Any process that runs as the same operating-system user can run it, and an agent with a shell is such a process.
+The trail therefore names the channel `same-user` and the approver `os:<user>`, and a tool declared `change` cannot be approved this way unless the policy says so:
+
+```json
+"approval": { "sameUser": "allow-agent-may-approve-itself" }
+```
+
+With that setting an approval guards against a model that was misled, and not against a program that wants to get around it.
+Without it, such a process can still say no, which sends nothing.
+A process of that user can also read the keys and write the ledger directly, with or without the setting, and no option of this package prevents that.
 
 ### Limits
 

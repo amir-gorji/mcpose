@@ -5,6 +5,7 @@ import { canonicalJson } from '@mcpose/audit';
 import ts from 'typescript';
 import { createKeys, type Keys, loadKeys } from '../keys.js';
 import type { LedgerRecord, RecordInput } from '../ledger/format.js';
+import type { Ledger } from '../ledger/store.js';
 
 export const digestOf = (text: string) =>
   createHash('sha256').update(text).digest('hex');
@@ -13,6 +14,18 @@ export function newKeys(stateDir: string): Keys {
   createKeys(stateDir);
   return loadKeys({ stateDir, env: {} });
 }
+
+/** The digest of the call that a hold is for, as an approver is shown it. */
+export const digestShown = (
+  ledger: Pick<Ledger, 'get'>,
+  holdId: string,
+): string => {
+  const hold = ledger.get(
+    'SELECT authorization_digest FROM holds WHERE hold_id = ?',
+    holdId,
+  );
+  return (hold?.['authorization_digest'] ?? '') as string;
+};
 
 export function checkpointLines(stateDir: string): unknown[] {
   return readFileSync(join(stateDir, 'checkpoints.jsonl'), 'utf8')

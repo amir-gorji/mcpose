@@ -27,7 +27,7 @@ import { activatePolicy } from '../policy/activate.js';
 import { loadPolicy, parsePolicy } from '../policy/load.js';
 import type { Policy } from '../policy/schema.js';
 import { type TrailReport, verifyTrail } from '../verify.js';
-import { compileSources, newKeys } from './ledger.helpers.js';
+import { compileSources, digestShown, newKeys } from './ledger.helpers.js';
 import type { Logged } from './scripted-upstream.js';
 
 const PACKAGE = join(import.meta.dirname, '..', '..');
@@ -231,13 +231,21 @@ class Bench {
   }
 
   /** Runs one command to its end, as a person would in a terminal. */
-  async run(args: string[], cwd = this.dir) {
+  async run(
+    args: string[],
+    cwd = this.dir,
+    /** What the person types, and when. Without it there is no input. */
+    input?: string | Promise<string>,
+  ) {
     const child = spawn(
       process.execPath,
       [join(this.#root, 'dist/cli.js'), ...args],
-      { cwd, env: this.env, stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd, env: this.env, stdio: 'pipe' },
     );
     this.#children.push(child);
+    // A command that ends without reading its input closes the pipe.
+    child.stdin.on('error', () => {});
+    void Promise.resolve(input).then((text) => child.stdin.end(text ?? ''));
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (text) => (stdout += String(text)));
@@ -278,7 +286,12 @@ class Bench {
     const approver = { channel: 'separate-principal', id: 'dana' } as const;
     const policy = loadPolicy(this.dir);
     return this.withLedger((ledger) =>
-      answerHold(ledger, policy, { holdId, decision, approver }),
+      answerHold(ledger, policy, {
+        holdId,
+        decision,
+        approver,
+        authorizationDigest: digestShown(ledger, holdId),
+      }),
     );
   }
 
