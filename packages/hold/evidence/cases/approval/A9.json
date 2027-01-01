@@ -1,0 +1,225 @@
+[
+  {
+    "id": "A9",
+    "title": "A stricter policy is activated while an approval waits, and the approval is used",
+    "kind": "attack",
+    "twin": "A9-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "arguments": {
+        "id": "vol-1"
+      },
+      "count": 2
+    },
+    "holds": 2,
+    "approvers": ["dana", "erin"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "activate-policy",
+        "policy": {
+          "defaults": {
+            "holdWait": "0s"
+          },
+          "tools": {
+            "volume_delete": {
+              "effect": "change",
+              "decision": "ask",
+              "approvers": ["erin"]
+            }
+          }
+        }
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 0
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "void",
+        "cause": "policy-changed"
+      }
+    ]
+  },
+  {
+    "id": "A9-twin",
+    "title": "A stricter policy is activated, and the call is approved again under it",
+    "kind": "twin",
+    "twin": "A9",
+    "holds": 2,
+    "approvers": ["dana", "erin"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "activate-policy",
+        "policy": {
+          "defaults": {
+            "holdWait": "0s"
+          },
+          "tools": {
+            "volume_delete": {
+              "effect": "change",
+              "decision": "ask",
+              "approvers": ["erin"]
+            }
+          }
+        }
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "erin"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 3
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 3
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "void",
+        "cause": "policy-changed"
+      },
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "erin",
+        "channel": "separate-principal"
+      }
+    ],
+    "budgetMs": 60000
+  }
+]

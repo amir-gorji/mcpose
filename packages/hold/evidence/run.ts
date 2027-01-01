@@ -10,7 +10,7 @@ import { FULL_SWEEP, judgeCrashes, sweep } from './crash/harness.ts';
 import { type CaseResult, runCase } from './runner.ts';
 import {
   hasFailed,
-  type Judged,
+  type JudgedElsewhere,
   provenanceOf,
   render,
   scorecardOf,
@@ -55,13 +55,13 @@ const { subject, dist, remove }: BuiltSubject = isOther
   : buildHold();
 
 const results: CaseResult[] = [];
-let P5: Judged | undefined;
+const elsewhere: JudgedElsewhere = {};
 try {
   for (const test of caseGroups().flatMap((group) => loadGroup(group))) {
     results.push(await runCase(test, subject));
   }
   // The harness is built into this package, so it judges no other subject.
-  if (dist) P5 = judgeCrashes(await sweep(dist, FULL_SWEEP));
+  if (dist) elsewhere.P5 = judgeCrashes(await sweep(dist, FULL_SWEEP));
 } finally {
   remove();
 }
@@ -75,7 +75,7 @@ const card = scorecardOf({
   version,
   results,
   provenance,
-  elsewhere: { ...(P5 && { P5 }) },
+  elsewhere,
 });
 const path = values.out
   ? resolve(process.env['INIT_CWD'] ?? '', values.out)

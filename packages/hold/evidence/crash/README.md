@@ -9,7 +9,7 @@ pnpm --filter @mcpose/hold crash --per-point 5 --random 50  # a shorter one
 ```
 
 The full sweep has 50 runs for each fault point, 50 with no kill and 500 with a kill after a random delay.
-It takes two to three minutes on a fast machine.
+It takes two to three minutes on a fast machine, and about ten on a CI runner.
 The test suite has one run for each point, and [`hold-crash.yml`](../../../../.github/workflows/hold-crash.yml) runs the full sweep after a merge.
 `pnpm --filter @mcpose/hold scorecard` runs it too, and writes the counts under P5.
 

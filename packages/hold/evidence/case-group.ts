@@ -28,7 +28,7 @@ export function testGroup(group: string): void {
       });
     }
 
-    it('meets the criteria P1 to P4', () => {
+    it('meets the criteria P1 to P4 and P8', () => {
       const planned = cases.map(({ id }) => id);
       const { criteria } = judge(results, planned);
       expect(criteria).toMatchObject({
@@ -36,6 +36,7 @@ export function testGroup(group: string): void {
         P2: { status: 'met', failures: [] },
         P3: { status: 'met', failures: [] },
         P4: { status: 'met', failures: [] },
+        P8: { status: 'met', failures: [] },
       });
     });
   });

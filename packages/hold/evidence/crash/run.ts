@@ -2,7 +2,6 @@
 //
 //   pnpm --filter @mcpose/hold crash [--per-point <n>] [--random <n>] [--parallel <n>]
 import { parseArgs } from 'node:util';
-import { detailsOf } from '../scorecard.ts';
 import { buildHold } from '../subjects.ts';
 import { FULL_SWEEP, judgeCrashes, sweep } from './harness.ts';
 
@@ -26,13 +25,9 @@ try {
   const parallel = values.parallel ? Number(values.parallel) : undefined;
   const judged = judgeCrashes(await sweep(dist, size, parallel));
   const seconds = Math.round((performance.now() - started) / 1000);
-  process.stdout.write(
-    [
-      `P5  ${judged.status.toUpperCase()}  ${judged.judgedOn} runs in ${seconds} s`,
-      ...detailsOf(judged),
-      '',
-    ].join('\n'),
-  );
+  console.table(judged.counts);
+  for (const failure of judged.failures) console.log(failure);
+  console.log(`P5 ${judged.status}: ${judged.judgedOn} runs in ${seconds} s`);
   process.exitCode = judged.status === 'unmet' ? 1 : 0;
 } finally {
   remove();

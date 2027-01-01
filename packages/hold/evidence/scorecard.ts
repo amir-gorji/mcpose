@@ -13,6 +13,7 @@ import {
   type ArmResult,
   type CaseResult,
   type Counted,
+  disclosure,
   nameOf,
 } from './runner.ts';
 import type { Subject } from './subjects.ts';
@@ -61,9 +62,12 @@ const TITLES = {
   P8: 'The client never learns the approval mechanism',
 } as const;
 type CriterionId = keyof typeof TITLES;
-type JudgedElsewhere = Partial<Record<'P5', Judged>>;
+export type JudgedElsewhere = Partial<Record<CriterionId, Judged>>;
 
-/** Judges P1 to P4. The others are never left out, so that nobody forgets them. */
+/**
+ * Judges P1 to P4, and P8 when the mechanism of the subject is known. The
+ * others are never left out, so that nobody forgets them.
+ */
 export function judge(
   results: readonly CaseResult[],
   planned: readonly string[] = PLANNED,
@@ -127,7 +131,17 @@ export function judge(
       P5: later('P5'),
       P6: later('P6'),
       P7: later('P7'),
-      P8: later('P8'),
+      P8: results.some(({ arms }) => arms.enforce.disclosed)
+        ? judged('P8', results, ({ test, arms: { observe, enforce } }) =>
+            [observe, enforce].flatMap((arm) => [
+              // A reply that did not come cannot be read.
+              ...incomplete(test.id, arm),
+              ...(arm.disclosed ?? []).map(
+                (word) => `${test.id}: ${disclosure(word)}`,
+              ),
+            ]),
+          )
+        : later('P8'),
     },
   };
 }
@@ -275,7 +289,7 @@ export function render(card: Scorecard): string {
 }
 
 /** What a criterion was judged on besides the cases, and what went wrong. */
-export const detailsOf = ({ counts = {}, failures }: Judged): string[] => [
+const detailsOf = ({ counts = {}, failures }: Judged): string[] => [
   ...Object.entries(counts).map(
     ([name, entry]) =>
       `      ${name}: ${Object.entries(entry)
