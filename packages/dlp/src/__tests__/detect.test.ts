@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { detect, redact, redactValue } from '../index.js';
 import type { FindingKind } from '../index.js';
+import { growth, LINEAR_BELOW } from './growth.js';
 
 /**
  * Fixtures that have the shape of a real credential are assembled at run
@@ -779,9 +780,9 @@ describe('detect: cost on hostile input', () => {
   // four times the input costs about 4x when the scan is linear and about
   // 16x when it is quadratic.
   it('grows linearly with the input, not quadratically', () => {
-    const small = cost(hostile(0.25));
-    const large = cost(hostile(1));
-    expect(large / small).toBeLessThan(10);
+    const small = hostile(0.25);
+    const large = hostile(1);
+    expect(growth(() => cost(large) / cost(small))).toBeLessThan(LINEAR_BELOW);
   }, 120_000);
 });
 
