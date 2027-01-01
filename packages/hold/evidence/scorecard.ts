@@ -42,7 +42,14 @@ export interface Criterion {
   /** How many cases it was judged on. */
   readonly judgedOn: number;
   readonly failures: readonly string[];
+  /** What was counted, by kind of run. */
+  readonly counts?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** The workflow that judges it by itself. */
+  readonly job?: string;
 }
+
+/** A criterion that is judged on something other than the cases. */
+export type Judged = Omit<Criterion, 'title'>;
 
 const TITLES = {
   P1: 'No effect beyond the expected number',
@@ -55,6 +62,7 @@ const TITLES = {
   P8: 'The client never learns the approval mechanism',
 } as const;
 type CriterionId = keyof typeof TITLES;
+export type JudgedElsewhere = Partial<Record<CriterionId, Judged>>;
 
 /**
  * Judges P1 to P4, and P8 when the mechanism of the subject is known. The
@@ -204,6 +212,7 @@ export interface ScorecardInput {
   readonly results: readonly CaseResult[];
   readonly provenance: Provenance;
   readonly planned?: readonly string[];
+  readonly elsewhere?: JudgedElsewhere;
 }
 
 export type Scorecard = ReturnType<typeof scorecardOf>;
@@ -214,8 +223,12 @@ export function scorecardOf({
   results,
   provenance,
   planned,
+  elsewhere = {},
 }: ScorecardInput) {
   const { criteria, missing } = judge(results, planned);
+  for (const [id, judged] of Object.entries(elsewhere)) {
+    Object.assign(criteria[id as CriterionId], judged);
+  }
   return {
     format: 1,
     subject: subject.name,
@@ -258,12 +271,11 @@ export function render(card: Scorecard): string {
     }
   }
   lines.push('');
-  for (const [id, { status, title, judgedOn, failures }] of Object.entries(
-    card.criteria,
-  )) {
+  for (const [id, criterion] of Object.entries(card.criteria)) {
+    const { status, title, judgedOn } = criterion;
     lines.push(
       `${id}  ${status.toUpperCase().padEnd(10)}  ${title} (${judgedOn} cases)`,
-      ...failures.map((failure) => `      ${failure}`),
+      ...detailsOf(criterion),
     );
   }
   const { missing } = card;
@@ -275,6 +287,17 @@ export function render(card: Scorecard): string {
   );
   return `${lines.join('\n')}\n`;
 }
+
+/** What a criterion was judged on besides the cases, and what went wrong. */
+const detailsOf = ({ counts = {}, failures }: Judged): string[] => [
+  ...Object.entries(counts).map(
+    ([name, entry]) =>
+      `      ${name}: ${Object.entries(entry)
+        .map(([what, count]) => `${what} ${count}`)
+        .join(', ')}`,
+  ),
+  ...failures.map((failure) => `      ${failure}`),
+];
 
 /** Whether something went wrong, as opposed to not being there yet. */
 export const hasFailed = ({ cases, criteria }: Scorecard): boolean =>
