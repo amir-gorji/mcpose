@@ -6,6 +6,8 @@ A sentence in the README that is broader than its row here is a defect: please [
 Most tests drive the proxy with a stubbed upstream and count the calls that reach it.
 None of them runs against a production MCP server, and none measures how a model behaves.
 
+The experimental `@mcpose/hold` package has claims and evidence of its own, in [`docs/hold/claims.md`](./hold/claims.md).
+
 ## Features and the governed call path
 
 "Feature" is a bullet of the README list with that name, and "Stage" is a row of its call path table.

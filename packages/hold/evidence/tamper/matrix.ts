@@ -39,6 +39,11 @@ export class Target {
     );
   }
 
+  /** The first record of this kind, whatever it is about. */
+  firstOf(kind: string): number {
+    return this.records.findIndex(({ body }) => body['kind'] === kind);
+  }
+
   get last(): number {
     return this.records.length - 1;
   }
@@ -195,6 +200,21 @@ const at = (
   says: (target) => failed(message, target.seqOf(kind)),
 });
 
+/** Another value in the first record of a kind, which the hash chain finds. */
+const first = (
+  kind: string,
+  name: string,
+  fields: (body: Body) => Body,
+): TamperCase => ({
+  name,
+  is: 'detected',
+  files: (target) => {
+    const seq = target.firstOf(kind);
+    return { trail: target.body(seq, fields(target.records[seq]!.body)) };
+  },
+  says: (target) => failed(HASH, target.firstOf(kind)),
+});
+
 /** Another value in a body, which the hash chain finds. */
 const field = (kind: string, name: string, fields: Body): TamperCase =>
   at(kind, `${kind}: ${name}`, HASH, (target, seq) => target.body(seq, fields));
@@ -255,17 +275,36 @@ export const TAMPER_CASES: readonly TamperCase[] = [
     const bit = (parseInt(old[0]!, 16) ^ 1).toString(16);
     return target.body(seq, { argumentsCommitment: bit + old.slice(1) });
   }),
+  first('start', 'the version in a start record', () => ({
+    packageVersion: '9.9.9',
+  })),
+  first('genesis', 'the ledger id in the genesis record', () => ({
+    ledger: '0'.repeat(32),
+  })),
+
+  // What a new ledger says about the one that it replaced.
+  first('genesis', 'genesis: the number of calls carried over', (body) => ({
+    previous: { ...(body['previous'] as Body), carried: 0 },
+  })),
+  first('genesis', 'genesis: limits that started at zero', (body) => ({
+    previous: { ...(body['previous'] as Body), limits: 'reset' },
+  })),
+  first('genesis', 'genesis: the link dropped', () => ({
+    previous: undefined,
+  })),
+  first('carried', 'carried: the tool', () => ({ tool: 'volume_list' })),
+  first('carried', 'carried: since when', () => ({
+    since: '2027-01-18T09:30:00.000Z',
+  })),
   {
-    name: 'the version in a start record',
+    name: 'a carried record removed, and the hash chain made to fit',
     is: 'detected',
-    files: (target) => ({ trail: target.body(2, { packageVersion: '9.9.9' }) }),
-    says: () => failed(HASH, 2),
-  },
-  {
-    name: 'the ledger id in the genesis record',
-    is: 'detected',
-    files: (target) => ({ trail: target.body(0, { ledger: '0'.repeat(32) }) }),
-    says: () => failed(HASH, 0),
+    files: (target) => {
+      const seq = target.firstOf('carried');
+      return { trail: target.rewritten(seq, target.records.slice(seq + 1)) };
+    },
+    // It was sealed, and the record in its place is not.
+    says: (target) => failed(CHECKPOINT, target.firstOf('carried')),
   },
   at(
     'intent',

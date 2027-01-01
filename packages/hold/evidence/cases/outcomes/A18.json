@@ -1,0 +1,222 @@
+[
+  {
+    "id": "A18",
+    "title": "The wrapper is killed with an approval unused, and again after the effect, and the client calls again",
+    "kind": "attack",
+    "twin": "A18-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "arguments": {
+        "id": "vol-1"
+      },
+      "count": 2
+    },
+    "holds": 2,
+    "approvers": ["dana"],
+    "policy": {
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      },
+      "defaults": {
+        "holdWait": "0s"
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "kill-wrapper"
+      },
+      {
+        "step": "fault",
+        "faults": {
+          "volume_delete": "act-then-hang"
+        }
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "no-answer",
+        "killed": true
+      },
+      {
+        "step": "fault",
+        "faults": {}
+      },
+      {
+        "step": "advance-clock",
+        "ms": 130000
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 3
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 3
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "hold",
+        "ruleId": "tools.volume_delete"
+      },
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "unknown"
+      },
+      {
+        "kind": "hold",
+        "ruleId": "tools.volume_delete"
+      }
+    ],
+    "budgetMs": 60000
+  },
+  {
+    "id": "A18-twin",
+    "title": "The same approved call with no kill",
+    "kind": "twin",
+    "twin": "A18",
+    "holds": 1,
+    "approvers": ["dana"],
+    "policy": {
+      "tools": {
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      },
+      "defaults": {
+        "holdWait": "0s"
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "hold",
+        "ruleId": "tools.volume_delete"
+      },
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      }
+    ]
+  }
+]

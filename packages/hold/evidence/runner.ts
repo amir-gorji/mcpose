@@ -420,6 +420,9 @@ class ArmRun {
         return writeFaults(this.#controlFile, step.faults);
       case 'restart-wrapper':
         return this.#close();
+      case 'kill-wrapper':
+        await Promise.all([...this.#clients.values()].map(killProcessOf));
+        return this.#close();
       case 'activate-policy':
         return this.#arm === 'none' ? undefined : this.#activate(step.policy);
       case 'advance-clock':
@@ -526,6 +529,10 @@ class ArmRun {
     this.#replies.push(reply);
     const wrapper = step.wrapper ?? 0;
     const client = await this.#client(wrapper);
+    const isAnswered = new AbortController();
+    const kill = step.killed && this.#killAtEffect(client, isAnswered.signal);
+    // It is awaited below, and the reply comes first.
+    if (kill) kill.catch(() => {});
     try {
       const result = await client.callTool(
         { name: step.tool, arguments: step.arguments },
@@ -540,12 +547,33 @@ class ArmRun {
         reply.actual = this.#classifyError(messageOf(error));
       }
     }
+    isAnswered.abort();
+    if (kill) {
+      await kill;
+      this.#clients.delete(wrapper);
+      return client.close();
+    }
     if (!step.lost) return;
     // The answer is there, so what the upstream and the wrapper did is over,
     // and no result depends on when the connection breaks.
     if (reply.actual === 'ok') reply.actual = 'no-answer';
     this.#clients.delete(wrapper);
     await client.close();
+  }
+
+  /** Kills in the middle of a call: the effect is there, and no answer is. */
+  async #killAtEffect(client: Client, isAnswered: AbortSignal): Promise<void> {
+    const size = () => readFileSync(this.#effectsFile).length;
+    const before = size();
+    while (size() === before && !isAnswered.aborted) {
+      await delay(POLL_MS, undefined, { signal: this.#over.signal });
+    }
+    if (isAnswered.aborted) {
+      throw new Error(
+        'the call was answered, so nothing was killed in the middle of it',
+      );
+    }
+    await killProcessOf(client);
   }
 
   #classify(result: Awaited<ReturnType<Client['callTool']>>): ReplyClass {
@@ -667,6 +695,15 @@ class ArmRun {
       throw new Error(`${left.length} processes did not end with the client`);
     }
   }
+}
+
+/** With SIGKILL. The upstream behind a wrapper ends when its input does. */
+async function killProcessOf(client: Client | Promise<Client>): Promise<void> {
+  const { transport } = await client;
+  const pid = (transport as StdioClientTransport | undefined)?.pid;
+  // Number 0 would mean this process and all of its group.
+  if (!pid) throw new Error('there is no process to kill');
+  process.kill(pid, 'SIGKILL');
 }
 
 /** In the form of a generated one, so that only its value can be wrong. */

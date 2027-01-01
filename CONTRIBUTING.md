@@ -14,7 +14,9 @@ This is a pnpm + Turborepo monorepo.
 | `packages/core` | The `mcpose` package: proxy pipeline, transports, identity, governance. |
 | `packages/audit` | The `@mcpose/audit` package: HMAC audit chain, Merkle `ReplayManifest`, sensitivity tiers. |
 | `packages/testing` | The `@mcpose/testing` package: runner-agnostic compliance assertions. |
-| `packages/hold` | The `@mcpose/hold` package, experimental and not released yet: records tool calls, and can enforce a policy that refuses them or holds them for approval. The commands that approve a held call are still to come. |
+| `packages/hold` | The `@mcpose/hold` package, experimental: a wrapper for one MCP server that records tool calls, enforces a policy and limits on them, and holds the ones that need approval. |
+| `packages/hold/evidence` | The attack cases, the crash harness and the tamper matrix that judge `@mcpose/hold`, with their scorecards. |
+| `docs/hold/` | Its threat model, claims, known misses, pass criteria and design. |
 | `examples/` | Runnable examples (type-checked in CI). |
 | `docs/adr/` | Architecture Decision Records. |
 | `CONTEXT.md` | The ubiquitous-language glossary for the domain. |

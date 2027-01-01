@@ -158,7 +158,7 @@ Each package publishes independently and carries its own README on npm.
 | [`@mcpose/otel`](./packages/otel/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/otel)](https://www.npmjs.com/package/@mcpose/otel) | Preview | OpenTelemetry span adapter for the `onTelemetry` hook. |
 | [`@mcpose/store-redis`](./packages/store-redis/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/store-redis)](https://www.npmjs.com/package/@mcpose/store-redis) | Beta | Redis-backed `EventStore` and `SessionRegistry`: SSE reconnect replay that survives a restart. |
 | [`@mcpose/store-postgres`](./packages/store-postgres/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/store-postgres)](https://www.npmjs.com/package/@mcpose/store-postgres) | Beta | Postgres-backed `EventStore` and `SessionRegistry`: SSE reconnect replay that survives a restart. |
-| [`@mcpose/hold`](./packages/hold/README.md) | Not yet published | Experimental | Wraps one MCP server: records its tool calls and, once its policy enforces, refuses the ones it closes and holds the ones that need approval. The commands that approve a held call are still to come. Needs Node.js 22.13 or newer. |
+| [`@mcpose/hold`](./packages/hold/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/hold)](https://www.npmjs.com/package/@mcpose/hold) | Experimental, 0.x | A command that wraps one MCP server: holds risky tool calls until a person you named approves them, limits what adds up, and keeps an audit trail that others can check with a public key. Needs Node.js 22.13 or newer. |
 
 A fintech identity package was considered and rejected; identity mapping is host `resolveIdentity` code ([ADR-0020](./docs/adr/0020-no-fintech-identity-package.md)).
 
@@ -415,11 +415,25 @@ The benchmark's own reference adapters score 0.455 on text and also 1.00 on acti
 A score is block rate times benign pass rate.
 The scorecards, the method, and a one-command reproduction are in [`bench/data-leakage`](./bench/data-leakage/README.md).
 
+## Hold a tool call until somebody approves it
+
+[`@mcpose/hold`](./packages/hold/README.md) is a separate command for one MCP server, and it does not need the other packages.
+Your MCP client starts it in place of the server.
+It lets a tool call through, refuses it, or holds it until a person you named says yes, and it records the call before it is sent.
+
+```bash
+npx @mcpose/hold init -- <server command>
+```
+
+It starts in observe mode, which holds and refuses nothing and shows what your agent does.
+It is experimental, and its limits are at the top of its README: it governs only the tool calls that go through it, and it is no boundary against an agent that runs as the same operating-system user.
+What each of its claims rests on is in [`docs/hold/claims.md`](./docs/hold/claims.md).
+
 ## Where this is going
 
 Today mcpose governs connections and sessions.
 It is becoming a layer that governs actions: holding a risky call until a person you named says yes, and recording it before it is sent and again after.
-That work starts in the experimental `@mcpose/hold` package, which is not released yet: it records calls and can enforce a policy that refuses or holds them, and the commands that approve a held call are still to come.
+That work starts in the experimental `@mcpose/hold` package: see [hold a tool call until somebody approves it](#hold-a-tool-call-until-somebody-approves-it).
 [`VISION.md`](./VISION.md) has the direction and what decides the next stage, and [`CHANGELOG.md`](./CHANGELOG.md) has what shipped.
 
 ## Contributing
