@@ -1,8 +1,10 @@
+import { announcingHolds } from '../approval/notify.js';
 import { type Command, parseCommandLine, splitAtServer } from '../command.js';
 import { loadKeys } from '../keys.js';
 import { openLedger } from '../ledger/store.js';
 import { runWrapper } from '../mcp/wrapper.js';
 import { assertActive } from '../policy/activate.js';
+import { CurrentPolicy } from '../policy/current.js';
 import { loadPolicy } from '../policy/load.js';
 import { stateDirectory } from '../state-dir.js';
 import {
@@ -35,10 +37,15 @@ export const wrapCommand: Command = async (args, output, env) => {
     assertActive(policy, ledger);
     const diagnose = (text: string) =>
       void output.stderr(`mcpose-hold: ${text}\n`);
+    const reload = () => loadPolicy(stateDir);
+    const current = new CurrentPolicy(policy, ledger, reload);
     await runWrapper({
       policy,
-      reload: () => loadPolicy(stateDir),
-      ledger,
+      reload,
+      ledger: announcingHolds(ledger, {
+        currentPolicy: () => current.get(),
+        diagnose,
+      }),
       keys,
       connect: () => connectServer(server, env, diagnose),
       stopping: stopping.signal,

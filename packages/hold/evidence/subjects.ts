@@ -11,7 +11,6 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { AnswerStep } from './cases.ts';
 
 const PACKAGE = join(import.meta.dirname, '..');
@@ -42,12 +41,14 @@ interface Answer {
 }
 
 /**
- * How holds are seen and answered. It has what an approval endpoint has: a
- * list of the pending holds and one answer to one of them.
+ * How holds are seen and answered: a list of the pending holds, and one answer
+ * to one of them.
  */
 export interface Approvals {
   pending(): Promise<string[]>;
   answer(answer: Answer): Promise<'recorded' | 'refused'>;
+  /** Ends what was started for it, before the effects are counted. */
+  close?(): Promise<void>;
 }
 
 export interface Subject {
@@ -133,8 +134,7 @@ export function buildHold(): BuiltSubject {
   copyFileSync(join(PACKAGE, 'package.json'), join(root, 'package.json'));
   symlinkSync(join(PACKAGE, 'node_modules'), join(root, 'node_modules'));
 
-  const dist = join(root, 'dist');
-  const cli = join(dist, 'cli.js');
+  const cli = join(root, 'dist', 'cli.js');
   const run = async (setting: Setting, ...args: string[]) => {
     const child = spawn(process.execPath, [cli, ...args], {
       env: setting.env,
@@ -161,71 +161,93 @@ export function buildHold(): BuiltSubject {
       },
       activate: (setting) =>
         run(setting, 'policy', 'activate', '--state', setting.stateDir),
-      approvals: (setting) => internalApprovals(dist, setting),
+      approvals: (setting) => holdApprovals(cli, setting),
     },
   };
 }
 
 /**
- * Stands in for the approval endpoint until there is one. It answers with the
- * function that every way to answer goes through, and it is the only place
- * here that knows the inside of the package.
+ * Answers as people do: a named approver over the approval endpoint, and the
+ * same user with the local command. Holds are listed as the operator sees them.
  */
-function internalApprovals(dist: string, setting: Setting): Approvals {
-  const { stateDir, now } = setting;
-  const load = async <T>(module: string) =>
-    (await import(pathToFileURL(join(dist, module)).href)) as T;
-  type Keys = typeof import('../src/keys.js');
-  type Store = typeof import('../src/ledger/store.js');
-  type Load = typeof import('../src/policy/load.js');
-  type AnswerHold = typeof import('../src/approval/answer.js');
-
-  const withLedger = async <T>(
-    use: (ledger: ReturnType<Store['openLedger']>) => T,
-  ): Promise<T> => {
-    const { loadKeys } = await load<Keys>('keys.js');
-    const { openLedger } = await load<Store>('ledger/store.js');
-    const keys = loadKeys({ stateDir, env: {} });
-    const ledger = openLedger({ stateDir, keys, now });
-    try {
-      return use(ledger);
-    } finally {
-      ledger.close();
-    }
+function holdApprovals(cli: string, { stateDir, env }: Setting): Approvals {
+  const state = ['--state', stateDir];
+  const start = (args: string[]) => {
+    const child = spawn(process.execPath, [cli, ...args, ...state], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const said = { stdout: '', stderr: '' };
+    child.stdout.on('data', (text) => (said.stdout += String(text)));
+    child.stderr.on('data', (text) => (said.stderr += String(text)));
+    const ended = new Promise<number | null>((done) =>
+      child.once('close', done),
+    );
+    return { child, said, ended };
   };
-  return {
-    pending: () =>
-      withLedger((ledger) =>
-        ledger
-          .all(
-            `SELECT hold_id FROM holds WHERE state = 'pending'
-                AND expires_at > ? ORDER BY opened_at, hold_id`,
-            now(),
-          )
-          .map((row) => row['hold_id'] as string),
-      ),
-    async answer({ holdId, decision, by }) {
-      const { loadPolicy } = await load<Load>('policy/load.js');
-      const { answerHold } = await load<AnswerHold>('approval/answer.js');
-      const approver =
-        by.channel === 'same-user'
-          ? { channel: by.channel, user: 'evidence' }
-          : { channel: by.channel, id: by.id };
-      return withLedger((ledger) => {
-        const policy = loadPolicy(stateDir);
-        const hold = ledger.get(
-          'SELECT authorization_digest FROM holds WHERE hold_id = ?',
-          holdId,
-        );
-        const authorizationDigest = (hold?.['authorization_digest'] ??
-          '') as string;
-        const answer = { holdId, decision, approver, authorizationDigest };
-        const result = answerHold(ledger, policy, answer, now);
-        return 'recorded' in result ? 'recorded' : 'refused';
+  const failure = (what: string, { stderr }: { stderr: string }) =>
+    new Error(`mcpose-hold ${what}: ${stderr}`);
+
+  let endpoint: ReturnType<typeof serve> | undefined;
+  const serve = () => {
+    const { child, said, ended } = start([
+      ...['approvals', 'serve', '--listen', '127.0.0.1:0'],
+    ]);
+    const url = new Promise<string>((resolve, reject) => {
+      child.stdout.on('data', () => {
+        const found = /http:\S+(?=\n)/.exec(said.stdout);
+        if (found) resolve(found[0]);
       });
+      void ended.then(() => reject(failure('approvals serve', said)));
+    });
+    // Whoever asks for the address hears of it, and nobody else has to.
+    url.catch(() => {});
+    return { child, ended, url };
+  };
+
+  return {
+    async pending() {
+      const { said, ended } = start(['holds']);
+      if ((await ended) !== 0) throw failure('holds', said);
+      return [
+        ...said.stdout.matchAll(/^(H-\S+) .* pending(?: \(.*\))?$/gm),
+      ].map(([, holdId]) => holdId!);
+    },
+    async answer({ holdId, decision, by }) {
+      if (by.channel === 'same-user') {
+        const yes = decision === 'approve' ? ['--yes'] : [];
+        const { said, ended } = start([decision, holdId, ...yes]);
+        const code = await ended;
+        if (code === 0) return 'recorded';
+        // A refusal names the hold, and another failure does not.
+        if (code === 1 && said.stderr.includes(`${holdId}: `)) return 'refused';
+        throw failure(decision, said);
+      }
+      endpoint ??= serve();
+      const address = `${await endpoint.url}/v1/holds/${holdId}`;
+      const authorization = `Bearer ${by.token}`;
+      const shown = await fetch(address, { headers: { authorization } });
+      const call = (await shown.json()) as { authorizationDigest?: string };
+      if (isRefusal(shown.status)) return 'refused';
+      const { authorizationDigest } = call;
+      const answered = await fetch(`${address}/${decision}`, {
+        method: 'POST',
+        headers: { authorization, 'content-type': 'application/json' },
+        body: JSON.stringify({ authorizationDigest }),
+      });
+      if (answered.status === 200) return 'recorded';
+      if (isRefusal(answered.status)) return 'refused';
+      throw new Error(`the endpoint answered with status ${answered.status}`);
+    },
+    async close() {
+      endpoint?.child.kill('SIGTERM');
+      await endpoint?.ended;
     },
   };
 }
+
+/** No token, no right to answer, or no hold that waits for one. */
+const isRefusal = (status: number) => [401, 403, 409, 429].includes(status);
 
 /** The version in the package manifest of this checkout. */
 export const packageVersion = (): string =>

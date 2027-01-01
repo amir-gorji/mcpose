@@ -242,6 +242,24 @@ class Bench {
     return { code, stdout, stderr };
   }
 
+  /** Starts a command that runs until it is stopped. */
+  background(args: string[]) {
+    const child = spawn(
+      process.execPath,
+      [join(this.#root, 'dist/cli.js'), ...args, '--state', this.dir],
+      { cwd: this.dir, env: this.env, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    this.#children.push(child);
+    let said = '';
+    for (const stream of [child.stdout, child.stderr]) {
+      stream.on('data', (text) => (said += String(text)));
+    }
+    const exited = new Promise<number | NodeJS.Signals | null>((resolve) =>
+      child.once('close', (code, signal) => resolve(signal ?? code)),
+    );
+    return { child, exited, said: () => said };
+  }
+
   setFaults(faults: Faults): void {
     writeFaults(this.controlFile, faults);
   }

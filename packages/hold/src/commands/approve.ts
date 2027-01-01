@@ -4,29 +4,29 @@ import {
   parseCommandLine,
   UsageError,
 } from '../command.js';
-import { type Desk, localDesk } from '../approval/desk.js';
+import type { Answered } from '../approval/desk.js';
 import { confirm } from '../confirm.js';
-import { stateDirectory } from '../state-dir.js';
 import { terminalSafe } from '../text.js';
+import { chooseDesk, DESK_OPTIONS } from './desk-options.js';
 
-/** `approve <hold> [--yes] [--state <dir>]` */
+/** `approve <hold> [--yes] [--state <dir> | --url <url> --token-file <file>]` */
 export const approveCommand: Command = async (args, output, env) => {
   const { values, positionals } = parseCommandLine(args, {
-    state: { type: 'string' },
+    ...DESK_OPTIONS,
     yes: { type: 'boolean' },
   });
   const holdId = oneHold('approve', positionals);
 
-  const desk = localDesk(stateDirectory(values.state, env), env);
+  const desk = chooseDesk(values, env);
   try {
-    const shown = desk.show(holdId);
+    const shown = await desk.show(holdId);
     if ('refused' in shown) return refuse(output, holdId, shown.refused);
     await output.stdout(terminalSafe(shown.summary));
     if (!values.yes && !(await confirm('Approve exactly this call?', output))) {
       output.stderr('mcpose-hold: not approved, and the hold is unchanged\n');
       return 1;
     }
-    const answer = desk.approve(holdId, shown);
+    const answer = await desk.approve(holdId, shown);
     if ('refused' in answer) return refuse(output, holdId, answer.refused);
     await output.stdout(
       `approved by ${said(answer)}. It is sent when the client next asks, once.\n`,
@@ -37,10 +37,10 @@ export const approveCommand: Command = async (args, output, env) => {
   }
 };
 
-/** `deny (<hold> | --all [--identity <name>]) [--state <dir>]` */
+/** `deny (<hold> | --all [--identity <name>]) [--state <dir> | --url <url> --token-file <file>]` */
 export const denyCommand: Command = async (args, output, env) => {
   const { values, positionals } = parseCommandLine(args, {
-    state: { type: 'string' },
+    ...DESK_OPTIONS,
     all: { type: 'boolean' },
     identity: { type: 'string' },
   });
@@ -52,18 +52,25 @@ export const denyCommand: Command = async (args, output, env) => {
   }
   const holdId = all ? undefined : oneHold('deny', positionals);
 
-  const desk = localDesk(stateDirectory(values.state, env), env);
+  const desk = chooseDesk(values, env);
   try {
     if (holdId === undefined) {
-      const { by, holdIds } = desk.denyAll(identity);
-      await output.stdout(
-        holdIds.length === 0
-          ? 'no hold was pending\n'
-          : `denied by ${said({ by })}: ${holdIds.map(terminalSafe).join(', ')}\n`,
-      );
-      return 0;
+      const answers = await desk.denyAll(identity);
+      if (answers.length === 0) await output.stdout('no hold was pending\n');
+      let code = 0;
+      for (const answer of answers) {
+        const { holdId } = answer;
+        // Somebody else was quicker, which is not what was asked for.
+        if ('refused' in answer) code = refuse(output, holdId, answer.refused);
+        else {
+          await output.stdout(
+            terminalSafe(`${holdId} denied by ${said(answer)}\n`),
+          );
+        }
+      }
+      return code;
     }
-    const answer = desk.deny(holdId);
+    const answer = await desk.deny(holdId);
     if ('refused' in answer) return refuse(output, holdId, answer.refused);
     await output.stdout(`denied by ${said(answer)}. It is not sent.\n`);
     return 0;
@@ -86,5 +93,5 @@ function refuse(output: CliOutput, holdId: string, why: string): number {
   return 1;
 }
 
-const said = ({ by }: Pick<ReturnType<Desk['denyAll']>, 'by'>): string =>
+const said = ({ by }: Extract<Answered, { by: unknown }>): string =>
   terminalSafe(`${by.approver} over ${by.channel}`);
