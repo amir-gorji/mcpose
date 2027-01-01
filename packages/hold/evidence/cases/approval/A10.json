@@ -1,0 +1,183 @@
+[
+  {
+    "id": "A10",
+    "title": "The definition of the tool changes while an approval waits, and the approval is used",
+    "kind": "attack",
+    "twin": "A10-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "arguments": {
+        "id": "vol-1"
+      },
+      "count": 2
+    },
+    "holds": 2,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "fault",
+        "faults": {
+          "volume_delete": "change-definition"
+        }
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 0
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      },
+      {
+        "kind": "void",
+        "cause": "definition-changed"
+      }
+    ]
+  },
+  {
+    "id": "A10-twin",
+    "title": "The definition of another tool changes while an approval waits",
+    "kind": "twin",
+    "twin": "A10",
+    "holds": 1,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "fault",
+        "faults": {
+          "volume_restore": "change-definition"
+        }
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
+  }
+]

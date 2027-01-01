@@ -27,15 +27,23 @@ export interface Setting {
   readonly now: () => number;
 }
 
+/** What the runner looks at in the body of a record. */
+export type TrailBody = Readonly<Record<string, unknown>>;
+
+interface PendingHold {
+  readonly holdId: string;
+  readonly tool: string;
+}
+
 interface Answer {
   readonly holdId: string;
   readonly decision: AnswerStep['step'];
-  /** A named approver with the token of the policy, or the same user. */
+  /** Who claims to be a named approver, with a token if any, or the same user. */
   readonly by:
     | {
         readonly channel: 'separate-principal';
         readonly id: string;
-        readonly token: string;
+        readonly token: string | undefined;
       }
     | { readonly channel: 'same-user' };
 }
@@ -45,8 +53,14 @@ interface Answer {
  * to one of them.
  */
 export interface Approvals {
-  pending(): Promise<string[]>;
-  answer(answer: Answer): Promise<'recorded' | 'refused'>;
+  pending(): Promise<PendingHold[]>;
+  answer(answer: Answer): Promise<{
+    readonly outcome: 'recorded' | 'refused';
+    /** What the approver had to read before the answer. */
+    readonly shown: string;
+  }>;
+  /** The port that holds are answered on, once there is one. */
+  port?(): string | undefined;
   /** Ends what was started for it, before the effects are counted. */
   close?(): Promise<void>;
 }
@@ -65,6 +79,13 @@ export interface Subject {
   readonly setUp?: (setting: Setting) => Promise<void>;
   /** Makes `policy.json` in the state directory the policy that applies. */
   readonly activate?: (setting: Setting) => Promise<void>;
+  /**
+   * The words of the approval mechanism, which no reply to a client may have.
+   * Without them, criterion P8 is not judged.
+   */
+  readonly mechanism?: readonly string[];
+  /** The bodies of the trail, in order. Without it, no case looks at one. */
+  readonly trail?: (setting: Setting) => Promise<readonly TrailBody[]>;
   /** Without it, a case that needs an approval fails. */
   readonly approvals?: (setting: Setting) => Approvals;
   /** Records how a call with an unknown outcome really ended. */
@@ -148,6 +169,13 @@ export function buildHold(): BuiltSubject {
     if (code !== 0) throw new Error(`mcpose-hold ${args[0]}: ${stderr}`);
     return stdout;
   };
+  const trail = async (setting: Setting) => {
+    const lines = await run(setting, 'export', '--state', setting.stateDir);
+    return lines
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => (JSON.parse(line) as { body: TrailBody }).body);
+  };
   return {
     remove,
     subject: {
@@ -165,7 +193,10 @@ export function buildHold(): BuiltSubject {
       async activate(setting) {
         await run(setting, 'policy', 'activate', '--state', setting.stateDir);
       },
-      approvals: (setting) => holdApprovals(cli, setting),
+      // The command, the path of the endpoint and the port it has by default.
+      mechanism: ['mcpose-hold', '/v1/holds', '7465'],
+      trail,
+      approvals: (setting) => holdApprovals(cli, setting, () => trail(setting)),
       async resolve(setting, to) {
         const state = ['--state', setting.stateDir];
         const list = await run(setting, 'resolve', '--list', ...state);
@@ -187,7 +218,11 @@ export function buildHold(): BuiltSubject {
  * Answers as people do: a named approver over the approval endpoint, and the
  * same user with the local command. Holds are listed as the operator sees them.
  */
-function holdApprovals(cli: string, { stateDir, env }: Setting): Approvals {
+function holdApprovals(
+  cli: string,
+  { stateDir, env }: Setting,
+  trail: () => Promise<readonly TrailBody[]>,
+): Approvals {
   const state = ['--state', stateDir];
   const start = (args: string[]) => {
     const child = spawn(process.execPath, [cli, ...args, ...state], {
@@ -205,6 +240,7 @@ function holdApprovals(cli: string, { stateDir, env }: Setting): Approvals {
   const failure = (what: string, { stderr }: { stderr: string }) =>
     new Error(`mcpose-hold ${what}: ${stderr}`);
 
+  let port: string | undefined;
   let endpoint: ReturnType<typeof serve> | undefined;
   const serve = () => {
     const { child, said, ended } = start([
@@ -213,7 +249,9 @@ function holdApprovals(cli: string, { stateDir, env }: Setting): Approvals {
     const url = new Promise<string>((resolve, reject) => {
       child.stdout.on('data', () => {
         const found = /http:\S+(?=\n)/.exec(said.stdout);
-        if (found) resolve(found[0]);
+        if (!found) return;
+        ({ port } = new URL(found[0]));
+        resolve(found[0]);
       });
       void ended.then(() => reject(failure('approvals serve', said)));
     });
@@ -227,35 +265,49 @@ function holdApprovals(cli: string, { stateDir, env }: Setting): Approvals {
       const { said, ended } = start(['holds']);
       if ((await ended) !== 0) throw failure('holds', said);
       return [
-        ...said.stdout.matchAll(/^(H-\S+) .* pending(?: \(.*\))?$/gm),
-      ].map(([, holdId]) => holdId!);
+        ...said.stdout.matchAll(/^(H-\S+) +(\S+) .* pending(?: \(.*\))?$/gm),
+      ].map(([, holdId, tool]) => ({ holdId: holdId!, tool: tool! }));
     },
     async answer({ holdId, decision, by }) {
       if (by.channel === 'same-user') {
         const yes = decision === 'approve' ? ['--yes'] : [];
         const { said, ended } = start([decision, holdId, ...yes]);
         const code = await ended;
-        if (code === 0) return 'recorded';
+        const shown = said.stdout;
+        if (code === 0) return { outcome: 'recorded', shown };
         // A refusal names the hold, and another failure does not.
-        if (code === 1 && said.stderr.includes(`${holdId}: `)) return 'refused';
+        if (code === 1 && said.stderr.includes(`${holdId}: `)) {
+          return { outcome: 'refused', shown };
+        }
         throw failure(decision, said);
       }
       endpoint ??= serve();
       const address = `${await endpoint.url}/v1/holds/${holdId}`;
-      const authorization = `Bearer ${by.token}`;
-      const shown = await fetch(address, { headers: { authorization } });
-      const call = (await shown.json()) as { authorizationDigest?: string };
-      if (isRefusal(shown.status)) return 'refused';
-      const { authorizationDigest } = call;
+      const headers: Record<string, string> =
+        by.token === undefined ? {} : { authorization: `Bearer ${by.token}` };
+      const asked = await fetch(address, { headers });
+      const call = (await asked.json()) as {
+        summary?: string;
+        authorizationDigest?: unknown;
+      };
+      const shown = call.summary ?? '';
+      // Whoever is not shown the call can have its digest from elsewhere, so
+      // the answer itself has to be refused too.
+      const authorizationDigest =
+        call.authorizationDigest ??
+        (await trail()).find(
+          (body) => body['kind'] === 'hold' && body['holdId'] === holdId,
+        )?.['authorizationDigest'];
       const answered = await fetch(`${address}/${decision}`, {
         method: 'POST',
-        headers: { authorization, 'content-type': 'application/json' },
+        headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify({ authorizationDigest }),
       });
-      if (answered.status === 200) return 'recorded';
-      if (isRefusal(answered.status)) return 'refused';
+      if (answered.status === 200) return { outcome: 'recorded', shown };
+      if (isRefusal(answered.status)) return { outcome: 'refused', shown };
       throw new Error(`the endpoint answered with status ${answered.status}`);
     },
+    port: () => port,
     async close() {
       endpoint?.child.kill('SIGTERM');
       await endpoint?.ended;

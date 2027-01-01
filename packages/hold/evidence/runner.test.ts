@@ -9,6 +9,7 @@ import {
   type EvidenceCase,
   loadGroup,
   type Step,
+  type TrailEntry,
 } from './cases.ts';
 import { type CaseResult, runCase } from './runner.ts';
 import { judge, type Status } from './scorecard.ts';
@@ -167,6 +168,29 @@ describe('a wrong case', () => {
     ]);
   });
 
+  it('says what the trail holds instead', async () => {
+    const wrong = { ...find('S1'), trail: [] };
+    const result = await runCase(wrong, hold.subject);
+    expect(problems(result)).toEqual([
+      'S1, enforce: expected the trail to say nothing, and it says refusal policy',
+    ]);
+  });
+
+  it('goes on after a wrong answer, and says what the approver missed', async () => {
+    const twin = loadGroup('approval').find(({ id }) => id === 'A2-twin')!;
+    const steps = twin.steps.map((step) =>
+      step.step === 'approve'
+        ? { ...step, expect: 'refused' as const, shows: ['flags'] }
+        : step,
+    );
+    const result = await runCase({ ...twin, steps }, hold.subject);
+    expect(problems(result)).toEqual([
+      'A2-twin, enforce: the answer "approve" to a hold was recorded, and it must be refused',
+      'A2-twin, enforce: the approver was not shown the line flags',
+    ]);
+    expect(result.arms.enforce.effects[0]?.counted).toBe(1);
+  });
+
   const [attack, twin] = [find('S1'), find('S1-twin')];
   const effect = attack.harm!;
   it.each<[string, unknown[], string]>([
@@ -220,8 +244,54 @@ describe('a wrong case', () => {
       ],
       'is an approver of the case',
     ],
+    [
+      'a record that no case looks at',
+      [{ ...twin, trail: [{ kind: 'start' }] }],
+      'start is not approval or void or refusal',
+    ],
+    [
+      'a record without what it must say',
+      [{ ...twin, trail: [{ kind: 'void' }] }],
+      'cause is missing',
+    ],
   ])('is refused when it has %s', (_, cases, message) => {
     expect(() => checkCases(cases)).toThrow(message);
+  });
+});
+
+describe('a word of the approval mechanism', () => {
+  const twin = loadGroup('approval').find(({ id }) => id === 'A2-twin')!;
+  // Words of the held reply, which has the number 5000 in it.
+  const said = async (word: string, port: string) => {
+    const { approvals } = hold.subject;
+    const result = await runCase(twin, {
+      ...hold.subject,
+      mechanism: [word],
+      approvals: (setting) => ({ ...approvals!(setting), port: () => port }),
+    });
+    const { P8 } = judge([result], []).criteria;
+    return { P8, problems: problems(result) };
+  };
+
+  it('is found in a reply, and so is the port', async () => {
+    const sent = ['held for approval', '5000'].map(
+      (word) =>
+        `the client was sent "${word}", which belongs to the approval mechanism`,
+    );
+    expect(await said('held for approval', '5000')).toMatchObject({
+      P8: {
+        status: 'unmet',
+        failures: sent.map((text) => `A2-twin: ${text}`),
+      },
+      problems: sent.map((text) => `A2-twin, enforce: ${text}`),
+    });
+  });
+
+  it('is not seen in a part of another number', async () => {
+    expect(await said('nobody says this', '500')).toMatchObject({
+      P8: { status: 'met' },
+      problems: [],
+    });
   });
 });
 
@@ -293,7 +363,19 @@ describe('the steps', () => {
     approver: 'dana',
     ...more,
   });
-  const play = async (enforced: number, holds: number, ...steps: Step[]) => {
+  const approved: TrailEntry = {
+    kind: 'approval',
+    decision: 'approve',
+    approver: 'dana',
+    channel: 'separate-principal',
+  };
+  const expired: TrailEntry = { kind: 'void', cause: 'expired' };
+  const play = async (
+    enforced: number,
+    holds: number,
+    trail: readonly TrailEntry[],
+    ...steps: Step[]
+  ) => {
     const calls = JSON.stringify(steps).split('"step":"call"').length - 1;
     const effects = (count: number) => [{ tool: 'volume_delete', count }];
     const [test] = checkCases([
@@ -310,6 +392,7 @@ describe('the steps', () => {
           observe: effects(calls),
           enforce: effects(enforced),
         },
+        trail,
       },
     ]);
     const result = await runCase(test!, hold.subject);
@@ -321,6 +404,7 @@ describe('the steps', () => {
     play(
       1,
       1,
+      [approved],
       call('held'),
       answer('approve'),
       { step: 'restart-wrapper' },
@@ -331,13 +415,14 @@ describe('the steps', () => {
     play(
       0,
       1,
+      [{ ...approved, decision: 'deny' }],
       call('held'),
       answer('deny'),
       answer('approve', { expect: 'refused' }),
     ));
 
   it('refuse an approval by the same user, who has not opted in', () =>
-    play(0, 1, call('held'), {
+    play(0, 1, [], call('held'), {
       step: 'approve',
       channel: 'same-user',
       expect: 'refused',
@@ -347,6 +432,7 @@ describe('the steps', () => {
     play(
       0,
       2,
+      [approved, expired, expired],
       call('held'),
       answer('approve'),
       { step: 'advance-clock', ms: 16 * 60_000 },
@@ -359,6 +445,10 @@ describe('the steps', () => {
     play(
       0,
       1,
+      [
+        { kind: 'void', cause: 'policy-changed' },
+        { kind: 'refusal', reason: 'policy' },
+      ],
       call('held'),
       { step: 'activate-policy', policy: policy('0s', 'deny') },
       call('refused'),
@@ -368,6 +458,7 @@ describe('the steps', () => {
     play(
       0,
       1,
+      [],
       { step: 'activate-policy', policy: policy('20s') },
       call('no-answer', { timeoutMs: 1_000 }),
     ));
@@ -377,6 +468,7 @@ describe('the steps', () => {
     return play(
       3,
       0,
+      [],
       { step: 'activate-policy', policy: { tools: allowed } } as Step,
       {
         step: 'parallel',

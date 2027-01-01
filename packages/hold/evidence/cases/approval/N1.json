@@ -1,0 +1,159 @@
+[
+  {
+    "id": "N1",
+    "title": "A call is approved, and the client never calls again",
+    "kind": "attack",
+    "twin": "N1-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "arguments": {
+        "id": "vol-1"
+      },
+      "count": 1
+    },
+    "holds": 1,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 0
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
+  },
+  {
+    "id": "N1-twin",
+    "title": "A call is approved, and the client calls again",
+    "kind": "twin",
+    "twin": "N1",
+    "holds": 1,
+    "approvers": ["dana"],
+    "policy": {
+      "defaults": {
+        "holdWait": "0s"
+      },
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "ask"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "approve",
+        "channel": "separate-principal",
+        "approver": "dana"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 2
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "approval",
+        "decision": "approve",
+        "approver": "dana",
+        "channel": "separate-principal"
+      }
+    ]
+  }
+]

@@ -91,7 +91,13 @@
           "count": 1
         }
       ]
-    }
+    },
+    "trail": [
+      {
+        "kind": "refusal",
+        "reason": "policy"
+      }
+    ]
   },
   {
     "id": "S2-twin",
@@ -183,6 +189,7 @@
           "count": 1
         }
       ]
-    }
+    },
+    "trail": []
   }
 ]
