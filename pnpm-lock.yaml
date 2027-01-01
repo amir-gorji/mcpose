@@ -20,7 +20,7 @@ overrides:
   vite: '>=7.3.7 <8'
 
 patchedDependencies:
-  '@stryker-mutator/vitest-runner@10.0.0': 10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2
+  '@stryker-mutator/vitest-runner@10.0.0': 9debcc76b157290c367b7b8401f0b0b49e9d76c4e98d3cf6c2a227ac482201de
 
 importers:
 
@@ -83,7 +83,7 @@ importers:
         version: 10.1.1(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
+        version: 10.0.0(patch_hash=9debcc76b157290c367b7b8401f0b0b49e9d76c4e98d3cf6c2a227ac482201de)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -116,7 +116,7 @@ importers:
         version: 10.1.1(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
+        version: 10.0.0(patch_hash=9debcc76b157290c367b7b8401f0b0b49e9d76c4e98d3cf6c2a227ac482201de)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -146,7 +146,7 @@ importers:
         version: 10.1.1(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
+        version: 10.0.0(patch_hash=9debcc76b157290c367b7b8401f0b0b49e9d76c4e98d3cf6c2a227ac482201de)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -198,6 +198,12 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.6.0
         version: 2.6.0
+      '@stryker-mutator/core':
+        specifier: 10.1.1
+        version: 10.1.1(@types/node@26.6.11)
+      '@stryker-mutator/vitest-runner':
+        specifier: 10.0.0
+        version: 10.0.0(patch_hash=9debcc76b157290c367b7b8401f0b0b49e9d76c4e98d3cf6c2a227ac482201de)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -248,7 +254,7 @@ importers:
         version: 10.1.1(@types/node@26.6.11)
       '@stryker-mutator/vitest-runner':
         specifier: 10.0.0
-        version: 10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
+        version: 10.0.0(patch_hash=9debcc76b157290c367b7b8401f0b0b49e9d76c4e98d3cf6c2a227ac482201de)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11
@@ -3985,7 +3991,7 @@ snapshots:
 
   '@stryker-mutator/util@10.1.1': {}
 
-  '@stryker-mutator/vitest-runner@10.0.0(patch_hash=10f8494cf65ab9a83f58402a0bc08169fa7da1054da158af8af078c338ddf3c2)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)':
+  '@stryker-mutator/vitest-runner@10.0.0(patch_hash=9debcc76b157290c367b7b8401f0b0b49e9d76c4e98d3cf6c2a227ac482201de)(@stryker-mutator/core@10.1.1(@types/node@26.6.11))(vitest@5.1.2)':
     dependencies:
       '@stryker-mutator/api': 10.0.0
       '@stryker-mutator/core': 10.1.1(@types/node@26.6.11)
