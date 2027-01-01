@@ -102,4 +102,4 @@ pnpm --filter @mcpose/hold scorecard --name some-proxy --out some-proxy.json \
 
 A proxy that is started like this has no way to approve, so it fails the cases that need an approval.
 To give it one, write a `Subject` with `approvals` in [`subjects.ts`](../subjects.ts).
-For `mcpose-hold` that part stands in for the approval endpoint, and the cases do not change when the endpoint takes its place.
+For `mcpose-hold` a named approver answers over the approval endpoint with a token, and the same user with the local command.

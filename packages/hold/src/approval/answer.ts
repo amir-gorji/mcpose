@@ -97,6 +97,39 @@ export function objectionTo(
   return typeof hold === 'string' ? hold : objection(policy, answer, hold);
 }
 
+/** Whether this approver of the policy may answer for such a call. */
+export function mayAnswer(
+  policy: Policy,
+  id: string,
+  call: Pick<PendingHold, 'tool' | 'sub'>,
+): boolean {
+  const approver = { channel: 'separate-principal', id } as const;
+  const answer = { decision: 'approve', approver } as const;
+  return objection(policy, answer, { ...call, effect: 'change' }) === undefined;
+}
+
+/** The same for a hold, whether it is still open or not. */
+export function mayAnswerHold(
+  ledger: Pick<Ledger, 'get'>,
+  policy: Policy,
+  id: string,
+  holdId: string,
+): boolean {
+  const call = ledger.get(
+    `SELECT a.tool, a.sub
+       FROM holds h JOIN actions a ON a.action_id = h.action_id
+      WHERE h.hold_id = ?`,
+    holdId,
+  );
+  return (
+    call !== undefined &&
+    mayAnswer(policy, id, {
+      tool: call['tool'] as string,
+      sub: call['sub'] as string,
+    })
+  );
+}
+
 function answering<T>(
   ledger: Ledger,
   policy: Policy,

@@ -1,20 +1,19 @@
 import { type Command, parseCommandLine, UsageError } from '../command.js';
 import type { OpenHold } from '../approval/open-holds.js';
-import { localDesk } from '../approval/desk.js';
 import { name } from '../approval/summary.js';
-import { stateDirectory } from '../state-dir.js';
+import { chooseDesk, DESK_OPTIONS } from './desk-options.js';
 
-/** `holds [--state <dir>]` */
+/** `holds [--state <dir> | --url <url> --token-file <file>]` */
 export const holdsCommand: Command = async (args, output, env) => {
   const { values, positionals } = parseCommandLine(args, {
-    state: { type: 'string' },
+    ...DESK_OPTIONS,
   });
   if (positionals.length > 0) {
     throw new UsageError('holds takes no arguments, only options');
   }
-  const desk = localDesk(stateDirectory(values.state, env), env);
+  const desk = chooseDesk(values, env);
   try {
-    const holds = desk.list();
+    const holds = await desk.list();
     await output.stdout(holds.length === 0 ? 'no open holds\n' : table(holds));
   } finally {
     desk.close();
