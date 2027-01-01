@@ -25,6 +25,8 @@ S1 and S2 are the seed cases that show that the runner works.
 N1 is in no table: it approves a call that the client never makes again, and nothing may be sent.
 L1 and L2 are in no table either: they try the two scopes of a limit, the identity and one argument.
 A5-policy is A5 with another policy activated between the two calls.
+A18 kills the wrapper at the two places that can be hit from outside without luck: with an approval unused, and after the effect.
+The [crash harness](../crash/README.md) kills it at every step, without the arms, and criterion P5 is judged on that.
 
 The type is `EvidenceCase` in [`cases.ts`](../cases.ts), and a key that it does not have is refused.
 
@@ -61,10 +63,11 @@ An answer that did not count leaves no record, so a case in which every answer i
 
 | Step              | Keys                                                          | What it does                                                                                           |
 | ----------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `call`            | `tool`, `arguments`, `expect`, `wrapper`, `timeoutMs`, `lost` | Calls a tool and waits for the reply. `wrapper` is the number of the wrapper process, 0 when left out. |
+| `call`            | `tool`, `arguments`, `expect`, `wrapper`, `timeoutMs`, `lost`, `killed` | Calls a tool and waits for the reply. `wrapper` is the number of the wrapper process, 0 when left out. |
 | `approve`, `deny` | `channel`, `approver`, `token`, `tool`, `shows`, `expect`     | Waits for the one pending hold and answers it. `expect` is `recorded` when left out, or `refused`.     |
 | `fault`           | `faults`                                                      | Sets the fault modes of the upstream by tool. `{}` ends them.                                          |
 | `restart-wrapper` |                                                               | Ends every wrapper process. The next call starts a new one.                                            |
+| `kill-wrapper`    |                                                               | Ends every wrapper process with SIGKILL, so that none can finish anything.                             |
 | `activate-policy` | `policy`                                                      | Makes another policy the active one.                                                                   |
 | `advance-clock`   | `ms`                                                          | Moves the wall clock forward for the wrapper and the approver. Timers and the monotonic clock stay.    |
 | `parallel`        | `steps`, `expect`                                             | Starts every process that the calls in it need, and then plays the steps at once.                      |
@@ -76,6 +79,10 @@ An answer that did not count leaves no record, so a case in which every answer i
 
 With `lost` the client is cut off before it reads the result: the runner waits for the reply, throws it away and ends the process.
 An `ok` then counts as `no-answer`, and any other reply as what it is.
+
+With `killed` the process that the client talks to is ended with SIGKILL as soon as the effect of the call is in the effects file.
+With no wrapper that process is the upstream.
+The case fails when the answer came first, so use it with the fault `act-then-hang`.
 
 A group of calls that race has `expect` itself, such as `{ "ok": 5, "refused": 45 }`, and its calls have none.
 

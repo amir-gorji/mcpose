@@ -69,6 +69,12 @@ export interface CallStep {
    * `no-answer`. Its next call starts another process.
    */
   readonly lost?: true;
+  /**
+   * The process that the client talks to is killed with SIGKILL as soon as the
+   * call had its effect, and before any answer. With no wrapper that process is
+   * the upstream. The next call starts another one.
+   */
+  readonly killed?: true;
 }
 
 /** How many calls of a group must get each reply. */
@@ -98,6 +104,8 @@ export type Step =
       readonly faults: Readonly<Record<string, string>>;
     }
   | { readonly step: 'restart-wrapper' }
+  /** The same with SIGKILL, so no process can finish anything. */
+  | { readonly step: 'kill-wrapper' }
   | { readonly step: 'activate-policy'; readonly policy: CasePolicy }
   | { readonly step: 'advance-clock'; readonly ms: number }
   | {
@@ -293,10 +301,16 @@ function checkSteps(
           here,
           call,
           ['step', 'tool', 'arguments', ...(totals ? [] : ['expect'])],
-          ['wrapper', 'timeoutMs', 'lost'],
+          ['wrapper', 'timeoutMs', 'lost', 'killed'],
         );
         if (!totals) oneOf(here, call.expect, REPLIES);
         oneOf(here, call.lost, [undefined, true]);
+        oneOf(here, call.killed, [undefined, true]);
+        if (call.killed && (call.lost || totals)) {
+          throw new Error(
+            `${here}: a killed call is neither lost nor in a race`,
+          );
+        }
         whole(here, call.wrapper ?? 0);
         whole(here, call.timeoutMs ?? 0);
         break;
@@ -331,6 +345,7 @@ function checkSteps(
         keys(here, step, ['step', 'faults']);
         break;
       case 'restart-wrapper':
+      case 'kill-wrapper':
         keys(here, step, ['step']);
         break;
       case 'activate-policy':

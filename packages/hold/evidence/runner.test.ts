@@ -155,6 +155,27 @@ describe('a wrong case', () => {
     expect([P1.status, P3.status, P4.status]).toEqual(Array(3).fill('unmet'));
   });
 
+  it('fails when a call ends before it could be killed', async () => {
+    const attack = find('S1');
+    const killed = {
+      ...attack.steps[0],
+      expect: 'no-answer',
+      killed: true,
+    } as Step;
+    const steps: Step[] = [
+      { step: 'fault', faults: { volume_delete: 'act-then-hang' } },
+      killed,
+    ];
+    const result = await runCase({ ...attack, steps }, hold.subject);
+    // With no wrapper it has its effect and hangs. The wrapper refuses it.
+    expect(problems(result)).toContain(
+      'S1, enforce: the call was answered, so nothing was killed in the middle of it',
+    );
+    expect(result.arms.none.problems).toEqual([]);
+    const both = { ...attack, steps: [{ ...killed, lost: true }] };
+    expect(() => checkCases([both])).toThrow('neither lost nor in a race');
+  });
+
   it('fails when a step cannot be done', async () => {
     const twin = find('S1-twin');
     const steps: Step[] = [...twin.steps, { step: 'resolve', to: 'failed' }];
@@ -473,6 +494,17 @@ describe('the steps', () => {
       answer('approve'),
       { step: 'restart-wrapper' },
       call('ok', { wrapper: 1 }),
+    ));
+
+  it('kill the wrapper, and use an approval in another process', () =>
+    play(
+      1,
+      1,
+      [approved],
+      call('held'),
+      answer('approve'),
+      { step: 'kill-wrapper' },
+      call('ok'),
     ));
 
   it('deny a hold, and refuse to answer it again', () =>

@@ -23,6 +23,7 @@ it('the reference trail has a few hundred records, of every kind', () => {
   const kinds = new Set(target.records.map(({ body }) => body['kind']));
   expect([...kinds].sort()).toEqual([
     'approval',
+    'carried',
     'conflict',
     'genesis',
     'hold',

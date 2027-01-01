@@ -1,5 +1,5 @@
-// One trail with records of every kind, written by the ledger itself, and what
-// export and verify of the command say about it or about a changed copy.
+// One trail with records of every kind, written by the ledger itself as the
+// successor of another one, and what export and verify of the command say about it or about a changed copy.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,8 +87,35 @@ export class Reference {
       keys: this.#keys,
       now: () => (now += 1_000),
       reserveBytes: 0,
+      // As after a rotation, with one call in doubt that came along.
+      previous: {
+        ledger: '5'.repeat(32),
+        seq: 41,
+        h: digest('d'),
+        operator: 'os:dana',
+        reason: 'disk error',
+        limits: 'exhausted',
+        complete: true,
+        carried: 1,
+        repeats: 'ask',
+      },
     });
     try {
+      ledger.transaction((tx) =>
+        tx.append({
+          kind: 'carried',
+          mode: 'enforce',
+          actionId: 'a-0-carried',
+          identity: { iss: 'local', sub: 'ops-agent' },
+          upstream: 'infra',
+          tool: 'volume_delete',
+          effect: 'change',
+          policyDigest: digest('b'),
+          definitionDigest: digest('c'),
+          since: '2027-01-18T09:00:00.000Z',
+          detail: 'timeout',
+        }),
+      );
       for (let cycle = 1; cycle <= CYCLES; cycle++) {
         writeCycle(ledger, cycle);
         if (cycle === OLDER) this.older = await this.#export('older');

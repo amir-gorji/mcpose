@@ -1,6 +1,6 @@
 # @mcpose/hold: design of the first release
 
-Status: accepted for the first release, not built yet.
+Status: built, and released as 0.x, which is experimental.
 Package: `@mcpose/hold`, version 0.x, experimental, beside the published 3.x packages.
 Tagline: Ask first. Prove it after.
 
@@ -888,6 +888,8 @@ The hooks sit around the ledger and the upstream that the engine is given, so th
 Fault points: before the hold is written, after it, before commit, during commit, after commit and before sending, after the request is written and before the answer, after the answer and before the outcome is written, after the outcome and before the reply, and during approval.
 It also kills the upstream before and after its answer, and the wrapper after random delays.
 At each point the harness sends `SIGKILL`, restarts the wrapper, lets deadlines pass, and then checks the effects file and the trail.
+The harness has no arm without a wrapper, so A18 is also a case with three arms.
+That case kills the wrapper at two places that can be hit from outside: with an approval unused, and after the effect.
 
 ### Tamper matrix
 
