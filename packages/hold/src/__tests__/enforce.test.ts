@@ -493,10 +493,12 @@ describe('what is sent', () => {
           // As they come from the wire.
           const given = JSON.parse(JSON.stringify(args)) as object;
           let sent: unknown;
-          await engine.call(call('remove', given), (options) => {
+          const reply = await engine.call(call('remove', given), (options) => {
             sent = options.arguments;
             return Promise.resolve(ok);
           });
+          // It failed once with no known cause, and then the reply says why.
+          expect(sent, JSON.stringify(reply)).toBeDefined();
           const { body } = ledger.get(
             `SELECT body FROM payloads WHERE part = 'arguments'
               ORDER BY rowid DESC LIMIT 1`,

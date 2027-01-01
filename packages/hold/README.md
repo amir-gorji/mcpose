@@ -507,7 +507,8 @@ Reach it from elsewhere through an SSH tunnel, a VPN or a reverse proxy that ter
 Nothing above helps when the agent runs as the user that owns the state directory: it can read the keys, change the policy, and write an approval into the ledger itself.
 The same is true of a token file that the agent's user can read, for example because the agent runs in Dana's own session.
 A real boundary needs separate operating-system users.
-No automated test runs this recipe, so check each step on your machine, above all that the agent's user cannot read the state directory.
+[A script](https://github.com/amir-gorji/mcpose/blob/main/packages/hold/evidence/separate-user/run.sh) runs this recipe in a Debian container, and tries 14 ways around it as the agent's user.
+CI does not run it, and your machine is not that container, so check each step there, above all that the agent's user cannot read the state directory.
 
 1. Create a user for the wrapper, here `holduser`, and a state directory that only it can enter.
 

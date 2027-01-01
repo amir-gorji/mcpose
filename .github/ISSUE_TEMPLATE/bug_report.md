@@ -16,6 +16,8 @@ A one or two sentence description of the problem.
 - [ ] `@mcpose/testing`
 - [ ] `@mcpose/policy`
 - [ ] `@mcpose/consent`
+- [ ] `@mcpose/dlp`
+- [ ] `@mcpose/hold`
 - [ ] `@mcpose/otel`
 - [ ] `@mcpose/store-redis`
 - [ ] `@mcpose/store-postgres`
