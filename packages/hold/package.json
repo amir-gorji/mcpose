@@ -47,6 +47,7 @@
     "ts:ci": "tsc --noEmit",
     "test": "node ./scripts/test.mjs",
     "scorecard": "node --experimental-strip-types --disable-warning=ExperimentalWarning ./evidence/run.ts",
+    "mutation": "stryker run",
     "crash": "node --experimental-strip-types --disable-warning=ExperimentalWarning ./evidence/crash/run.ts",
     "prepublishOnly": "pnpm run ts:ci && pnpm run test && pnpm run build"
   },
@@ -62,6 +63,8 @@
     "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@modelcontextprotocol/server": "2.6.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.0.0",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "5.1.2",
     "fast-check": "4.11.0",

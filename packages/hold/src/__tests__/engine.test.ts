@@ -266,6 +266,86 @@ describe('the end of a call', () => {
   });
 });
 
+describe('the record of a read', () => {
+  it.each<[Observation, string]>([
+    [ok, 'ok'],
+    [{ seen: 'result', result: { content: [], isError: true } }, 'error'],
+    [{ seen: 'error', error: { code: -32603, message: 'boom' } }, 'error'],
+    [{ seen: 'timeout' }, 'no-answer'],
+    [{ seen: 'cancelled' }, 'no-answer'],
+    [{ seen: 'unreadable' }, 'no-answer'],
+  ])('says for %j: %s', async (seen, result) => {
+    const send = vi.fn<Send>(({ cancellable, isLate }) => {
+      expect(cancellable).toBe(true);
+      expect(isLate()).toBe(false);
+      return Promise.resolve(seen);
+    });
+    await newEngine().call(propose('look'), send);
+    expect(send).toHaveBeenCalledOnce();
+    const [record, ...more] = bodies('read');
+    expect(more).toEqual([]);
+    expect(record).toMatchObject({ result });
+    expect('resultCommitment' in record!).toBe(seen.seen === 'result');
+  });
+});
+
+it.each([
+  ['remove', 'outcome'],
+  ['look', 'read'],
+])('commits to the result of %s and keeps it', async (tool, kind) => {
+  await newEngine().call(propose(tool), seeing(ok));
+  expect(bodies(kind)).toEqual([
+    expect.objectContaining({
+      resultCommitment: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
+    }),
+  ]);
+  const { body } = ledger.get(
+    "SELECT body FROM payloads WHERE part = 'result'",
+  )!;
+  expect(JSON.parse(body as string)).toEqual((ok as { result: object }).result);
+});
+
+it('sends no arguments when the client gave none', async () => {
+  const send = seeing(ok);
+  await newEngine().call({ tool: 'remove', arguments: undefined }, send);
+  expect(send.mock.calls[0]![0].arguments).toBeUndefined();
+  await newEngine().call(propose('remove', {}), send);
+  expect(send.mock.calls[1]![0].arguments).toEqual({});
+});
+
+describe('a call that cannot be recorded', () => {
+  let deep: unknown = 1;
+  for (let i = 0; i < 1_001; i++) deep = [deep];
+
+  it.each<[string, Proposal]>([
+    ['its name is too long', propose('x'.repeat(257))],
+    ['its arguments are too deep', propose('remove', { deep })],
+  ])('is not sent: %s', async (_, proposal) => {
+    const send = seeing(ok);
+    const reply = await newEngine().call(proposal, send);
+    expect(JSON.stringify(reply)).toContain('This call was not sent');
+    expect(send).not.toHaveBeenCalled();
+    expect(bodies('intent')).toEqual([]);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('is none with the longest name', async () => {
+    const send = seeing(ok);
+    await newEngine().call(propose('x'.repeat(256)), send);
+    expect(send).toHaveBeenCalledOnce();
+  });
+});
+
+it('sends a second identical call in observe mode', async () => {
+  const engine = newEngine();
+  const never = new Promise<Observation>(() => {});
+  void engine.call(propose('remove', { id: 'a' }), () => never);
+  const send = seeing(ok);
+  await engine.call(propose('remove', { id: 'a' }), send);
+  expect(send).toHaveBeenCalledOnce();
+  expect(bodies('refusal')).toEqual([]);
+});
+
 it.each(['remove', 'look'])(
   'passes on a result of %s that is nested too deeply to be stored',
   async (tool) => {

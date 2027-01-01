@@ -128,6 +128,9 @@ describe('a total', () => {
     expect(reply).toContain('(rule limits.spend). It has not run.');
     expect(reply).toContain('waiting does not help');
     expect(reply).not.toContain('Capacity returns');
+    expect(setup().bodies('refusal')).toEqual([
+      expect.objectContaining({ ruleId: 'limits.spend', reason: 'limit' }),
+    ]);
   });
 
   it('is one for all processes and all tools that share the limit', async () => {

@@ -258,13 +258,14 @@ describe('an answer after another process settled the call', () => {
     });
   });
 
-  it.each<[string, Observation]>([
-    ['failed', rejected],
-    ['unknown', { seen: 'timeout' }],
-  ])('leaves it to a person when it is %s', async (observed, observation) => {
+  it.each<[string, Observation, string]>([
+    ['failed', rejected, 'rejected'],
+    ['unknown', { seen: 'timeout' }, 'timeout'],
+  ])('leaves it to a person when it is %s', async (...given) => {
+    const [observed, observation, detail] = given;
     const { owner, rest } = await late(observation);
     expect(rest).toEqual([
-      expect.objectContaining({ kind: 'late-answer', observed }),
+      expect.objectContaining({ kind: 'late-answer', observed, detail }),
     ]);
     expect((await report(owner)).unresolved).toHaveLength(1);
   });
@@ -299,6 +300,7 @@ describe('an answer after another process settled the call', () => {
     [success, 'succeeded'],
     [rejected, 'failed'],
     [{ seen: 'timeout' }, 'failed'],
+    [{ seen: 'timeout' }, 'succeeded'],
   ])('is no conflict when %j meets %s', async (observation, resolution) => {
     const { owner, rest } = await late(observation, resolution);
     expect(rest.map(({ kind }) => kind)).toEqual(['late-answer']);

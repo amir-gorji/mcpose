@@ -37,6 +37,8 @@ coverage/
 
 # StrykerJS sandbox and incremental report
 .stryker-tmp/
+# Left behind by a test runner that Stryker had to kill after a timeout
+stryker-setup-*.js
 
 # OS files
 .DS_Store
