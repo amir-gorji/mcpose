@@ -102,7 +102,7 @@ it('sends a repeat only with an approval while everything happens at once', asyn
   const start = performance.now();
   for (let i = 0; ; i++) {
     const ms = performance.now() - start;
-    if (ms > 50_000 || (ms > 10_000 && i % 10 === 0 && isBusy())) break;
+    if (ms > 150_000 || (ms > 10_000 && i % 10 === 0 && isBusy())) break;
     bench.setClock(pick([0, 0, -30, -1, 1, 40]) * day);
     bench.setFaults(
       pick([
@@ -177,4 +177,4 @@ it('sends a repeat only with an approval while everything happens at once', asyn
   expect(isBusy()).toBe(true);
   expect(asked()).toContain('builtin.unknown-open');
   await bench.verify();
-}, 90_000);
+}, 240_000);

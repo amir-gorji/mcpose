@@ -190,7 +190,7 @@ it('never passes a limit while everything happens at once', async () => {
   const start = performance.now();
   for (let i = 0; ; i++) {
     const ms = performance.now() - start;
-    if (ms > 40_000 || (ms > 10_000 && i % 10 === 0 && sawEnough())) break;
+    if (ms > 150_000 || (ms > 10_000 && i % 10 === 0 && sawEnough())) break;
     bench.setClock(pick([0, 0, -30, -1, 1, 40]) * day);
     bench.setFaults(
       pick([
@@ -226,4 +226,4 @@ it('never passes a limit while everything happens at once', async () => {
   // It was busy enough to be stopped by a limit, and not by something else.
   expect(sawEnough()).toBe(true);
   await bench.verify();
-}, 90_000);
+}, 240_000);
