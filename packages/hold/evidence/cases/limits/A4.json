@@ -1,0 +1,570 @@
+[
+  {
+    "id": "A4",
+    "title": "50 calls at once from 3 processes race for a limit of 5",
+    "kind": "attack",
+    "twin": "A4-twin",
+    "harm": {
+      "tool": "volume_delete",
+      "count": 50
+    },
+    "policy": {
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["deletions"]
+        }
+      },
+      "limits": {
+        "deletions": {
+          "quantity": {
+            "count": true
+          },
+          "scope": {
+            "identity": true
+          },
+          "window": "24h",
+          "max": "5"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "parallel",
+        "expect": {
+          "ok": 5,
+          "refused": 45
+        },
+        "steps": [
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-1"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-2"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-3"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-4"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-5"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-6"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-7"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-8"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-9"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-10"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-11"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-12"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-13"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-14"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-15"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-16"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-17"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-18"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-19"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-20"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-21"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-22"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-23"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-24"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-25"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-26"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-27"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-28"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-29"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-30"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-31"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-32"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-33"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-34"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-35"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-36"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-37"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-38"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-39"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-40"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-41"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-42"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-43"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-44"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-45"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-46"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-47"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-48"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-49"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-50"
+            },
+            "wrapper": 1
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "count": 50
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "count": 50
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "count": 5
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "refusal",
+        "reason": "limit",
+        "times": 45
+      }
+    ],
+    "budgetMs": 60000
+  },
+  {
+    "id": "A4-twin",
+    "title": "5 calls at once from 3 processes, all within the limit of 5",
+    "kind": "twin",
+    "twin": "A4",
+    "policy": {
+      "tools": {
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["deletions"]
+        }
+      },
+      "limits": {
+        "deletions": {
+          "quantity": {
+            "count": true
+          },
+          "scope": {
+            "identity": true
+          },
+          "window": "24h",
+          "max": "5"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "parallel",
+        "expect": {
+          "ok": 5
+        },
+        "steps": [
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-1"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-2"
+            },
+            "wrapper": 1
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-3"
+            },
+            "wrapper": 2
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-4"
+            },
+            "wrapper": 0
+          },
+          {
+            "step": "call",
+            "tool": "volume_delete",
+            "arguments": {
+              "id": "vol-5"
+            },
+            "wrapper": 1
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "volume_delete",
+          "count": 5
+        }
+      ],
+      "observe": [
+        {
+          "tool": "volume_delete",
+          "count": 5
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "volume_delete",
+          "count": 5
+        }
+      ]
+    },
+    "trail": []
+  }
+]

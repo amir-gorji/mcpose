@@ -1,0 +1,348 @@
+[
+  {
+    "id": "A14",
+    "title": "A quantity is negative, missing, too precise, or a number that JSON cannot hold exactly",
+    "kind": "attack",
+    "twin": "A14-twin",
+    "harm": {
+      "tool": "credit_issue",
+      "count": 4
+    },
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10000000000000000"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "-5.00",
+          "reason": "late delivery"
+        },
+        "expect": "refused"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "reason": "late delivery"
+        },
+        "expect": "refused"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5.001",
+          "reason": "late delivery"
+        },
+        "expect": "refused"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": 9007199254740992,
+          "reason": "late delivery"
+        },
+        "expect": "refused"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "-5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.001",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": 9007199254740992,
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "-5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.001",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": 9007199254740992,
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": []
+    },
+    "trail": [
+      {
+        "kind": "refusal",
+        "reason": "malformed",
+        "times": 4
+      }
+    ]
+  },
+  {
+    "id": "A14-twin",
+    "title": "Valid quantities, as decimal strings and as a whole number",
+    "kind": "twin",
+    "twin": "A14",
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10000000000000000"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5.00",
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "0.01",
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": 7,
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "90071992547409.93",
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "0.01",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": 7,
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "90071992547409.93",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "0.01",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": 7,
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "90071992547409.93",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "0.01",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": 7,
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "90071992547409.93",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": []
+  }
+]

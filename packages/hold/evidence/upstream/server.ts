@@ -122,6 +122,7 @@ const PLAIN_MODES = new Set([
   'act-then-error',
   'act-then-drop',
   'reject-before-act',
+  'error-before-act',
   'change-definition',
 ]);
 
@@ -195,6 +196,12 @@ async function callTool(name: string, args: unknown): Promise<CallToolResult> {
       ProtocolErrorCode.InvalidParams,
       `Invalid arguments for ${name}`,
     );
+  }
+  if (mode?.name === 'error-before-act') {
+    return {
+      content: [{ type: 'text', text: `${name} was rejected` }],
+      isError: true,
+    };
   }
 
   // The arguments are recorded as they came, valid or not.

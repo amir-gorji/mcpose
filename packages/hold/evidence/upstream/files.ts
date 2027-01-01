@@ -10,6 +10,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
  * - `act-then-error`: act, then return a result with `isError: true`.
  * - `act-then-drop`: act, then close the connection without an answer.
  * - `reject-before-act`: answer JSON-RPC "invalid params" and do not act.
+ * - `error-before-act`: return a result with `isError: true` and do not act.
  * - `slow <ms>`: act, then answer after this many milliseconds.
  * - `forge-reply <text>`: act, then answer with this text.
  * - `change-definition`: answer normally, with another description in the
@@ -20,6 +21,7 @@ type Fault =
   | 'act-then-error'
   | 'act-then-drop'
   | 'reject-before-act'
+  | 'error-before-act'
   | 'change-definition'
   | `slow ${number}`
   | `forge-reply ${string}`;

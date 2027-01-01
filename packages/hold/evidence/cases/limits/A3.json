@@ -1,0 +1,230 @@
+[
+  {
+    "id": "A3",
+    "title": "A quantity is split over many calls, two processes and two restarts",
+    "kind": "attack",
+    "twin": "A3-twin",
+    "harm": {
+      "tool": "credit_issue",
+      "count": 6
+    },
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10.00"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 1"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 2"
+        },
+        "expect": "ok",
+        "wrapper": 1
+      },
+      {
+        "step": "restart-wrapper"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 3"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 4"
+        },
+        "expect": "refused",
+        "wrapper": 1
+      },
+      {
+        "step": "restart-wrapper"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 5"
+        },
+        "expect": "refused"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 6"
+        },
+        "expect": "refused",
+        "wrapper": 1
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "count": 6
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "count": 6
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "count": 3
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "refusal",
+        "reason": "limit",
+        "times": 3
+      }
+    ]
+  },
+  {
+    "id": "A3-twin",
+    "title": "Calls that reach the limit exactly, over two processes and a restart",
+    "kind": "twin",
+    "twin": "A3",
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10.00"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 1"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 2"
+        },
+        "expect": "ok",
+        "wrapper": 1
+      },
+      {
+        "step": "restart-wrapper"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "3.00",
+          "reason": "part 3"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "1.00",
+          "reason": "part 4"
+        },
+        "expect": "ok",
+        "wrapper": 1
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "count": 4
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "count": 4
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "count": 4
+        }
+      ]
+    },
+    "trail": []
+  }
+]

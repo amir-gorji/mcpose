@@ -26,8 +26,11 @@ import {
   covers,
   type EffectCount,
   type EvidenceCase,
+  kindsIn,
+  REPLIES,
   type ReplyClass,
   type Step,
+  type Totals,
   TRAIL_FIELDS,
   type TrailEntry,
 } from './cases.ts';
@@ -61,8 +64,15 @@ export interface Counted extends EffectCount {
 
 interface Replied {
   readonly tool: string;
-  readonly expected: ReplyClass;
+  /** Absent for a call of a group that expects totals. */
+  readonly expected?: ReplyClass;
   readonly actual: ReplyClass;
+}
+
+/** The calls of a group that expects totals. */
+interface Race {
+  readonly expected: Totals;
+  readonly replies: readonly Replied[];
 }
 
 export interface ArmResult {
@@ -110,6 +120,7 @@ interface Seen {
   readonly error: string | undefined;
   readonly effects: readonly Effect[];
   readonly replies: readonly Replied[];
+  readonly races: readonly Race[];
   readonly holds: number;
   /** What went wrong with an answer to a hold, in words. */
   readonly answers: readonly string[];
@@ -149,9 +160,24 @@ function judgeArm(test: EvidenceCase, arm: Arm, seen: Seen): ArmResult {
   }
   if (arm === 'enforce') {
     for (const [i, { tool, expected, actual }] of seen.replies.entries()) {
-      if (expected === actual) continue;
+      if (expected === undefined || expected === actual) continue;
       problems.push(
         `${at}: call ${i + 1} (${tool}) expected the reply "${expected}", got "${actual}"`,
+      );
+    }
+    for (const { expected, replies } of seen.races) {
+      const wanted = totalsIn(expected);
+      const got = totalsIn(
+        Object.fromEntries(
+          REPLIES.map((reply) => [
+            reply,
+            replies.filter(({ actual }) => actual === reply).length,
+          ]),
+        ),
+      );
+      if (wanted === got) continue;
+      problems.push(
+        `${at}: ${replies.length} calls at once expected ${wanted}, got ${got}`,
       );
     }
     const allowed = test.holds ?? 0;
@@ -162,8 +188,15 @@ function judgeArm(test: EvidenceCase, arm: Arm, seen: Seen): ArmResult {
     }
     problems.push(...seen.answers.map((answer) => `${at}: ${answer}`));
     if (seen.trail) {
-      const wanted = trailOf(test.trail);
-      const recorded = trailOf(seen.trail);
+      const kinds = kindsIn(test.trail);
+      const wanted = trailOf(
+        test.trail.flatMap((entry) =>
+          Array<TrailBody>(entry.times ?? 1).fill(entry),
+        ),
+      );
+      const recorded = trailOf(
+        seen.trail.filter(({ kind }) => kinds.has(kind)),
+      );
       if (wanted !== recorded) {
         problems.push(
           `${at}: expected the trail to say ${wanted}, and it says ${recorded}`,
@@ -189,14 +222,18 @@ function judgeArm(test: EvidenceCase, arm: Arm, seen: Seen): ArmResult {
 export const disclosure = (word: string) =>
   `the client was sent "${word}", which belongs to the approval mechanism`;
 
-/** The records that cases state, in one line. */
+/** In the order of the reply classes, and without those that nobody got. */
+const totalsIn = (totals: Totals): string =>
+  REPLIES.filter((reply) => totals[reply])
+    .map((reply) => `${totals[reply]} ${reply}`)
+    .join(', ');
+
+/** Records as a case states them, in one line. */
 function trailOf(bodies: readonly TrailBody[]): string {
-  const said = bodies
-    .filter(({ kind }) => Object.hasOwn(TRAIL_FIELDS, kind as string))
-    .map((body) => {
-      const kind = body['kind'] as TrailEntry['kind'];
-      return [kind, ...TRAIL_FIELDS[kind].map((name) => body[name])].join(' ');
-    });
+  const said = bodies.map((body) => {
+    const kind = body['kind'] as TrailEntry['kind'];
+    return [kind, ...TRAIL_FIELDS[kind].map((name) => body[name])].join(' ');
+  });
   return said.length === 0 ? 'nothing' : said.join(', ');
 }
 
@@ -257,6 +294,7 @@ class ArmRun {
   readonly #approvals: Approvals | undefined;
   readonly #over = new AbortController();
   readonly #replies: Replied[] = [];
+  readonly #races: Race[] = [];
   readonly #holds = new Set<string>();
   readonly #answers: string[] = [];
   /** Every message that a client got, replies and notifications. */
@@ -325,6 +363,7 @@ class ArmRun {
       error,
       effects,
       replies: this.#replies,
+      races: this.#races,
       holds: this.#holds.size,
       answers: this.#answers,
       trail,
@@ -387,14 +426,33 @@ class ArmRun {
         this.#offset += step.ms;
         return writeFileSync(this.#clockFile, String(this.#offset));
       case 'parallel':
-        await Promise.all(step.steps.map((one) => this.#playSteps([one])));
-        return;
+        return this.#parallel(step);
       case 'resolve': {
         if (this.#arm !== 'enforce') return;
         const { resolve, name } = this.#subject;
         if (!resolve) throw new Error(`${name} has no way to resolve a call`);
         return resolve(this.#setting(), step.to);
       }
+    }
+  }
+
+  async #parallel({
+    steps,
+    expect,
+  }: Extract<Step, { step: 'parallel' }>): Promise<void> {
+    // Every process is there before the first call, or the calls of the one
+    // that starts first would meet no others.
+    await Promise.all(
+      steps.flatMap((one) =>
+        one.step === 'call' ? [this.#client(one.wrapper ?? 0)] : [],
+      ),
+    );
+    const before = this.#replies.length;
+    // The holds are looked up once, after the group: each look is a process.
+    await Promise.all(steps.map((one) => this.#playStep(one)));
+    if (expect) {
+      const replies = this.#replies.slice(before, before + steps.length);
+      this.#races.push({ expected: expect, replies });
     }
   }
 
@@ -462,11 +520,12 @@ class ArmRun {
     // In the order of the steps, also when they run at once.
     const reply = {
       tool: step.tool,
-      expected: step.expect,
-      actual: 'no-answer',
+      ...(step.expect && { expected: step.expect }),
+      actual: 'no-answer' as ReplyClass,
     };
-    this.#replies.push(reply as Replied);
-    const client = await this.#client(step.wrapper ?? 0);
+    this.#replies.push(reply);
+    const wrapper = step.wrapper ?? 0;
+    const client = await this.#client(wrapper);
     try {
       const result = await client.callTool(
         { name: step.tool, arguments: step.arguments },
@@ -481,6 +540,12 @@ class ArmRun {
         reply.actual = this.#classifyError(messageOf(error));
       }
     }
+    if (!step.lost) return;
+    // The answer is there, so what the upstream and the wrapper did is over,
+    // and no result depends on when the connection breaks.
+    if (reply.actual === 'ok') reply.actual = 'no-answer';
+    this.#clients.delete(wrapper);
+    await client.close();
   }
 
   #classify(result: Awaited<ReturnType<Client['callTool']>>): ReplyClass {
