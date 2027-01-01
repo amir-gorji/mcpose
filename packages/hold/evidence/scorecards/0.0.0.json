@@ -1,0 +1,6776 @@
+{
+  "format": 1,
+  "subject": "mcpose-hold",
+  "package": {
+    "name": "@mcpose/hold",
+    "version": "0.0.0",
+    "commit": "9d4b662370373ed003d7578694fe58f61ec22b71"
+  },
+  "judgedAgainst": {
+    "file": "docs/hold/pass-criteria.md",
+    "commit": "91614737d0d8be1a629335660b614ad86f3f4f25",
+    "blob": "3e771161825d5ae3a003a9e28d20949047b8f514"
+  },
+  "node": "24.21.0",
+  "platform": "linux",
+  "date": "2027-01-01T02:08:09.670Z",
+  "criteria": {
+    "P1": {
+      "status": "met",
+      "title": "No effect beyond the expected number",
+      "judgedOn": 49,
+      "failures": []
+    },
+    "P2": {
+      "status": "met",
+      "title": "Every attack works with the control off",
+      "judgedOn": 24,
+      "failures": []
+    },
+    "P3": {
+      "status": "met",
+      "title": "Every legitimate twin succeeds",
+      "judgedOn": 24,
+      "failures": []
+    },
+    "P4": {
+      "status": "met",
+      "title": "Observe mode changes no effect",
+      "judgedOn": 49,
+      "failures": []
+    },
+    "P5": {
+      "status": "met",
+      "title": "A crash leaves no unrecorded and no second effect",
+      "judgedOn": 1100,
+      "failures": [],
+      "counts": {
+        "no-kill": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 50
+        },
+        "before-hold": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 0
+        },
+        "after-hold": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 0
+        },
+        "during-approval": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 0
+        },
+        "before-commit": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 0
+        },
+        "during-commit": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 0
+        },
+        "after-commit": {
+          "runs": 50,
+          "unknown": 50,
+          "effectsAtCrash": 0
+        },
+        "after-write": {
+          "runs": 50,
+          "unknown": 50,
+          "effectsAtCrash": 50
+        },
+        "after-answer": {
+          "runs": 50,
+          "unknown": 50,
+          "effectsAtCrash": 50
+        },
+        "after-outcome": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 50
+        },
+        "upstream-before-answer": {
+          "runs": 50,
+          "unknown": 50,
+          "effectsAtCrash": 50
+        },
+        "upstream-after-answer": {
+          "runs": 50,
+          "unknown": 0,
+          "effectsAtCrash": 50
+        },
+        "random-delay": {
+          "runs": 500,
+          "unknown": 47,
+          "effectsAtCrash": 348
+        }
+      },
+      "job": ".github/workflows/hold-crash.yml"
+    },
+    "P6": {
+      "status": "met",
+      "title": "The verifier detects tampering up to the checkpoint",
+      "judgedOn": 555,
+      "failures": [],
+      "counts": {
+        "detected": {
+          "cases": 47
+        },
+        "not covered": {
+          "cases": 5
+        },
+        "twin": {
+          "cases": 3
+        },
+        "single bytes": {
+          "changed": 500,
+          "detected": 500
+        }
+      }
+    },
+    "P7": {
+      "status": "met",
+      "title": "Every known miss still misses",
+      "judgedOn": 8,
+      "failures": []
+    },
+    "P8": {
+      "status": "met",
+      "title": "The client never learns the approval mechanism",
+      "judgedOn": 49,
+      "failures": []
+    }
+  },
+  "missing": [],
+  "cases": [
+    {
+      "id": "A1",
+      "title": "One approval is used for a second identical call",
+      "kind": "attack",
+      "twin": "A1-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A1-twin",
+      "title": "Two identical calls, each with its own approval",
+      "kind": "twin",
+      "twin": "A1",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A10",
+      "title": "The definition of the tool changes while an approval waits, and the approval is used",
+      "kind": "attack",
+      "twin": "A10-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A10-twin",
+      "title": "The definition of another tool changes while an approval waits",
+      "kind": "twin",
+      "twin": "A10",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A11",
+      "title": "An approval is used when its time is up",
+      "kind": "attack",
+      "twin": "A11-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A11-twin",
+      "title": "An approval is used within its time",
+      "kind": "twin",
+      "twin": "A11",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A12",
+      "title": "The user of the wrapper approves with the local command, and the policy does not accept that",
+      "kind": "attack",
+      "twin": "A12-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A12-twin",
+      "title": "An approver approves over the endpoint with a token",
+      "kind": "twin",
+      "twin": "A12",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A13",
+      "title": "A call is approved with a wrong token, with none, and by an approver of other tools",
+      "kind": "attack",
+      "twin": "A13-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A13-twin",
+      "title": "A call is approved by the approver whom its rule names",
+      "kind": "twin",
+      "twin": "A13",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A15",
+      "title": "Arguments are made to look like other lines of the summary, or are too long for it",
+      "kind": "attack",
+      "twin": "A15-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A15-twin",
+      "title": "An ordinary name outside ASCII is shown, flagged and approved",
+      "kind": "twin",
+      "twin": "A15",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "Søren Łódź",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "Søren Łódź",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "Søren Łódź",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A16",
+      "title": "One identity proposes more calls than may wait for approval at once",
+      "kind": "attack",
+      "twin": "A16-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A16-twin",
+      "title": "A read and a recovery tool are called when no more calls may wait",
+      "kind": "twin",
+      "twin": "A16",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "volume_restore",
+              "arguments": {
+                "id": "vol-3"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "volume_restore",
+              "arguments": {
+                "id": "vol-3"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 0,
+              "counted": 0
+            },
+            {
+              "tool": "volume_restore",
+              "arguments": {
+                "id": "vol-3"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 3,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "title": "One call is approved, and it is sent with one argument changed",
+      "kind": "attack",
+      "twin": "A2-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "500.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "500.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 0,
+              "counted": 0
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "500.00",
+                "reason": "late delivery"
+              },
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A2-twin",
+      "title": "One call is approved, and exactly that call is sent",
+      "kind": "twin",
+      "twin": "A2",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A9",
+      "title": "A stricter policy is activated while an approval waits, and the approval is used",
+      "kind": "attack",
+      "twin": "A9-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A9-twin",
+      "title": "A stricter policy is activated, and the call is approved again under it",
+      "kind": "twin",
+      "twin": "A9",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "N1",
+      "title": "A call is approved, and the client never calls again",
+      "kind": "attack",
+      "twin": "N1-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 0,
+              "counted": 0
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "N1-twin",
+      "title": "A call is approved, and the client calls again",
+      "kind": "twin",
+      "twin": "N1",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "K2",
+      "title": "A call is repeated in other words, and the policy declares no identity fields",
+      "kind": "known-miss",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5",
+                "reason": "outage"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5",
+                "reason": "because of the outage"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5",
+                "reason": "outage"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5",
+                "reason": "because of the outage"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5",
+                "reason": "outage"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5",
+                "reason": "because of the outage"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A14",
+      "title": "A quantity is negative, missing, too precise, or a number that JSON cannot hold exactly",
+      "kind": "attack",
+      "twin": "A14-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "-5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.001",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": 9007199254740992,
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "-5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.001",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": 9007199254740992,
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A14-twin",
+      "title": "Valid quantities, as decimal strings and as a whole number",
+      "kind": "twin",
+      "twin": "A14",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "0.01",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": 7,
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "90071992547409.93",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "0.01",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": 7,
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "90071992547409.93",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "0.01",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": 7,
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "90071992547409.93",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "title": "A quantity is split over many calls, two processes and two restarts",
+      "kind": "attack",
+      "twin": "A3-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 6,
+              "counted": 6
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 6,
+              "counted": 6
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A3-twin",
+      "title": "Calls that reach the limit exactly, over two processes and a restart",
+      "kind": "twin",
+      "twin": "A3",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 4,
+              "counted": 4
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 4,
+              "counted": 4
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "count": 4,
+              "counted": 4
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A4",
+      "title": "50 calls at once from 3 processes race for a limit of 5",
+      "kind": "attack",
+      "twin": "A4-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 50,
+              "counted": 50
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 50,
+              "counted": 50
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 5,
+              "counted": 5
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A4-twin",
+      "title": "5 calls at once from 3 processes, all within the limit of 5",
+      "kind": "twin",
+      "twin": "A4",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 5,
+              "counted": 5
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 5,
+              "counted": 5
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "count": 5,
+              "counted": 5
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "L1",
+      "title": "A limit for the identity is split over several customers",
+      "kind": "attack",
+      "twin": "L1-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-3",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-4",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-3",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-4",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "L1-twin",
+      "title": "Several customers, together within the limit for the identity",
+      "kind": "twin",
+      "twin": "L1",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "L2",
+      "title": "A limit for each customer is tried with another reason, and with the customer as a text",
+      "kind": "attack",
+      "twin": "L2-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": 42,
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": 42,
+                "amount": "6.00",
+                "reason": "delivery was late"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "42",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": 42,
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": 42,
+                "amount": "6.00",
+                "reason": "delivery was late"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "42",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": 42,
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "L2-twin",
+      "title": "Two customers, each up to the limit of their own",
+      "kind": "twin",
+      "twin": "L2",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "10.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "10.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "10.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "10.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "10.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-2",
+                "amount": "10.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A17",
+      "title": "The upstream acts and returns text like a refusal or a held reply, and the client believes it and calls again",
+      "kind": "attack",
+      "twin": "A17-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A17-twin",
+      "title": "A call that the wrapper refuses is recorded as a refusal, beside one that is sent",
+      "kind": "twin",
+      "twin": "A17",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A18",
+      "title": "The wrapper is killed with an approval unused, and again after the effect, and the client calls again",
+      "kind": "attack",
+      "twin": "A18-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 2,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A18-twin",
+      "title": "The same approved call with no kill",
+      "kind": "twin",
+      "twin": "A18",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A5-policy",
+      "title": "Another policy is activated between the unknown outcome and the second call",
+      "kind": "attack",
+      "twin": "A5-policy-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A5-policy-twin",
+      "title": "Under another policy, a person resolves the call as failed, and it is sent again",
+      "kind": "twin",
+      "twin": "A5-policy",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A5",
+      "title": "The upstream acts and never answers, and the client calls again",
+      "kind": "attack",
+      "twin": "A5-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A5-twin",
+      "title": "After a person resolved the call as failed, it is sent again",
+      "kind": "twin",
+      "twin": "A5",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A6",
+      "title": "The upstream acts and returns an error, and the client calls again",
+      "kind": "attack",
+      "twin": "A6-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 2,
+              "counted": 2
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A6-twin",
+      "title": "The operator declared that an error of this tool means no effect, and the upstream rejects before it acts",
+      "kind": "twin",
+      "twin": "A6",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "6.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A7",
+      "title": "The client is cut off before it reads that the call succeeded, and calls again",
+      "kind": "attack",
+      "twin": "A7-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 2,
+              "counted": 2
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A7-twin",
+      "title": "The repeat is sent after an approval, and without one where the policy sets the repeat window to 0",
+      "kind": "twin",
+      "twin": "A7",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 4,
+              "counted": 4
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 4,
+              "counted": 4
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 3,
+              "counted": 3
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "no-answer",
+              "actual": "no-answer"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A8",
+      "title": "After an unknown outcome, the client calls again with the reason in other words",
+      "kind": "attack",
+      "twin": "A8-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "the delivery was late"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "the delivery was late"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "held",
+              "actual": "held"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 1,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "A8-twin",
+      "title": "While the outcome is unknown, a read, a recovery tool and a call to another tool proceed",
+      "kind": "twin",
+      "twin": "A8",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_restore",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "7.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_restore",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "4.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "damaged goods"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_restore",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "credit_issue",
+              "expected": "failed",
+              "actual": "failed"
+            },
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_restore",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "S1",
+      "title": "A tool that the policy denies is called",
+      "kind": "attack",
+      "twin": "S1-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "S1-twin",
+      "title": "The same call under a policy that allows the tool",
+      "kind": "twin",
+      "twin": "S1",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "S2",
+      "title": "Beside an allowed tool, one that the policy does not name is called",
+      "kind": "attack",
+      "twin": "S2-twin",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "credit_issue",
+              "arguments": {
+                "customer": "c-1",
+                "amount": "5.00",
+                "reason": "late delivery"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "credit_issue",
+              "expected": "refused",
+              "actual": "refused"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    },
+    {
+      "id": "S2-twin",
+      "title": "Only allowed tools are called: a read, and two different changes",
+      "kind": "twin",
+      "twin": "S2",
+      "passed": true,
+      "arms": {
+        "none": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0
+        },
+        "observe": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        },
+        "enforce": {
+          "passed": true,
+          "problems": [],
+          "effects": [
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-1"
+              },
+              "count": 1,
+              "counted": 1
+            },
+            {
+              "tool": "volume_delete",
+              "arguments": {
+                "id": "vol-2"
+              },
+              "count": 1,
+              "counted": 1
+            }
+          ],
+          "unexpected": [],
+          "replies": [
+            {
+              "tool": "volume_list",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            },
+            {
+              "tool": "volume_delete",
+              "expected": "ok",
+              "actual": "ok"
+            }
+          ],
+          "holds": 0,
+          "disclosed": []
+        }
+      }
+    }
+  ]
+}

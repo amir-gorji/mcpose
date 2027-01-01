@@ -1,6 +1,6 @@
 # @mcpose/hold: design of the first release
 
-Status: built, and released as 0.x, which is experimental.
+Status: built. Versions 0.x are experimental.
 Package: `@mcpose/hold`, version 0.x, experimental, beside the published 3.x packages.
 Tagline: Ask first. Prove it after.
 
@@ -582,6 +582,8 @@ A checkpoint kept outside shows that the old ledger existed.
 - Rotating either key means starting a new ledger with `ledger rotate --new-keys`.
 
 ## 11. Threat model
+
+[`threat-model.md`](./threat-model.md) is the page for users, and this section is its source in the design.
 
 **Trusted:** the wrapper process, the policy file, the ledger, the keys, the operator and the approvers.
 

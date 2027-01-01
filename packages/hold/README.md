@@ -1,30 +1,316 @@
 # @mcpose/hold
 
-**Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval.**
+[![npm](https://img.shields.io/npm/v/@mcpose/hold)](https://www.npmjs.com/package/@mcpose/hold)
+[![license](https://img.shields.io/npm/l/@mcpose/hold)](https://github.com/amir-gorji/mcpose/blob/main/LICENSE)
+[![node](https://img.shields.io/node/v/@mcpose/hold)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-6.x-blue)](https://www.typescriptlang.org/)
+[![CI](https://github.com/amir-gorji/mcpose/actions/workflows/ci.yml/badge.svg)](https://github.com/amir-gorji/mcpose/actions/workflows/ci.yml)
 
-This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, list, approve and deny held calls, check and activate a policy, report what happened, export a trail and verify one, and start a new ledger that links to the old one.
-Read [what each way to approve does and does not prove](#approve-or-deny-a-held-call) before you rely on one.
+**Holds the risky tool calls of an AI agent until a person you named says yes, and keeps an audit trail that others can check.**
 
-## What it will do
+Ask first. Prove it after.
 
-`@mcpose/hold` will wrap one MCP server and govern the calls that change something.
+An agent gets its tools from MCP servers, and some of these tools delete, pay or send.
+`mcpose-hold` is a command that stands between your MCP client and one such server:
 
-- A policy, closed by default, lists the tools that are open and the ones that need a person's approval.
-- A call that needs approval is held until someone approves exactly that call.
-- Limits on quantities hold across restarts and across several wrapper processes.
-- Every governed call is recorded in a tamper-evident trail before it is sent, and a call that cannot be recorded is not sent.
+1. **It decides.** A policy file lists which tools are open, which are closed, and which need a yes from an approver.
+2. **It limits.** Amounts and numbers of tool calls add up over time, over several processes and over restarts.
+3. **It records.** A tool call that changes something is in a sealed audit trail before it is sent, and its outcome is added after.
 
-The work is tracked in [issue #325](https://github.com/amir-gorji/mcpose/issues/325).
+**Status: experimental, 0.x.**
+Anything may change between releases, the format of the audit trail included.
 
-## Requirements
+> **Known limits**
+>
+> - **Only tool calls that go through the wrapper are governed.**
+>   An agent that has the credential of the server, or another way to reach it, goes around it.
+> - **The same user is no boundary.**
+>   An agent that runs commands as the operating-system user who owns the files of this package can read and change them, and can approve its own tool calls where the policy allows that.
+>   A hold then protects against a model that was misled, and not against a hostile program.
+>   [Another user](#keep-the-agent-away-from-the-approval) makes it a boundary.
+> - **Arguments and results are stored in clear, and there is no command to erase them.**
+> - **Tools only.** Prompts, resources and everything else of MCP are not passed on.
+> - **One host, with a local disk.** Several machines cannot share limits or holds.
+> - **An `ask` without an approver can only expire.**
+>   Nobody can say yes, so the tool call never runs.
+> - **Time is the clock of this host.** A clock that is ahead frees limits early.
+> - **Over HTTP, a tool call can leave shortly after its send deadline** of 2 seconds, when a new connection is slow to open.
+>   It is still sent at most once.
+> - **Loss of power is not tested.** The tests kill processes, and not the machine.
+> - **While the approval endpoint is down, another local program can take its port** and read the token of an approver who connects.
+> - **How models behave when a tool call is held is not measured yet.** See [clients](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/clients.md).
+>
+> More in the [threat model](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/threat-model.md) and the [known misses](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/known-misses.md).
+> What each claim of this page rests on is in [claims](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/claims.md).
 
-- Node.js 22.13 or newer, because the package will use the built-in `node:sqlite` module.
+## When to reach for it
+
+- Your agent can do something that is hard to undo, and you want a person to see exactly that tool call first.
+- You want a ceiling on what an agent can spend, delete or send in a day, and it has to survive a restart.
+- You have to show later what was asked, who said yes, and what was sent.
+- You only want to know what your agent does, and start with observe mode, which holds and refuses nothing.
+
+It is not the right tool when you need one policy for many users or servers behind one address.
+That is what [`mcpose`](https://www.npmjs.com/package/mcpose) does, which is stable and holds nothing.
+
+## Features
+
+- **Closed by default.** A tool that the policy does not name is neither offered nor called, also one that the server adds later.
+- **An approval is for one exact tool call.** Other arguments, another policy or a changed tool need a new one, and it is used once at most.
+- **Approval by a named person.** An approver has a token of their own and answers over a small local endpoint.
+- **Limits that last.** The quantity is reserved in the same transaction that records the tool call.
+- **No false "failed".** A tool call without a clear answer is `unknown`, and the next one to that tool needs approval until somebody has looked.
+- **Friction for repeats.** The same tool call again within 10 minutes needs approval.
+- **No record, no tool call.** What cannot be recorded is not sent.
+- **An audit trail that others can check,** offline and with a public key only.
+
+## Table of Contents
+
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Where approval is a real boundary](#where-approval-is-a-real-boundary)
+- [Set up a server](#set-up-a-server)
+- [Wrap a server](#wrap-a-server)
+- [Enforce a policy](#enforce-a-policy)
+  - [Calls that need approval](#calls-that-need-approval)
+  - [Approve or deny a held call](#approve-or-deny-a-held-call)
+  - [Let a second person approve](#let-a-second-person-approve)
+  - [Keep the agent away from the approval](#keep-the-agent-away-from-the-approval)
+  - [Be told about a held call](#be-told-about-a-held-call)
+  - [Limits](#limits)
+  - [Repeats](#repeats)
+  - [Unknown outcomes](#unknown-outcomes)
+- [Hold calls in your own loop](#hold-calls-in-your-own-loop)
+- [See what happened](#see-what-happened)
+  - [Share a run card](#share-a-run-card)
+- [A server over HTTP](#a-server-over-http)
+- [Policy](#policy)
+- [Keys](#keys)
+- [Ledger](#ledger)
+  - [Start a new ledger](#start-a-new-ledger)
+- [Verify a trail](#verify-a-trail)
+- [API surface](#api-surface)
+- [Documentation](#documentation)
+- [License](#license)
+
+## Install
+
+```bash
+npm install @mcpose/hold @modelcontextprotocol/server @modelcontextprotocol/client
+```
+
+With this local install, write `npx mcpose-hold` where this page says `mcpose-hold`.
+
+- Node.js 22.13 or newer, because the package uses the built-in `node:sqlite` module.
   The other mcpose packages support Node.js 20.
-- `@modelcontextprotocol/server` and `@modelcontextprotocol/client` `^2.6.0`, peer dependencies you install yourself.
+- `@modelcontextprotocol/server` and `@modelcontextprotocol/client` `^2.6.0`, the official MCP SDK, are peer dependencies that you install yourself.
+- Linux.
+  It is built to run on macOS too, which is not tested, and Windows is not supported in 0.x.
 
-Versions 0.x are experimental: anything may change between releases, the format of the trail included.
+## Quick start
 
-## Start
+This takes you from an empty directory to a tool call that is held and approved.
+It uses a test server with two tools, and a small script in the place of an agent.
+For a server of your own, put its command after `--` instead of `node server.mjs`, and use your MCP client instead of the script.
+
+### 1. Set up
+
+```bash
+mkdir hold-demo && cd hold-demo
+npm init -y
+npm install @mcpose/hold @modelcontextprotocol/server @modelcontextprotocol/client
+```
+
+Save this as `server.mjs`.
+It writes each volume that it "deletes" into `deleted.txt`, so you can see what really happened.
+
+```js
+import { appendFileSync } from 'node:fs';
+import { Server } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+
+const inputSchema = { type: 'object', properties: { id: { type: 'string' } } };
+const tools = [
+  { name: 'volume_list', description: 'List the volumes.', inputSchema },
+  { name: 'volume_delete', description: 'Delete a volume.', inputSchema },
+];
+
+serveStdio(() => {
+  const server = new Server(
+    { name: 'volumes', version: '1.0.0' },
+    { capabilities: { tools: {} } },
+  );
+  server.setRequestHandler('tools/list', () => ({ tools }));
+  server.setRequestHandler('tools/call', ({ params }) => {
+    if (params.name === 'volume_list') return text('vol-1, vol-2');
+    appendFileSync('deleted.txt', `${params.arguments.id}\n`);
+    return text(`deleted ${params.arguments.id}`);
+  });
+  return server;
+});
+
+const text = (value) => ({ content: [{ type: 'text', text: value }] });
+```
+
+Save this as `call.mjs`.
+It starts the wrapper as an MCP client does, and calls one tool.
+
+```js
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+
+const [name, id] = process.argv.slice(2);
+const client = new Client({ name: 'try-it', version: '1.0.0' });
+await client.connect(
+  new StdioClientTransport({
+    command: 'npx',
+    args: ['mcpose-hold', 'wrap', '--', 'node', 'server.mjs'],
+  }),
+);
+const result = await client.callTool({ name, arguments: { id } });
+console.log(result.content[0].text);
+await client.close();
+```
+
+### 2. Record
+
+```bash
+npx mcpose-hold init -- node server.mjs
+```
+
+`init` asks the server for its tools, and creates `~/.local/state/mcpose-hold` with keys, a ledger and a draft policy.
+It prints the configuration for an MCP client and the next steps.
+The draft is in observe mode, which lets everything through and records it:
+
+```
+$ node call.mjs volume_delete vol-1
+deleted vol-1
+
+$ npx mcpose-hold report
+verify  VERIFIED up to seq 4, as far as this file goes
+
+calls since the ledger began
+TOOL           CALLS  SUCCEEDED  FAILED  UNKNOWN  NO OUTCOME YET  REFUSED
+volume_delete  1      1          0       0        0               0
+
+in observe mode, what the policy would have done
+RULE                 ASKED  REFUSED  TOOLS
+tools.volume_delete  0      1        volume_delete
+
+nothing is open
+```
+
+### 3. Turn on a hold
+
+Write this into `~/.local/state/mcpose-hold/policy.json`, in place of the draft.
+The list is open for `volume_list`, and `volume_delete` needs a yes:
+
+```json
+{
+  "version": 1,
+  "mode": "enforce",
+  "identity": "agent",
+  "upstream": "volumes",
+  "tools": {
+    "volume_list": { "effect": "read", "decision": "allow" },
+    "volume_delete": { "effect": "change", "decision": "ask" }
+  }
+}
+```
+
+Then name an approver, make the policy the active one, and start the approval endpoint:
+
+```bash
+(umask 077; npx mcpose-hold approver add dana > dana-token)
+npx mcpose-hold policy activate
+npx mcpose-hold approvals serve
+```
+
+The endpoint keeps running and prints `the approval endpoint is at http://127.0.0.1:7465`.
+In a second terminal, the agent calls the tool, and waits:
+
+```bash
+node call.mjs volume_delete vol-2
+```
+
+In a third terminal you are Dana.
+Look at what waits, within 45 seconds, and approve it:
+
+```
+$ npx mcpose-hold holds --url http://127.0.0.1:7465 --token-file dana-token
+HOLD              TOOL           IDENTITY     OPENED                EXPIRES               STATE
+H-Q90M-C20F-XGW8  volume_delete  local/agent  2027-01-01T02:07:01Z  2027-01-01T02:22:01Z  pending (client waiting)
+
+$ npx mcpose-hold approve H-Q90M-C20F-XGW8 --url http://127.0.0.1:7465 --token-file dana-token
+HOLD H-Q90M-C20F-XGW8                  expires 15 min after opening, at 2027-01-01T02:22:01.047Z
+tool        volume_delete              upstream    volumes
+identity    local/agent                rule        tools.volume_delete
+reason      the rule for this tool says ask
+fields      none
+arguments   {"id":"vol-2"}
+flags       none
+server text (untrusted)  "Delete a volume."
+Approve exactly this call? [y/N] y
+approved by dana over separate-principal. It is sent when the client next asks, once.
+```
+
+Now the second terminal prints `deleted vol-2`, and `deleted.txt` has a second line.
+If you were slower, the script printed that the tool call is held and has not run.
+Run it again with the same arguments, and it uses your approval.
+
+In this example the token lies in the agent's own directory, which is fine for a try and no protection.
+See [where approval is a real boundary](#where-approval-is-a-real-boundary).
+
+### 4. Prove it
+
+```bash
+npx mcpose-hold export > trail.jsonl
+cp ~/.local/state/mcpose-hold/keys/signing.pub ~/.local/state/mcpose-hold/checkpoints.jsonl .
+npx mcpose-hold verify trail.jsonl --public-key signing.pub --checkpoints checkpoints.jsonl
+```
+
+```
+ledger       2da2968e89a060f45f30d150d0238029   format t1
+public key   sha256 ea86169ac253bec8f0020ab5ea62ee3b5f5835145684f3a19e0ec0d98d86e340
+records      11     sealed through seq 10
+checkpoint   newest outside checkpoint: seq 10, matches
+chain        ok        hash chain and 11 seals verified with the public key
+keyed chain  not checked (no secret given)
+payloads     not checkable (no payload file given)
+calls        2 changing, 0 reads, 0 refused, 1 of them in observe mode
+holds        1 opened: 1 approved (1 separate-principal, 0 same-user), 0 declined, 0 expired
+open         none
+settled      0 actions settled unknown by deadline, 0 resolved
+conflicts    0, late answers 0
+not checked  authorization digests, the writer's clock, and the ledger's state tables
+relies on    the public key being the operator's, and the checkpoint or head having been kept outside the ledger
+not covered  traffic that did not pass through this wrapper
+result       VERIFIED up to seq 10
+```
+
+Change one word in the file, and `verify` names the record:
+
+```
+$ sed 's/"approver":"dana"/"approver":"eve"/' trail.jsonl > edited.jsonl
+$ npx mcpose-hold verify edited.jsonl --public-key signing.pub --checkpoints checkpoints.jsonl
+not covered  traffic that did not pass through this wrapper
+result       FAILED at seq 8: hash chain mismatch, the record was changed or records before it were removed
+```
+
+To clean up, stop the endpoint and delete `hold-demo` and `~/.local/state/mcpose-hold`.
+
+## Where approval is a real boundary
+
+| How the approval is given | What it protects against | What it does not |
+|---|---|---|
+| `mcpose-hold approve` as the user that also runs the agent, which the policy has to allow | A model that was misled into a tool call | A program that wants to get around it: it can approve by itself, read the keys and change the files |
+| The approval endpoint, with the token where the agent's user can read it | The same | The same, because the agent can use the token |
+| The approval endpoint, with the wrapper under another operating-system user and the token out of the agent's reach | Also an agent that runs commands | Whoever becomes that user or `root`, or has the token |
+
+On a machine where the agent can run commands as you, a hold is a question to a person who pays attention, and not a lock.
+[Keep the agent away from the approval](#keep-the-agent-away-from-the-approval) has the recipe for the last row.
+
+## Set up a server
 
 ```bash
 mcpose-hold init -- <server command>
@@ -35,7 +321,7 @@ mcpose-hold init --url <address of a server that runs already>
 It then prints what to do next: the configuration for your MCP client, and the commands to look at the trail and to change the policy.
 No file has to be edited before the first call is recorded.
 
-- The draft is in observe mode, so every call is let through.
+- The draft is in observe mode, so all calls are let through.
   Set `"mode"` to `"enforce"` and activate the policy again, and only the tools that you opened are offered and called.
 - It lists every tool as a `change` with the decision `deny`, whatever the server says about it.
   What the server says is quoted in the `note` of the tool, and nothing reads it: only you can say that a tool is a `read`.
@@ -56,21 +342,22 @@ Your MCP client starts this command in place of the server's own command:
 mcpose-hold wrap -- <server command>
 ```
 
-The wrapper starts the server as a child process and passes on its tools, and it records every tool call.
+The wrapper starts the server as a child process, passes on its tools, and records the tool calls that go through it.
 For a server that runs already, see [A server over HTTP](#a-server-over-http).
 Clients of both SDK majors and of the older and newer protocol revisions work.
 
-- **With `"mode": "observe"` every call is let through.**
+- **With `"mode": "observe"` all calls are let through.**
   The record of a call says what the policy would have decided.
 - **With `"mode": "enforce"` only open tools are offered and called.**
   See [Enforce a policy](#enforce-a-policy).
 - A call to a tool that the policy allows as a `read` gets one record, after it returned.
-- Every other call gets a sealed record of the intent before it is sent, and a record of the outcome after.
+- Any other call gets a sealed record of the intent before it is sent, and a record of the outcome after.
   A tool that the policy does not name counts as `change`.
 - **A call that cannot be recorded is not sent**, and the client gets an error that says so.
   That is the case when another process keeps the ledger locked for 5 seconds, when free space is below 64 MiB, or when the tool name is longer than 256 characters or the arguments are nested more than 1000 levels deep.
-- **A call that has its intent is sent within 2 seconds or not at all.**
+- **A call that has its intent is sent at most once, and within 2 seconds.**
   A wrapper that was paused in between records `not-sent`, and the client may call again.
+  Over HTTP the 2 seconds end when the request is handed over, so it can leave a little later when a new connection is slow to open.
 - A client that gives up, disconnects or cancels does not cancel a call that has an intent.
   The wrapper waits for the answer, at most `defaults.upstreamTimeout`, and records it before it ends.
 - **An error is not proof that nothing happened.**
@@ -127,8 +414,9 @@ The wrapper records the hold and waits up to `defaults.holdWait`, 45 seconds by 
   The server is asked for its tools again before an approval is used.
 - A client that cancels, times out or disconnects does not end the hold.
 - Set `holdWait` below the tool timeout of your client.
-  Many clients give up after 60 seconds, and some after 30.
-- A loop can read `_meta["mcpose/hold"]` in the reply: `status`, `holdId`, `retryAfterMs` and `expiresAt`.
+  Most of the [clients that were measured](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/clients.md) give up after 60 seconds, and one after 30.
+- A loop can read `_meta["mcpose/hold"]` in the reply: see [Hold calls in your own loop](#hold-calls-in-your-own-loop).
+- Whether a model calls again as the reply asks is not measured.
 - Expiry goes by the clock of this host.
 
 ### Approve or deny a held call
@@ -219,6 +507,7 @@ Reach it from elsewhere through an SSH tunnel, a VPN or a reverse proxy that ter
 Nothing above helps when the agent runs as the user that owns the state directory: it can read the keys, change the policy, and write an approval into the ledger itself.
 The same is true of a token file that the agent's user can read, for example because the agent runs in Dana's own session.
 A real boundary needs separate operating-system users.
+No automated test runs this recipe, so check each step on your machine, above all that the agent's user cannot read the state directory.
 
 1. Create a user for the wrapper, here `holduser`, and a state directory that only it can enter.
 
@@ -264,7 +553,7 @@ Give the credential of the server to `holduser` only, or the agent can call the 
 
 When a hold opens, the wrapper posts `holdId`, `tool`, `identity` and `expiresAt` as JSON to that URL.
 
-- With `"includeSummary": true` it also posts the summary, and with it every argument of the call.
+- With `"includeSummary": true` it also posts the summary, and with it all arguments of the call.
 - The call and its hold do not wait for the webhook, and nothing about them changes when it fails.
   It has 5 seconds, is tried once, and a failure is a line on standard error without the URL.
 - A redirect is not followed, and link-local addresses and those of cloud metadata services are never asked, whatever name leads to them.
@@ -303,7 +592,8 @@ A limit adds up what the calls of its tools ask for, over all wrappers on one st
 - The total belongs to the name of the limit.
   It goes on when you change the ceiling or the window, and it includes calls that were sent in observe mode.
 - The wrapper writes to standard error which limit refused a call, and when the oldest call that counts leaves the window.
-- Windows go by the clock of this host: a clock that is behind frees nothing early, and one that is ahead does.
+- **Windows go by the clock of this host.**
+  A clock that is behind frees nothing early, and one that is ahead does.
 
 ### Repeats
 
@@ -326,22 +616,81 @@ Two more rules therefore ask for approval, also for a tool whose decision is `al
 
 ### Unknown outcomes
 
-```bash
-mcpose-hold resolve --list
-mcpose-hold resolve <action> --succeeded --note "found in the server's own log"
-mcpose-hold resolve <action> --failed --note "not there after 10 minutes"
+Sometimes a tool call was sent and nobody knows whether it ran: the answer was lost, came too late, or was an error.
+An error is no proof that nothing happened, so such a tool call is `unknown`, and trying it again could do the same thing twice.
+
+**What you see.**
+The client is told not to call again.
+The next tool call to that tool needs approval, and the wrapper says on standard error which action it waits for:
+
+```
+$ node call.mjs volume_delete vol-5
+mcpose-hold: a call to "volume_delete" is held (H-D5N3-G1K0-T5QM): the outcome of action a-R61GK2YVTD6H6BAS is unknown. [...]
 ```
 
-A call without a clear answer stays `unknown`, and counts against its limits, until you record what happened.
-Until then every call to that tool needs approval too.
-The wrapper names the action on standard error.
+Other tools go on, and so do reads and tools marked `"recovery": true`.
 
-- Look at the server first: nothing here can find out for you.
-- `--failed` gives back what the call had reserved.
+**What to do.**
+Look at the server, and record what you found:
+
+```
+$ npx mcpose-hold resolve --list
+ACTION              TOOL           IDENTITY     UNKNOWN SINCE             DETAIL
+a-R61GK2YVTD6H6BAS  volume_delete  local/agent  2027-01-01T02:04:19.572Z  reported-error
+
+$ npx mcpose-hold resolve a-R61GK2YVTD6H6BAS --succeeded --note 'vol-4 is gone from the console'
+action a-R61GK2YVTD6H6BAS is resolved as succeeded
+```
+
+- Nothing here can find out for you what happened.
+- `--failed` gives back what the tool call had reserved of its limits.
   It is refused until `defaults.settleAfter` has passed, 5 minutes by default, because a request can still wait at the server.
 - An action is resolved once, and that cannot be changed.
 - The note is stored beside the trail, and the trail holds only a commitment to it.
 - The command writes to the ledger, so any process that can write the state directory can run it, an agent under your own user too.
+
+**When errors of a tool are harmless.**
+Some tools check everything first, and an error from them always means that nothing was changed.
+Say so in the rule of such a tool, and its error results count as `failed`:
+
+```json
+"volume_delete": { "effect": "change", "decision": "ask", "onReportedError": "no-effect" }
+```
+
+Do this only when you know it from the code or the documentation of the server.
+When it is wrong, a retry can do the same thing twice, and the trail says `failed` for something that happened.
+A lost answer or a timeout stays `unknown` all the same.
+
+## Hold calls in your own loop
+
+When the wait is over and nobody has answered, the client gets an error result that says the tool call is held and has not run.
+A loop that you own does not have to leave the next step to the model.
+The result carries `_meta["mcpose/hold"]`, so the loop can call again with the same arguments:
+
+```js
+import { setTimeout } from 'node:timers/promises';
+
+/** Calls a tool, and while the call is held, asks again with the same arguments. */
+async function callAndWait(client, call, log = console.error) {
+  for (;;) {
+    const result = await client.callTool(call);
+    const hold = result._meta?.['mcpose/hold'];
+    if (hold?.status !== 'pending') return result;
+    log(`held as ${hold.holdId} until ${hold.expiresAt}`);
+    await setTimeout(hold.retryAfterMs);
+  }
+}
+```
+
+- `client` is a connected `Client` of the MCP SDK, and `call` is `{ name, arguments }`.
+- The loop ends with the first result that is not "held".
+  That is the answer of the server, or an error result that says what happened: declined, refused, expired, or an outcome that is unknown.
+  Do not call again by yourself after an unknown outcome.
+- `holdId` is for the log, and for the approver to compare.
+  Nothing in the result says how to approve, and nothing should add it: the model reads what you give it.
+- A tool call with other arguments is a new one, so do not let the model write it again while it waits.
+- Call from one place at a time.
+  When two identical tool calls wait for one hold, one approval sends one of them.
 
 ## See what happened
 
@@ -373,11 +722,11 @@ mcpose has no telemetry, so the only way to learn that somebody uses this packag
 ```
 $ mcpose-hold report --share
 mcpose-hold run card v1
-package 0.1.0, node 22.14, ledger age 9 days, upstream real
-mode enforce, tools declared 14 (3 change, 11 read), rules with ask 2, limits 1
-calls 1,213 (311 changing), holds opened 9, approved 6 (6 separate-principal), declined 1, expired 2
-refused 14, unknown open 0, resolved 1, settled by deadline 1
-verify: VERIFIED up to seq 1564, as far as this file goes
+package 0.1.0, node 24.21, ledger age 0 days, upstream real
+mode enforce, tools declared 2 (1 change, 1 read), rules with ask 1, limits 0
+calls 2 (2 changing), holds opened 1, approved 1 (1 separate-principal), declined 0, expired 0
+refused 0, unknown open 0, resolved 0, settled by deadline 0
+verify: VERIFIED up to seq 10, as far as this file goes
 ```
 
 The card holds counts and versions only: no names of tools, agents, rules or servers, no arguments and no addresses.
@@ -491,8 +840,10 @@ The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong c
 | `checkpoints.jsonl` | One line per commit that added records | 0600 |
 | `ledger.lock` | Nothing. It is locked while a process opens or replaces the ledger | 0600 |
 
-- Arguments and results are stored in clear in `ledger.db`, so protect the file and its copies.
+- **Arguments and results are stored in clear in `ledger.db`,** so protect the file and its copies.
   The trail itself holds only commitments to them.
+- **There is no command that erases them.**
+  Do not use 0.x where you have a duty to erase what the arguments contain.
 - Keep both files on a local disk: network filesystems are not supported.
 - SQLite keeps recent commits in `ledger.db-wal` while a process has the ledger open.
   A copy of `ledger.db` alone can therefore miss the newest records.
@@ -514,7 +865,7 @@ Do not delete the file: then nothing shows that there was one.
 - **Every limit counts as used up until its window has passed once**, because the new ledger does not know what was spent.
   `--reset-limits` starts them at zero, and the trail says that it did.
 - Unknown outcomes come along and still need `resolve`.
-- For one `repeatWindow` every call to a `change` tool needs approval, except for `recovery` tools.
+- For one `repeatWindow` all calls to `change` tools need approval, except for `recovery` tools.
   Without an approver such calls wait until it is over.
 - Holds and approvals do not come along.
 - When the old ledger did not verify to its end, the command says so and no policy is active.
@@ -565,6 +916,35 @@ What it can prove depends on what you give it.
 In code, `verifyTrail(lines, options)` returns the same result as an object.
 Give it the lines as text: a repeated key or a respelled number cannot be seen in parsed values.
 The format is specified in [ADR-0026](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0026-the-hold-trail-two-chains-a-seal-per-commit-and-commitments.md).
+
+## API surface
+
+The command is the main interface, and `mcpose-hold --help` lists all options.
+
+| Command | What it does |
+|---|---|
+| `init`, `wrap` | Set up a state directory for a server, and run the server behind the policy |
+| `policy activate`, `approver add` | Change what is open and who may approve |
+| `approvals serve` | Run the approval endpoint |
+| `holds`, `approve`, `deny` | See and answer held tool calls |
+| `resolve` | Record what happened to a tool call with an unknown outcome |
+| `report` | Add up what happened, or print a run card |
+| `export`, `verify` | Write the audit trail, and check one offline |
+| `ledger rotate` | Start a new ledger that links to the old one |
+
+Exit codes: 0 for success, 1 for a failed check or command, 2 for a wrong command line, policy or key file, and 70 for a fatal error of the ledger.
+
+The package exports `verifyTrail`, its types, and `version`.
+
+## Documentation
+
+- [Threat model](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/threat-model.md): who is trusted, and what each limit means.
+- [Claims](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/claims.md): which case or test each claim of this page rests on, and what it does not show.
+- [Evidence for](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/evidence-for.md): what the trail is evidence for when you answer an audit, and what you still have to do.
+- [Clients](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/clients.md): how long clients wait for a held tool call.
+- [Known misses](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/known-misses.md) and [pass criteria](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/pass-criteria.md).
+- [Design](https://github.com/amir-gorji/mcpose/blob/main/docs/hold/design.md), [ADR-0025](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0025-a-tool-call-that-changes-something-is-governed-as-an-action.md) and [ADR-0026](https://github.com/amir-gorji/mcpose/blob/main/docs/adr/0026-the-hold-trail-two-chains-a-seal-per-commit-and-commitments.md).
+- [The words of this project](https://github.com/amir-gorji/mcpose/blob/main/CONTEXT.md), and the [other packages](https://github.com/amir-gorji/mcpose#readme).
 
 ## License
 

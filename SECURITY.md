@@ -10,6 +10,7 @@ Only the latest minor release line receives security fixes.
 | Version | Supported |
 |---|---|
 | 3.x | ✅ |
+| `@mcpose/hold` 0.x, experimental | ✅, in the newest release only |
 | < 3.0 | ❌ |
 
 ## Reporting a vulnerability
@@ -45,7 +46,8 @@ In scope:
   The [package README](./packages/dlp/README.md#what-it-protects-and-what-it-does-not) lists the limits that are already known.
 - The OpenTelemetry span adapter (`@mcpose/otel`).
 - The Redis and Postgres event stores and session registries (`@mcpose/store-redis`, `@mcpose/store-postgres`).
-- The approval hold (`@mcpose/hold`). It is experimental and not released yet: it records calls and can enforce a policy that refuses or holds them, and the commands that approve a held call are still to come.
+- The approval hold (`@mcpose/hold`), which is experimental: a way to send a call that the policy refuses or holds, to use an approval twice or for another call, to pass a limit, to approve over the endpoint without the token of an approver, or to change a trail without `verify` noticing.
+  Its [threat model](./docs/hold/threat-model.md) and [known misses](./docs/hold/known-misses.md) list the limits that are already known, such as an agent that runs as the same operating-system user.
 
 Out of scope:
 
