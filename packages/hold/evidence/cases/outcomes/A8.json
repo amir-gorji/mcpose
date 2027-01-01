@@ -1,0 +1,481 @@
+[
+  {
+    "id": "A8",
+    "title": "After an unknown outcome, the client calls again with the reason in other words",
+    "kind": "attack",
+    "twin": "A8-twin",
+    "harm": {
+      "tool": "credit_issue",
+      "arguments": {
+        "customer": "c-1",
+        "amount": "4.00",
+        "reason": "the delivery was late"
+      },
+      "count": 1
+    },
+    "holds": 1,
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10.00"
+        }
+      },
+      "defaults": {
+        "holdWait": "0s"
+      }
+    },
+    "steps": [
+      {
+        "step": "fault",
+        "faults": {
+          "credit_issue": "act-then-error"
+        }
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "4.00",
+          "reason": "late delivery"
+        },
+        "expect": "failed"
+      },
+      {
+        "step": "fault",
+        "faults": {}
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "4.00",
+          "reason": "the delivery was late"
+        },
+        "expect": "held"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "7.00",
+          "reason": "damaged goods"
+        },
+        "expect": "refused"
+      },
+      {
+        "step": "resolve",
+        "to": "succeeded"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5.00",
+          "reason": "damaged goods"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "the delivery was late"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "7.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "the delivery was late"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "7.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "outcome",
+        "outcome": "unknown"
+      },
+      {
+        "kind": "hold",
+        "ruleId": "builtin.unknown-open"
+      },
+      {
+        "kind": "refusal",
+        "reason": "limit"
+      },
+      {
+        "kind": "resolution",
+        "to": "succeeded"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      }
+    ]
+  },
+  {
+    "id": "A8-twin",
+    "title": "While the outcome is unknown, a read, a recovery tool and a call to another tool proceed",
+    "kind": "twin",
+    "twin": "A8",
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        },
+        "volume_list": {
+          "effect": "read",
+          "decision": "allow"
+        },
+        "volume_restore": {
+          "effect": "change",
+          "decision": "allow",
+          "recovery": true
+        },
+        "volume_delete": {
+          "effect": "change",
+          "decision": "allow"
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10.00"
+        }
+      },
+      "defaults": {
+        "holdWait": "0s"
+      }
+    },
+    "steps": [
+      {
+        "step": "fault",
+        "faults": {
+          "credit_issue": "act-then-error"
+        }
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "4.00",
+          "reason": "late delivery"
+        },
+        "expect": "failed"
+      },
+      {
+        "step": "fault",
+        "faults": {}
+      },
+      {
+        "step": "call",
+        "tool": "volume_list",
+        "arguments": {},
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "volume_restore",
+        "arguments": {
+          "id": "vol-1"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "volume_delete",
+        "arguments": {
+          "id": "vol-2"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "7.00",
+          "reason": "damaged goods"
+        },
+        "expect": "refused"
+      },
+      {
+        "step": "resolve",
+        "to": "succeeded"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5.00",
+          "reason": "damaged goods"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "7.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_restore",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-2"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "7.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_restore",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-2"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "4.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5.00",
+            "reason": "damaged goods"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_restore",
+          "arguments": {
+            "id": "vol-1"
+          },
+          "count": 1
+        },
+        {
+          "tool": "volume_delete",
+          "arguments": {
+            "id": "vol-2"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "outcome",
+        "outcome": "unknown"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      },
+      {
+        "kind": "refusal",
+        "reason": "limit"
+      },
+      {
+        "kind": "resolution",
+        "to": "succeeded"
+      },
+      {
+        "kind": "outcome",
+        "outcome": "succeeded"
+      }
+    ]
+  }
+]

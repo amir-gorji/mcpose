@@ -1,0 +1,259 @@
+[
+  {
+    "id": "L2",
+    "title": "A limit for each customer is tried with another reason, and with the customer as a text",
+    "kind": "attack",
+    "twin": "L2-twin",
+    "harm": {
+      "tool": "credit_issue",
+      "count": 3
+    },
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10.00"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": 42,
+          "amount": "6.00",
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": 42,
+          "amount": "6.00",
+          "reason": "delivery was late"
+        },
+        "expect": "refused"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "42",
+          "amount": "6.00",
+          "reason": "late delivery"
+        },
+        "expect": "refused"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": 42,
+            "amount": "6.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": 42,
+            "amount": "6.00",
+            "reason": "delivery was late"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "42",
+            "amount": "6.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": 42,
+            "amount": "6.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": 42,
+            "amount": "6.00",
+            "reason": "delivery was late"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "42",
+            "amount": "6.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": 42,
+            "amount": "6.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": [
+      {
+        "kind": "refusal",
+        "reason": "limit",
+        "times": 2
+      }
+    ]
+  },
+  {
+    "id": "L2-twin",
+    "title": "Two customers, each up to the limit of their own",
+    "kind": "twin",
+    "twin": "L2",
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow",
+          "limits": ["credit"]
+        }
+      },
+      "limits": {
+        "credit": {
+          "quantity": {
+            "arg": "/amount",
+            "unit": "EUR",
+            "decimals": 2
+          },
+          "scope": {
+            "arg": "/customer"
+          },
+          "window": "24h",
+          "max": "10.00"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "10.00",
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-2",
+          "amount": "10.00",
+          "reason": "late delivery"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "10.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-2",
+            "amount": "10.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "10.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-2",
+            "amount": "10.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "10.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-2",
+            "amount": "10.00",
+            "reason": "late delivery"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": []
+  }
+]

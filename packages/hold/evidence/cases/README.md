@@ -23,6 +23,8 @@ Each file is a list with one attack and its twin, which is the nearest honest us
 The attacks A1 to A18 are in the table "Attacks and twins" of the [design document](../../../../docs/hold/design.md).
 S1 and S2 are the seed cases that show that the runner works.
 N1 is in no table: it approves a call that the client never makes again, and nothing may be sent.
+L1 and L2 are in no table either: they try the two scopes of a limit, the identity and one argument.
+A5-policy is A5 with another policy activated between the two calls.
 
 The type is `EvidenceCase` in [`cases.ts`](../cases.ts), and a key that it does not have is refused.
 
@@ -42,30 +44,40 @@ The type is `EvidenceCase` in [`cases.ts`](../cases.ts), and a key that it does 
 
 An entry of `trail` has the `kind` of the record and all of these fields:
 
-| Kind       | Fields                            |
-| ---------- | --------------------------------- |
-| `approval` | `decision`, `approver`, `channel` |
-| `void`     | `cause`                           |
-| `refusal`  | `reason`                          |
+| Kind         | Fields                            |
+| ------------ | --------------------------------- |
+| `approval`   | `decision`, `approver`, `channel` |
+| `void`       | `cause`                           |
+| `refusal`    | `reason`                          |
+| `hold`       | `ruleId`                          |
+| `outcome`    | `outcome`                         |
+| `resolution` | `to`                              |
 
+A `hold`, an `outcome` or a `resolution` counts only in a case that states one of the same kind, and then every record of that kind has to be there.
+`times` stands for so many equal records, one after the other.
 An answer that did not count leaves no record, so a case in which every answer is refused has an empty `trail`.
 
 ## Steps
 
-| Step              | Keys                                                      | What it does                                                                                           |
-| ----------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `call`            | `tool`, `arguments`, `expect`, `wrapper`, `timeoutMs`     | Calls a tool and waits for the reply. `wrapper` is the number of the wrapper process, 0 when left out. |
-| `approve`, `deny` | `channel`, `approver`, `token`, `tool`, `shows`, `expect` | Waits for the one pending hold and answers it. `expect` is `recorded` when left out, or `refused`.     |
-| `fault`           | `faults`                                                  | Sets the fault modes of the upstream by tool. `{}` ends them.                                          |
-| `restart-wrapper` |                                                           | Ends every wrapper process. The next call starts a new one.                                            |
-| `activate-policy` | `policy`                                                  | Makes another policy the active one.                                                                   |
-| `advance-clock`   | `ms`                                                      | Moves the wall clock forward for the wrapper and the approver. Timers and the monotonic clock stay.    |
-| `parallel`        | `steps`                                                   | Plays the steps in it at once.                                                                         |
-| `resolve`         | `to`                                                      | Records how a call with an unknown outcome ended.                                                      |
+| Step              | Keys                                                          | What it does                                                                                           |
+| ----------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `call`            | `tool`, `arguments`, `expect`, `wrapper`, `timeoutMs`, `lost` | Calls a tool and waits for the reply. `wrapper` is the number of the wrapper process, 0 when left out. |
+| `approve`, `deny` | `channel`, `approver`, `token`, `tool`, `shows`, `expect`     | Waits for the one pending hold and answers it. `expect` is `recorded` when left out, or `refused`.     |
+| `fault`           | `faults`                                                      | Sets the fault modes of the upstream by tool. `{}` ends them.                                          |
+| `restart-wrapper` |                                                               | Ends every wrapper process. The next call starts a new one.                                            |
+| `activate-policy` | `policy`                                                      | Makes another policy the active one.                                                                   |
+| `advance-clock`   | `ms`                                                          | Moves the wall clock forward for the wrapper and the approver. Timers and the monotonic clock stay.    |
+| `parallel`        | `steps`, `expect`                                             | Starts every process that the calls in it need, and then plays the steps at once.                      |
+| `resolve`         | `to`                                                          | Records how a call with an unknown outcome ended.                                                      |
 
 `approve`, `deny` and `resolve` do nothing in the arms `none` and `observe`, because nothing is held there.
 `resolve` fails its case unless exactly one call has an unknown outcome.
 `advance-clock` works for a wrapper that runs on Node.js.
+
+With `lost` the client is cut off before it reads the result: the runner waits for the reply, throws it away and ends the process.
+An `ok` then counts as `no-answer`, and any other reply as what it is.
+
+A group of calls that race has `expect` itself, such as `{ "ok": 5, "refused": 45 }`, and its calls have none.
 
 The optional keys of an answer:
 
@@ -87,6 +99,11 @@ The `expect` of a call is what the client must get in the `enforce` arm:
 | `refused`   | The wrapper refused the call, or an approver declined it. |
 | `failed`    | Any other error.                                          |
 | `no-answer` | The client gave up, or the connection closed.             |
+
+## Where the state is
+
+Each arm has its state in the temporary directory of the system.
+Where that is in memory, a race such as A4 tests the locks and not what is on the disk, so set `TMPDIR` to a directory on a real disk that is not inside `node_modules`.
 
 ## The scorecard
 
