@@ -11,6 +11,7 @@ import { assertActive } from '../policy/activate.js';
 import { loadPolicy } from '../policy/load.js';
 import { defaultsOf, parseDuration } from '../policy/schema.js';
 import { stateDirectory } from '../state-dir.js';
+import { table } from '../table.js';
 import { printable } from '../verify.js';
 
 /** `resolve <action> (--succeeded | --failed) --note <text>`, or `--list` */
@@ -87,7 +88,7 @@ function settleAfter(ledger: Ledger, stateDir: string): number {
 
 function tableOf(unknowns: readonly OpenUnknown[]): string {
   if (unknowns.length === 0) return 'no call has an unknown outcome\n';
-  const rows = [
+  return table([
     ['ACTION', 'TOOL', 'IDENTITY', 'UNKNOWN SINCE', 'DETAIL'],
     ...unknowns.map(({ actionId, tool, identity, since, detail }) => [
       actionId,
@@ -96,12 +97,5 @@ function tableOf(unknowns: readonly OpenUnknown[]): string {
       new Date(since).toISOString(),
       detail,
     ]),
-  ];
-  const widths = rows[0]!.map((_, column) =>
-    Math.max(...rows.map((row) => row[column]!.length)),
-  );
-  return rows
-    .map((row) => row.map((cell, i) => cell.padEnd(widths[i]!)).join('  '))
-    .map((line) => `${line.trimEnd()}\n`)
-    .join('');
+  ]);
 }

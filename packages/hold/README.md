@@ -2,7 +2,7 @@
 
 **Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval.**
 
-This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, list, approve and deny held calls, check and activate a policy, export a trail and verify one.
+This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, list, approve and deny held calls, check and activate a policy, report what happened, export a trail and verify one.
 Read [what each way to approve does and does not prove](#approve-or-deny-a-held-call) before you rely on one.
 
 ## What it will do
@@ -342,6 +342,47 @@ The wrapper names the action on standard error.
 - An action is resolved once, and that cannot be changed.
 - The note is stored beside the trail, and the trail holds only a commitment to it.
 - The command writes to the ledger, so any process that can write the state directory can run it, an agent under your own user too.
+
+## See what happened
+
+```bash
+mcpose-hold report
+mcpose-hold report --since 24h
+mcpose-hold report --json
+```
+
+`report` checks the trail and then adds it up:
+
+- per tool, the calls, how they ended, the refusals, and the holds with what became of them;
+- in observe mode, how many calls each rule would have asked about or refused;
+- per limit, how much of the ceiling the busiest scopes have used, each shown by a tag that does not tell whom it is for;
+- what is open, with the next step for each: unknown outcomes, pending holds, and limits that are 80% used or more.
+
+Some details:
+
+- `--since` counts the calls that began in that time, and what became of them later.
+  Limits and open items are always those of this moment.
+- A trail that does not verify gets no counts, and the exit code is 1.
+- Limits are left out while `policy.json` is not the active policy.
+- Like `resolve --list`, it first records the calls and holds whose time is up.
+
+### Share a run card
+
+mcpose has no telemetry, so the only way to learn that somebody uses this package is that they say so.
+
+```
+$ mcpose-hold report --share
+mcpose-hold run card v1
+package 0.1.0, node 22.14, ledger age 9 days, upstream real
+mode enforce, tools declared 14 (3 change, 11 read), rules with ask 2, limits 1
+calls 1,213 (311 changing), holds opened 9, approved 6 (6 separate-principal), declined 1, expired 2
+refused 14, unknown open 0, resolved 1, settled by deadline 1
+verify: VERIFIED up to seq 1564, as far as this file goes
+```
+
+The card holds counts and versions only: no names of tools, agents, rules or servers, no arguments and no addresses.
+It is printed to your terminal and sent nowhere, and the command opens no network connection.
+`upstream demo` stands for the test server of this repository, and the card says so when any wrapper on the ledger ran in front of it.
 
 ## A server over HTTP
 

@@ -614,7 +614,7 @@ Honest limits, each stated in the documentation in these terms:
 | `approvals serve` | Run the approval endpoint |
 | `holds`, `approve <hold>`, `deny <hold>` | List and decide holds, locally or against the endpoint with `--url` and `--token-file` |
 | `resolve <action>` | Record the real outcome of an unknown call |
-| `report [--share]` | Summarise what happened, and print a run card with counts only |
+| `report [--since <duration>] [--json]`, `report --share` | Summarise what happened, or print a run card with counts only |
 | `export [--with-payloads <file>]` | Write the trail as JSON Lines, with payloads and their keys in a second file only on request |
 | `verify <file>` | Verify an exported trail offline |
 | `ledger rotate` | Start a new ledger linked to the old one |
@@ -688,11 +688,19 @@ package 0.1.0, node 22.14, ledger age 9 days, upstream real
 mode enforce, tools declared 14 (3 change, 11 read), rules with ask 2, limits 1
 calls 1,213 (311 changing), holds opened 9, approved 6 (6 separate-principal), declined 1, expired 2
 refused 14, unknown open 0, resolved 1, settled by deadline 1
-verify: VERIFIED up to seq 1564
+verify: VERIFIED up to seq 1564, as far as this file goes
 ```
 
-The run card holds counts only: no tool names, arguments, identities or hosts.
+The run card holds counts and versions only: no tool names, rule names, arguments, identities or hosts.
 It is printed to the terminal and sent nowhere.
+`voided` and `pending` holds are added to the third line when there are any.
+An approval that was never used counts as approved and then as expired or voided, as in the verifier's report.
+`upstream` is `demo` when any `start` record names the counting upstream, `none` when there is no such record, and otherwise `real`.
+A trail that fails gets a card with no counts and only the place of the failure, because the message of the verifier can quote the trail.
+
+`report` counts nothing that the verifier did not accept first.
+It counts a call, and what became of it, at the time it began, and it shows a limit as a share of its ceiling with the first characters of the scope's tag.
+Limits are shown only while `policy.json` is the active policy, because the ledger knows the digest of a policy and not its text.
 
 ## 13. Policy file
 
