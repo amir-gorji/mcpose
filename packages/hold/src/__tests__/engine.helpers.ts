@@ -15,7 +15,7 @@ import { createLedger, type Ledger, openLedger } from '../ledger/store.js';
 import { activatePolicy } from '../policy/activate.js';
 import type { Policy } from '../policy/schema.js';
 import { verifyTrail } from '../verify.js';
-import { digestOf, newKeys } from './ledger.helpers.js';
+import { digestOf, digestShown, newKeys } from './ledger.helpers.js';
 
 export const T0 = Date.parse('2027-01-18T10:00:00.000Z');
 export const MINUTE = 60_000;
@@ -114,7 +114,13 @@ class Setup {
 
   approve(holdId: string): void {
     const approver = { channel: 'separate-principal', id: 'dana' } as const;
-    const answer = { holdId, decision: 'approve', approver } as const;
+    const authorizationDigest = digestShown(this.ledger, holdId);
+    const answer = {
+      holdId,
+      decision: 'approve',
+      approver,
+      authorizationDigest,
+    } as const;
     expect(answerHold(this.ledger, this.file, answer, () => this.now)).toEqual({
       recorded: true,
     });

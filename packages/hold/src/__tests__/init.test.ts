@@ -105,10 +105,11 @@ describe('a newcomer', () => {
     expect(said).toContain('the policy is active in observe mode');
   });
 
-  it('reads how to enforce the policy, and what cannot be done yet', async () => {
+  it('reads how to enforce the policy and how to answer a held call', async () => {
     const { stdout } = await init(newBench());
     expect(stdout).toContain('set "mode" to "enforce" and activate again');
-    expect(stdout).toContain('no command can approve one yet');
+    expect(stdout).toContain('holds, approve and deny');
+    expect(stdout).toContain('the agent can too');
     expect(stdout).not.toContain('cannot refuse');
   });
 

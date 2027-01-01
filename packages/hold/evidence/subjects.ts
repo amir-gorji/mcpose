@@ -230,7 +230,13 @@ function internalApprovals(dist: string, setting: Setting): Approvals {
           : { channel: by.channel, id: by.id };
       return withLedger((ledger) => {
         const policy = loadPolicy(stateDir);
-        const answer = { holdId, decision, approver };
+        const hold = ledger.get(
+          'SELECT authorization_digest FROM holds WHERE hold_id = ?',
+          holdId,
+        );
+        const authorizationDigest = (hold?.['authorization_digest'] ??
+          '') as string;
+        const answer = { holdId, decision, approver, authorizationDigest };
         const result = answerHold(ledger, policy, answer, now);
         return 'recorded' in result ? 'recorded' : 'refused';
       });

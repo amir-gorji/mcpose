@@ -201,6 +201,9 @@ A tool's rule may restrict which approvers count.
 An approver id equal to the wrapper's own identity fails to load.
 When a rule names its approvers, an operating-system user is none of them, so the same-user channel cannot approve that tool even with the opt-in.
 A refusal over the same-user channel always counts, because it opens nothing.
+Every answer goes through one function, in one transaction with the state check.
+A yes names the authorization digest of the call that the approver was shown, and a yes that names another one is not recorded.
+The stored summary is compared with its commitment in the hold record before anyone sees it.
 
 | Channel | How | Recorded as | Allowed for `change` tools |
 |---|---|---|---|
@@ -604,8 +607,8 @@ Exit codes: 0 success, 1 verification or command failure, 2 usage or configurati
 
 ```
 $ mcpose-hold holds --url http://127.0.0.1:7465 --token-file ~/.dana-token
-HOLD               TOOL           IDENTITY          OPENED   EXPIRES  STATE
-H-7F3K-Q2MB-9XTD   volume_delete  local/ops-agent   10:01    10:16    pending (client waiting)
+HOLD              TOOL           IDENTITY         OPENED                EXPIRES               STATE
+H-7F3K-Q2MB-9XTD  volume_delete  local/ops-agent  2027-01-18T10:01:00Z  2027-01-18T10:16:00Z  pending (client waiting)
 
 $ mcpose-hold approve H-7F3K-Q2MB-9XTD --url http://127.0.0.1:7465 --token-file ~/.dana-token
 HOLD H-7F3K-Q2MB-9XTD                  expires 15 min after opening, at 2027-01-18T10:16:00.000Z
