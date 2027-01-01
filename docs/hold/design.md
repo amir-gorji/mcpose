@@ -835,7 +835,9 @@ The draft declares every tool as `change`, because only the operator can say tha
 ### Crash harness
 
 The harness runs the wrapper from a test entry point that accepts named fault points, so the shipped command has no crash switch.
-Fault points: before the hold is written, after it, before commit, after commit and before sending, after the request is written and before the answer, after the answer and before the outcome is written, after the outcome and before the reply, and during approval.
+The hooks sit around the ledger and the upstream that the engine is given, so the engine has no code for them.
+Fault points: before the hold is written, after it, before commit, during commit, after commit and before sending, after the request is written and before the answer, after the answer and before the outcome is written, after the outcome and before the reply, and during approval.
+It also kills the upstream before and after its answer, and the wrapper after random delays.
 At each point the harness sends `SIGKILL`, restarts the wrapper, lets deadlines pass, and then checks the effects file and the trail.
 
 ### Tamper matrix

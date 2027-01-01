@@ -84,7 +84,9 @@ Each criterion has one of four states:
 | `met`        | It holds in every case, and every planned case ran.                                      |
 | `unmet`      | It does not hold, and the scorecard says in which cases.                                 |
 | `incomplete` | It holds in the cases that ran, and planned cases are missing. The scorecard names them. |
-| `not judged` | This runner has no test for it. That is so for P5 to P8.                                 |
+| `not judged` | This runner has no test for it. That is so for P6 to P8.                                 |
+
+P5 is judged by the [crash harness](../crash/README.md), for `mcpose-hold` only.
 
 ## Another subject
 

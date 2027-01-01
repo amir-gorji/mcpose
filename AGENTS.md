@@ -53,6 +53,14 @@ pnpm --filter @mcpose/policy mutation   # stryker run, packages/policy
 pnpm --filter @mcpose/consent mutation  # stryker run, packages/consent
 ```
 
+The crash sweep of `packages/hold` is outside the chain for the same reason.
+The test suite has one run for each fault point, and the full sweep has 1,100 runs.
+Run it locally before landing a change to the engine, the ledger or the sending of calls.
+
+```bash
+pnpm --filter @mcpose/hold crash        # packages/hold/evidence/crash
+```
+
 `@stryker-mutator/vitest-runner` carries a `pnpm patch` (`patches/`, declared in `pnpm-workspace.yaml`): on vitest 5 the per-test name filter matched nothing, so every covered mutant survived ([stryker-js#6210](https://github.com/stryker-mutator/stryker-js/issues/6210), [issue #206](https://github.com/amir-gorji/mcpose/issues/206)).
 Drop the patch once a runner release fixes it, and re-measure both packages after any runner or vitest bump: a wrong score in this lane looks like a real one.
 Stryker mutates in place rather than in a sandbox, because a sandbox copy breaks the relative `extends` in each package `tsconfig.json`.
@@ -67,6 +75,7 @@ Which layer enforces what:
 | build / ts:ci / test / knip / check:publish | no | no | yes | yes |
 | gitleaks, osv-scan | no | no | no | yes |
 | mutation (stryker) | no | no | no | separate lane: push to main, paths-filtered, plus workflow_dispatch; ratcheted `thresholds.break` |
+| crash sweep (packages/hold) | no | no | no | separate lane: push to main, paths-filtered, pull requests that change the harness, plus workflow_dispatch |
 
 The per-edit layer is the Claude Code `PostToolUse` hook in [`.claude/hooks/ts-quality.sh`](./.claude/hooks/ts-quality.sh): it runs `prettier --write` then `eslint --fix` on every `.ts` file an agent edits and blocks the tool result on failure.
 CI ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs the whole chain on a Node 20 / 22 / 24 matrix, plus gitleaks and osv-scan, with all actions SHA-pinned.
