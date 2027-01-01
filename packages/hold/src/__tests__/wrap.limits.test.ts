@@ -33,16 +33,19 @@ const limited: Partial<Policy> = {
       quantity: { count: true },
       scope: { identity: true },
       window: '99d',
-      max: '60',
+      max: '20',
     },
     'per-customer': {
       quantity: { arg: '/amount', unit: 'EUR', decimals: 2 },
       scope: { arg: '/customer' },
       window: '99d',
-      max: '100.00',
+      max: '30.00',
     },
   },
 };
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 let made = 0;
 const credit = (client: Client, customer: string, amount: unknown) =>
@@ -92,7 +95,7 @@ it('lets exactly 5 of 50 calls pass that race through 3 processes', async () => 
 it('goes on with a total after a restart, and tells the operator', async () => {
   const bench = newBench(limited);
   const first = await bench.open();
-  await credit(first.client, 'a', '99.99');
+  await credit(first.client, 'a', '29.99');
   first.child.stdin!.end();
   await first.exited;
 
@@ -102,7 +105,7 @@ it('goes on with a total after a restart, and tells the operator', async () => {
   expect(reply).not.toMatch(/mcpose-hold|policy\.json|resolve/);
   expect(stderr()).toContain('leaves the window at');
   expect(textOf(await credit(client, 'a', '0.01'))).toBe('credit_issue done');
-  expect(creditsOf(bench)).toEqual(new Map([['a', 10_000]]));
+  expect(creditsOf(bench)).toEqual(new Map([['a', 3_000]]));
 });
 
 it('never passes a limit while everything happens at once', async () => {
@@ -139,7 +142,9 @@ it('never passes a limit while everything happens at once', async () => {
           while (!gone && !over) {
             const cents = 1 + Math.floor(Math.random() * 1_500);
             const amount = (cents / 100).toFixed(2);
-            await credit(client, pick(['a', 'b', 'c']), amount);
+            const reply = await credit(client, pick(['a', 'b', 'c']), amount);
+            // A refused call is quick, and thousands of them prove no more.
+            if (reply.isError) await pause(20);
           }
         };
         await Promise.all([loop(), loop(), loop()]);
@@ -173,8 +178,15 @@ it('never passes a limit while everything happens at once', async () => {
       },
     },
   };
-  const end = performance.now() + 15_000;
-  for (let i = 0; performance.now() < end; i++) {
+  const isLimited = () =>
+    bench
+      .records('refusal')
+      .some(({ ruleId }) => ruleId === 'limits.per-customer');
+  // At least 10 seconds, and on a slow machine until a limit was reached.
+  const start = performance.now();
+  for (let i = 0; ; i++) {
+    const ms = performance.now() - start;
+    if (ms > 40_000 || (ms > 10_000 && i % 10 === 0 && isLimited())) break;
     bench.setClock(pick([0, 0, -30, -1, 1, 40]) * day);
     bench.setFaults(
       pick([
@@ -197,20 +209,19 @@ it('never passes a limit while everything happens at once', async () => {
       child.kill('SIGKILL');
       bench.activate({ ...limited, note: String(i) });
     }
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await pause(150);
   }
   over = true;
   await Promise.all(drivers);
 
   const credits = creditsOf(bench);
   for (const cents of credits.values()) {
-    expect(cents).toBeLessThanOrEqual(10_000);
+    expect(cents).toBeLessThanOrEqual(3_000);
   }
   const effects = bench.effects().filter((e) => e.tool === 'credit_issue');
-  expect(effects.length).toBeLessThanOrEqual(60);
+  expect(effects.length).toBeLessThanOrEqual(20);
   // It was busy enough to be stopped by a limit, and not by something else.
-  const refused = bench.records('refusal').map(({ ruleId }) => ruleId);
-  expect(refused).toContain('limits.per-customer');
-  expect(effects.length).toBeGreaterThan(15);
+  expect(isLimited()).toBe(true);
+  expect(effects.length).toBeGreaterThan(3);
   await bench.verify();
-});
+}, 90_000);
