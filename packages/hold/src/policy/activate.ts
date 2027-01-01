@@ -4,7 +4,8 @@ import type { Ledger } from '../ledger/store.js';
 import { policyDigest } from './load.js';
 import { type Policy, PolicyError } from './schema.js';
 
-const ACTIVE = 'active-policy-digest';
+/** The key in `meta` of the digest of the active policy. */
+export const ACTIVE = 'active-policy-digest';
 
 /**
  * Makes a policy the active one for every process on this ledger, and voids

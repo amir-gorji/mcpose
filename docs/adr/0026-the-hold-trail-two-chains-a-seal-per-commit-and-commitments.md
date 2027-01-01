@@ -101,6 +101,7 @@ An operator is written as `os:<user>`.
 | `intent` | `actionId`; `leg`; `identity`; `upstream`; `tool`; `effect` (`read` or `change`); `decision` (`allow`, `ask` or `deny`); `ruleId`; `policyDigest`; `definitionDigest`; `stopEpoch`; `holdId` (optional); `authorizationDigest` (optional, absent in observe mode); `limitIds` (optional, sorted); `deadline`; `writer`; `argumentsCommitment` |
 | `outcome` | `actionId`; `leg`; `outcome` (`succeeded`, `failed`, `not-sent` or `unknown`); `detail` (optional code, always present for `unknown`); `settledBy` (writer id); `resultCommitment` (optional) |
 | `resolution` | `actionId`; `to` (`succeeded` or `failed`); `by` (operator, or `late-answer`); `noteCommitment` (optional) |
+| `carried` | `actionId`; `identity`; `upstream`; `tool`; `effect`; `policyDigest`; `definitionDigest`; `since` (time); `detail` (code): a call of the previous ledger whose outcome is unknown, written only right after a rotation |
 | `late-answer` | `actionId`; `observed` (an `outcome` value); `detail` (optional code); `resultCommitment` (optional) |
 | `conflict` | `actionId`; `resolution` (the `to` it contradicts); `observed`; `reservationRestored` (boolean) |
 
@@ -113,7 +114,7 @@ Notes on the fields:
   A command that settles has no `start` record.
 - The `reason` of a hold is written by the package from fixed wording and may name rule ids, action ids and times, never an argument value.
 - Fields marked "code" are open strings.
-  Used today: for `refusal.reason`, `policy`, `limit`, `malformed`, `unknown-tool`, `in-progress`, `too-many-pending`, `unshowable` and `low-space`; for `void.cause`, `expired`, `policy-changed`, `definition-changed` and `not-needed`; for `detail`, `timeout`, `disconnect`, `internal-error`, `reported-error`, `input-required` and `deadline`, and for a `failed` outcome also `not-written` and `rejected`.
+  Used today: for `refusal.reason`, `policy`, `limit`, `malformed`, `unknown-tool`, `in-progress`, `too-many-pending`, `unshowable` and `low-space`; for `void.cause`, `expired`, `policy-changed`, `definition-changed` and `not-needed`; for `detail`, `timeout`, `disconnect`, `internal-error`, `reported-error`, `input-required`, `deadline` and, on a `carried` record only, `ledger-replaced` for a call that had no outcome when its ledger was replaced, and for a `failed` outcome also `not-written` and `rejected`.
   A verifier prints a code it does not know and does not fail on it.
 - An `outcome`, a `refusal`, an `approval` with `deny` and a `void` are terminal records.
   A `resolution`, a `late-answer` and a `conflict` follow a terminal record and are not one.
@@ -125,7 +126,19 @@ Reserved fields, present now so that planned features need no new format:
 | `leg` | Always `0` | A call that takes more than one round trip |
 | `stopEpoch` | Always `0`, also inside the authorization digest | An operator stop |
 | `channel: "client-relayed"` | Never written | An approval relayed by the client |
-| `genesis.previous` | `{ ledger, seq, h, operator, reason, limits }`, written only when a ledger replaces another; `limits` is `exhausted` or `reset` | A link to a previous ledger |
+
+A ledger that replaces another one has `genesis.previous`: `{ ledger, seq, h, operator, reason, limits, complete?, carried?, repeats? }`.
+
+- `ledger`, `seq` and `h` name the last sealed record of the old ledger that verifies.
+- `limits` is `exhausted` or `reset`.
+- `complete` is whether the old ledger verified to its end, its own checkpoint file included.
+- `carried` is the number of `carried` records that follow.
+- `repeats` is `ask`: for one repeat window every call that changes something counts as a possible repeat.
+
+The last three are optional, because they were added after the format was settled.
+A `carried` record opens its action as an unknown outcome, so a `resolution` can follow it without an `intent` in the same trail.
+A verifier that is given the older trail recomputes its hash chain up to `seq` and compares `h`.
+It needs no key for that, because the newer trail vouches for `h` and `h` covers everything before it.
 
 ## What is covered in clear, and what only as a commitment
 

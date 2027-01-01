@@ -95,6 +95,11 @@ export class Tally {
         this.#counts.resolved++;
         if (!this.#unknown.delete(body.actionId)) this.#counts.irregular++;
         break;
+      case 'carried': {
+        const { actionId, tool } = body;
+        this.#unknown.set(actionId, { seq, actionId, tool });
+        break;
+      }
       case 'late-answer':
         this.#counts.lateAnswers++;
         break;

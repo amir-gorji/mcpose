@@ -2,7 +2,7 @@
 
 **Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval.**
 
-This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, list, approve and deny held calls, check and activate a policy, report what happened, export a trail and verify one.
+This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, list, approve and deny held calls, check and activate a policy, report what happened, export a trail and verify one, and start a new ledger that links to the old one.
 Read [what each way to approve does and does not prove](#approve-or-deny-a-held-call) before you rely on one.
 
 ## What it will do
@@ -495,6 +495,42 @@ The exit code is 0 on success, 1 when there is no usable ledger, 2 for a wrong c
 - Keep both files on a local disk: network filesystems are not supported.
 - SQLite keeps recent commits in `ledger.db-wal` while a process has the ledger open.
   A copy of `ledger.db` alone can therefore miss the newest records.
+
+### Start a new ledger
+
+```bash
+mcpose-hold ledger rotate --reason "disk error on 18 January"
+```
+
+Use this when `wrap` says that the ledger is damaged, or to change the keys.
+Do not delete the file: then nothing shows that there was one.
+
+- Stop every wrapper and `approvals serve` first.
+  The command is refused while a process has the ledger open.
+- The old files stay in the state directory, under names that end in the time of the rotation.
+  The first record of the new ledger names the last record of the old one that verifies, you, and the reason.
+  The reason stays readable in the trail for good.
+- **Every limit counts as used up until its window has passed once**, because the new ledger does not know what was spent.
+  `--reset-limits` starts them at zero, and the trail says that it did.
+- Unknown outcomes come along and still need `resolve`.
+- For one `repeatWindow` every call to a `change` tool needs approval, except for `recovery` tools.
+  Without an approver such calls wait until it is over.
+- Holds and approvals do not come along.
+- When the old ledger did not verify to its end, the command says so and no policy is active.
+  Check `policy.json`, and run `policy activate`.
+- `--new-keys` also creates new keys.
+  The old ones move to `keys.<time>`, and the old public key lies beside the old ledger as `ledger.db.<time>.pub`.
+  With keys from `MCPOSE_HOLD_SECRET_FILE` or `MCPOSE_HOLD_SIGNING_KEY_FILE`, replace those files yourself, put the old public key into the state directory under a name that ends in `.pub`, and rotate without this option.
+
+To check the two trails and the link between them:
+
+```bash
+mcpose-hold export --ledger ~/.local/state/mcpose-hold/ledger.db.20270118T100211418Z > old.jsonl
+mcpose-hold export > new.jsonl
+mcpose-hold verify new.jsonl --public-key signing.pub --previous old.jsonl
+```
+
+Of a damaged ledger, `export --ledger` writes the part that verifies.
 
 ## Verify a trail
 

@@ -437,6 +437,7 @@ One chain per ledger, serialized by the database's write lock.
 
 | Kind | Written when | Main fields |
 |---|---|---|
+| `carried` | A rotation finds a call with an unknown outcome in the old ledger | action id, identity, upstream, tool, effect, since when, detail |
 | `genesis` | The ledger is created | format, key id, public key fingerprint, optional link to a previous ledger |
 | `policy` | A policy is activated | policy digest, previous digest, who activated |
 | `start` | A wrapper process starts | writer id, package version, upstream name, the name the upstream reports for itself |
@@ -524,10 +525,46 @@ The database and the checkpoint file are created with mode 0600, because payload
   The line of the next commit covers it.
 - New intents are refused when free space falls below a reserve (default 64 MiB), so that outcomes, approvals and resolutions can still be written.
 - `wrap` runs an integrity check at start and refuses to start on a damaged ledger, with a message that names `ledger rotate`.
-- `ledger rotate` starts a new ledger whose genesis record links to the last verifiable head of the old one and records the operator's reason.
-  Limits start exhausted for one full window in the new ledger unless the operator passes a flag that is itself recorded.
+- `ledger rotate` starts a new ledger that links to the old one, as described below.
 - Supported: one host, a local filesystem, Linux and macOS.
   Not supported: network filesystems, and several hosts on one ledger.
+
+### Rotation
+
+`ledger rotate` is the way on from a damaged ledger, and the way to new keys.
+It makes the new ledger whole in a directory of its own, gives the old files second names, and puts the new one in place with one rename.
+No old file is deleted, and after a crash at any step the same command goes on.
+Every file name ends in the time of the rotation, such as `ledger.db.20270118T100211418Z`.
+
+An agent that runs as the same user can run this command too, so it must not pay.
+A new ledger knows nothing of what was spent or sent before, and the rule is that it assumes the worst and says so:
+
+| From the old ledger | In the new one | In the trail |
+|---|---|---|
+| What counts against a limit | Every limit counts as used up until its window has passed once since the rotation, also for a call that only `askAbove` would hold. `--reset-limits` starts them at zero instead. | `previous.limits` |
+| Unknown outcomes | Each comes along, still open, and keeps asking for approval until it is resolved. There is no option to drop them. | One `carried` record each, and `previous.carried` |
+| Calls without an outcome | They come along as unknown, because no wrapper is left that could settle them. | The same, with the detail `ledger-replaced` |
+| Calls that a later one could repeat | Every call to a `change` tool gets `ask` for one repeat window, except for `recovery` tools. | `previous.repeats` |
+| The active policy | It stays active when the old ledger verified to its end. Otherwise none is, and an operator has to activate one. | A `policy` record |
+| Holds, approved or not | They end. The next call opens a new one. | Nothing |
+
+- The window of a limit is the one in the policy that is active when a call comes, as for any other total.
+- A call is carried over in doubt.
+  The intent of a call, its unknown outcome or a row of the state tables opens it, whether they verify or not, and only an outcome or a resolution under a valid seal closes it.
+  So somebody who changes the file without the signing key adds approvals and removes none, unless every trace of the call is removed.
+- When the old ledger does not verify to its end, or its own checkpoint file names a later record, `previous.complete` is false, and the command and every later `verify` say that something may be lost.
+- When no record verifies, the link goes to the newest checkpoint beside the ledger.
+  When there is none either, nothing is changed, and there is no new ledger without a link.
+- **A rotation waits for every process that has the ledger open**, and is refused while there is one.
+  SQLite ends its write-ahead log only for the last process on a file, so this does not rest on a list of processes.
+  Who opens the old file in that moment finds it without a log and stops, so nobody writes to it under its old name.
+  A wrapper whose file was moved by hand still stops at its next record.
+- `--new-keys` moves the old keys to a directory of their own and puts the old public key beside the old ledger.
+  With keys from the environment, the operator replaces those files and leaves the old public key in the state directory under a name that ends in `.pub`.
+- `export --ledger <file>` writes the trail of a replaced ledger as far as it verifies, and `verify --previous <file>` finds the linked record in it.
+
+What this does not prevent: whoever can write the state directory and holds the signing key can also make a ledger by hand, without a link and without any of this.
+A checkpoint kept outside shows that the old ledger existed.
 
 ## 10. Keys
 
@@ -540,7 +577,7 @@ The database and the checkpoint file are created with mode 0600, because payload
 - Approver tokens are stored only as SHA-256 hashes in the policy file.
 - A verifier needs only `keys/signing.pub`.
   With the secret as well, it also checks the keyed chain.
-- Rotating either key means starting a new ledger with `ledger rotate`.
+- Rotating either key means starting a new ledger with `ledger rotate --new-keys`.
 
 ## 11. Threat model
 
@@ -582,6 +619,8 @@ Honest limits, each stated in the documentation in these terms:
   What was reserved meanwhile counts until the clock has really reached that time, so after a large jump a limit can stay used up until the operator gives it another name.
 - **The operator.**
   Whoever holds the signing key and the ledger can rewrite history, unless checkpoints were copied somewhere that person cannot rewrite.
+- **A rotation.**
+  The windows after a `ledger rotate` go by the clock too: with a clock that is behind at the rotation they end early once it is right.
 - **Rollback.**
   Restoring an older copy of the ledger also restores spent limits and consumed approvals, and it verifies.
   Only a checkpoint kept outside detects it.
@@ -617,7 +656,7 @@ Honest limits, each stated in the documentation in these terms:
 | `report [--since <duration>] [--json]`, `report --share` | Summarise what happened, or print a run card with counts only |
 | `export [--with-payloads <file>]` | Write the trail as JSON Lines, with payloads and their keys in a second file only on request |
 | `verify <file>` | Verify an exported trail offline |
-| `ledger rotate` | Start a new ledger linked to the old one |
+| `ledger rotate --reason <text> [--reset-limits] [--new-keys]` | Start a new ledger linked to the old one |
 
 Exit codes: 0 success, 1 verification or command failure, 2 usage or configuration error, 70 fatal ledger error.
 

@@ -495,7 +495,7 @@ describe.each(stores)('the ledger contract: $store', ({ create, open }) => {
       const { intent, ...others } = samples;
       append(...Object.values(others));
       expect(() => append(intent)).toThrow(LedgerLowSpace);
-      expect(sealedSeqs()).toEqual([0, 11]);
+      expect(sealedSeqs()).toEqual([0, Object.keys(others).length]);
     });
 
     it('leaves room to record the refusal in the same transaction', () => {

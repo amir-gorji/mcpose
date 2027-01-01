@@ -1,7 +1,7 @@
 import { Activity, byRule, type ToolActivity } from '../activity.js';
 import { type OpenHold, openHolds } from '../approval/open-holds.js';
 import { type Command, parseCommandLine, UsageError } from '../command.js';
-import { type Usage, usageOf } from '../engine/limits.js';
+import { exhaustedUntil, type Usage, usageOf } from '../engine/limits.js';
 import { type OpenUnknown, openUnknowns } from '../engine/resolve.js';
 import { version } from '../index.js';
 import { loadKeys } from '../keys.js';
@@ -129,6 +129,8 @@ interface LimitUsage {
   /** How many scopes have something in the window. */
   scopes: number;
   busiest: Usage[];
+  /** Only while it counts as used up, because the ledger replaced another. */
+  exhaustedUntil?: string;
 }
 
 /** The limits are in the policy only, so without it nothing can be said. */
@@ -147,12 +149,14 @@ function limitsOf(
   }
   return entriesOf(policy.limits).map(([limit, rule]) => {
     const usage = usageOf(ledger, limit, rule, now);
+    const until = exhaustedUntil(ledger, rule, now);
     return {
       limit,
       window: rule.window,
       max: rule.max,
       unit: 'arg' in rule.quantity ? rule.quantity.unit : 'calls',
       scopes: usage.length,
+      ...(until !== undefined && { exhaustedUntil: timeOf(until) }),
       busiest: usage.slice(0, MAX_SCOPES).map(({ scopeTag, percent }) => ({
         scopeTag: scopeTag.slice(0, TAG_LENGTH),
         percent,
@@ -233,8 +237,23 @@ const holdItem = ({ holdId, tool, expiresAt }: OpenHold): OpenItem => ({
   next: `an approver runs: mcpose-hold approve ${holdId}, or deny ${holdId}`,
 });
 
-const limitItems = ({ limit, busiest, window }: LimitUsage): OpenItem[] =>
-  busiest
+const limitItems = ({
+  limit,
+  busiest,
+  window,
+  exhaustedUntil,
+}: LimitUsage): OpenItem[] => {
+  if (exhaustedUntil !== undefined) {
+    return [
+      {
+        what: 'limit',
+        id: limit,
+        text: `${printable(limit)} counts as used up until ${exhaustedUntil}, because this ledger replaced another one`,
+        next: 'wait, or ask whoever replaced the ledger',
+      },
+    ];
+  }
+  return busiest
     .filter(({ percent }) => percent >= NEAR_PERCENT)
     .map(({ scopeTag, percent }) => ({
       what: 'limit',
@@ -242,6 +261,7 @@ const limitItems = ({ limit, busiest, window }: LimitUsage): OpenItem[] =>
       text: `${percent}% of ${printable(limit)} is used for the scope ${scopeTag}`,
       next: `calls that do not fit are refused until earlier ones are older than ${window}. To allow more, change the limit in policy.json and activate it`,
     }));
+};
 
 const timeOf = (ms: number) => new Date(ms).toISOString();
 const n = (count: number) => count.toLocaleString('en-US');
@@ -321,8 +341,12 @@ function textOf(report: Report): string {
     sections.push(
       `limits now\n${table([
         ['LIMIT', 'CEILING', 'USED', 'SCOPE'],
-        ...limits.flatMap(({ limit, max, unit, window, busiest }) => {
+        ...limits.flatMap((each) => {
+          const { limit, max, unit, window, busiest } = each;
           const ceiling = `${max} ${printable(unit)} in ${window}`;
+          if (each.exhaustedUntil !== undefined) {
+            return [[printable(limit), ceiling, 'used up', '']];
+          }
           return busiest.length === 0
             ? [[printable(limit), ceiling, '0%', '']]
             : busiest.map(({ percent, scopeTag }) => [

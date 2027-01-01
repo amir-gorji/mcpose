@@ -76,7 +76,7 @@ export class LedgerFatal extends LedgerError {
 type Row = Record<string, SQLOutputValue>;
 
 /** Queries on the committed state, or inside a transaction on its own state. */
-interface LedgerQueries {
+export interface LedgerQueries {
   /** The first row of a `SELECT`. */
   get(sql: string, ...params: SQLInputValue[]): Row | undefined;
   /** Every row of a `SELECT`. */
@@ -170,6 +170,14 @@ export function createLedger(
 
   const id = randomBytes(16).toString('hex');
   return opening(path, options, (db) => {
+    // Before anything is changed, so that another ledger stays as it is.
+    assertNothingIn(db.prepare(COUNT_TABLES).get(), path);
+    const mode = db.prepare('PRAGMA journal_mode = WAL').get();
+    if (mode?.['journal_mode'] !== 'wal') {
+      throw new LedgerError(
+        `${path} is on a filesystem without write-ahead logging`,
+      );
+    }
     const ledger = new SqliteLedger(db, id, options);
     ledger.initialize({
       kind: 'genesis',
@@ -220,6 +228,16 @@ export function openLedger(options: LedgerOptions): Ledger {
       );
     }
 
+    // A rotation takes this mode away before it gives the name to another file.
+    // Who opened the old one in that moment must not turn it on again: the log
+    // would get the name of the log of the new ledger.
+    const mode = db.prepare('PRAGMA journal_mode').get();
+    if (mode?.['journal_mode'] !== 'wal') {
+      throw new LedgerError(
+        `${path} was being replaced by a new ledger. Try again, and if this message stays, the rotation was not finished: run mcpose-hold ledger rotate`,
+      );
+    }
+
     const first = db.prepare('SELECT body FROM records WHERE seq = 0').get();
     if (first === undefined) throw damaged(path);
     const genesis = parseBody(first['body'], path);
@@ -231,7 +249,7 @@ export function openLedger(options: LedgerOptions): Ledger {
       genesis['publicKeyFingerprint'] !== keys.publicKeyFingerprint()
     ) {
       throw new LedgerError(
-        `${path} was started with other keys, and a ledger can only be continued with its own`,
+        `${path} was started with other keys, and a ledger can only be continued with its own. Without them, start a new one that links to it with: mcpose-hold ledger rotate`,
       );
     }
     return new SqliteLedger(db, genesis['ledger'] as string, options);
@@ -248,12 +266,6 @@ function opening(
   try {
     db = new DatabaseSync(path);
     db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
-    const mode = db.prepare('PRAGMA journal_mode = WAL').get();
-    if (mode?.['journal_mode'] !== 'wal') {
-      throw new LedgerError(
-        `${path} is on a filesystem without write-ahead logging`,
-      );
-    }
     db.exec('PRAGMA synchronous = FULL');
     // Makes a flush reach the drive on macOS. It has no effect elsewhere.
     db.exec('PRAGMA fullfsync = ON');
@@ -305,12 +317,8 @@ class SqliteLedger implements Ledger {
   initialize(genesis: GenesisInput): void {
     try {
       this.#commit((draft) => {
-        const { n } = this.get('SELECT count(*) AS n FROM sqlite_schema')!;
-        if (n !== 0) {
-          throw new LedgerError(
-            `${this.#path} exists already, and a ledger is never overwritten`,
-          );
-        }
+        // Again, because another process can have been quicker.
+        assertNothingIn(this.get(COUNT_TABLES), this.#path);
         this.#sql(() => this.#db.exec(SCHEMA));
         draft.append(genesis);
       });
@@ -679,8 +687,17 @@ const SQLITE_BUSY = 5;
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;
 
+const COUNT_TABLES = 'SELECT count(*) AS n FROM sqlite_schema';
+
+function assertNothingIn(counted: Row | undefined, path: string): void {
+  if (counted?.['n'] === 0) return;
+  throw new LedgerError(
+    `${path} exists already, and a ledger is never overwritten`,
+  );
+}
+
 /** The SQLite result code without its extended part. */
-function primaryCode(error: unknown): number | undefined {
+export function primaryCode(error: unknown): number | undefined {
   const { errcode } = error as { errcode?: number };
   return errcode === undefined ? undefined : errcode & 0xff;
 }
