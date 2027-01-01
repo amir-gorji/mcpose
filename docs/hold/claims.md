@@ -31,7 +31,7 @@ It is judged against the [pass criteria](./pass-criteria.md), which were written
 | P8. The client never learns the approval mechanism | Met | 49 cases |
 
 In P6, 5 of the 55 trails have a change that the verifier cannot see, and it says what it did not check.
-3 more are trails that nobody changed in a wrong way, and they verify.
+3 others of the 55 were not changed in a wrong way, and they verify.
 
 To repeat it, which takes about seven minutes and needs a commit without local changes:
 
