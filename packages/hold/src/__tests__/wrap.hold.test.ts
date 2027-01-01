@@ -218,8 +218,13 @@ it('keeps every rule while everything happens at once', async () => {
   );
 
   // Approvals, refusals, new policies and new definitions, with no order.
-  const end = performance.now() + 8_000;
-  for (let i = 0; performance.now() < end; i++) {
+  // On a slow machine it goes on until enough happened to judge.
+  const start = performance.now();
+  const sawEnough = () =>
+    bench.effects().length > 5 && bench.records('void').length > 0;
+  for (let i = 0; ; i++) {
+    const ms = performance.now() - start;
+    if (ms > 40_000 || (ms > 8_000 && i % 10 === 0 && sawEnough())) break;
     bench.withLedger((ledger) => {
       if (i % 9 === 8) {
         const text = bench.writePolicy({ ...policy, note: String(i) });

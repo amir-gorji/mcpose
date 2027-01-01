@@ -35,6 +35,7 @@ const KINDS: readonly unknown[] = [
   'intent',
   'outcome',
   'resolution',
+  'carried',
   'late-answer',
   'conflict',
 ];

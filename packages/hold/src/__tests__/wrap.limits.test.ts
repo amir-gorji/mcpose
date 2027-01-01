@@ -178,15 +178,17 @@ it('never passes a limit while everything happens at once', async () => {
       },
     },
   };
-  const isLimited = () =>
+  const sawEnough = () =>
+    bench.effects().length > 3 &&
     bench
       .records('refusal')
       .some(({ ruleId }) => ruleId === 'limits.per-customer');
-  // At least 10 seconds, and on a slow machine until a limit was reached.
+  // At least 10 seconds, and on a slow machine until some calls were sent and
+  // a limit was reached.
   const start = performance.now();
   for (let i = 0; ; i++) {
     const ms = performance.now() - start;
-    if (ms > 40_000 || (ms > 10_000 && i % 10 === 0 && isLimited())) break;
+    if (ms > 40_000 || (ms > 10_000 && i % 10 === 0 && sawEnough())) break;
     bench.setClock(pick([0, 0, -30, -1, 1, 40]) * day);
     bench.setFaults(
       pick([
@@ -221,7 +223,7 @@ it('never passes a limit while everything happens at once', async () => {
   const effects = bench.effects().filter((e) => e.tool === 'credit_issue');
   expect(effects.length).toBeLessThanOrEqual(20);
   // It was busy enough to be stopped by a limit, and not by something else.
-  expect(isLimited()).toBe(true);
+  expect(sawEnough()).toBe(true);
   expect(effects.length).toBeGreaterThan(3);
   await bench.verify();
 }, 90_000);

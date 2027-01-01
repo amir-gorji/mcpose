@@ -7,6 +7,7 @@ import {
 } from '../policy/schema.js';
 import type { DecidedCall, Opinion } from './commit.js';
 import { longestSoFar } from './limits.js';
+import { replaced } from './replaced.js';
 
 const repeatWindowOf = (policy: Policy): number => {
   const { repeatWindow } = defaultsOf(policy);
@@ -58,6 +59,17 @@ export function repeatFriction(
   }
 
   const repeatWindow = repeatWindowOf(policy);
+  const before = replaced(tx);
+  if (before && now < before.at + repeatWindow) {
+    const at = timeOf(before.at);
+    const until = timeOf(before.at + repeatWindow);
+    opinions.push({
+      decision: 'ask',
+      ruleId: 'builtin.repeat',
+      reason: `the ledger was replaced at ${at}, so it is not known whether this call repeats an earlier one`,
+      forOperator: `the ledger was replaced at ${at}, so every call that changes something needs approval until ${until}`,
+    });
+  }
   // Also what a clock that was ahead has stamped with a time to come.
   const same =
     repeatWindow === 0

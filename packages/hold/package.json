@@ -47,6 +47,7 @@
     "ts:ci": "tsc --noEmit",
     "test": "node ./scripts/test.mjs",
     "scorecard": "node --experimental-strip-types --disable-warning=ExperimentalWarning ./evidence/run.ts",
+    "crash": "node --experimental-strip-types --disable-warning=ExperimentalWarning ./evidence/crash/run.ts",
     "prepublishOnly": "pnpm run ts:ci && pnpm run test && pnpm run build"
   },
   "engines": {

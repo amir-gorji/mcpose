@@ -150,6 +150,10 @@ export function loadKeys(options: {
   };
 }
 
+/** Whether `loadKeys` reads a key from outside the state directory. */
+export const hasKeysFromElsewhere = (env: NodeJS.ProcessEnv): boolean =>
+  env[SECRET_VARIABLE] !== undefined || env[SIGNING_KEY_VARIABLE] !== undefined;
+
 /** Loads only a public key, for a verifier that has no secret. */
 export function loadPublicKey(path: string): KeyObject {
   return parsePublicKey({ path, name: 'the public key file' });

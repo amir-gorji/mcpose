@@ -125,6 +125,15 @@ export const samples = {
     by: 'os:dana',
     noteCommitment: digest,
   },
+  carried: {
+    kind: 'carried',
+    ...call,
+    effect: 'change',
+    policyDigest: digest,
+    definitionDigest: digest,
+    since: time,
+    detail: 'timeout',
+  },
   'late-answer': {
     kind: 'late-answer',
     mode: 'enforce',

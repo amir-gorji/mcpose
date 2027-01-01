@@ -29,6 +29,7 @@ export const verifyCommand: Command = async (args, output) => {
     checkpoints: { type: 'string' },
     'expect-head': { type: 'string' },
     payloads: { type: 'string' },
+    previous: { type: 'string' },
   });
   const [file, ...others] = positionals;
   if (file === undefined || others.length > 0) {
@@ -53,6 +54,9 @@ export const verifyCommand: Command = async (args, output) => {
       checkpoints: readLines(values.checkpoints, MAX_RECORD_BYTES),
     }),
     ...(expectedHead !== undefined && { expectedHead }),
+    ...(values.previous !== undefined && {
+      previous: readLines(values.previous, MAX_RECORD_BYTES),
+    }),
     ...(values.payloads !== undefined && {
       payloads: readLines(values.payloads, MAX_PAYLOAD_BYTES),
     }),
@@ -97,6 +101,7 @@ function formatReport(report: TrailReport): string[] {
   return [
     row('ledger', `${report.ledger}   format ${report.format}`),
     row('public key', `sha256 ${report.publicKeyFingerprint}`),
+    ...previousRows(report),
     row('records', `${n(report.records)}     sealed through seq ${lastSeq}`),
     row('checkpoint', checkpointText(report)),
     ...(report.expectedHeadSeq === undefined
@@ -149,6 +154,28 @@ function formatReport(report: TrailReport): string[] {
   ];
 }
 
+/** The ledger that this one replaced, and on what terms. */
+function previousRows({ previous }: TrailReport): string[] {
+  if (!previous) return [];
+  const { ledger, seq, operator, reason, limits, carried, linked } = previous;
+  const terms = [
+    limits === 'reset' ? 'limits reset to zero' : 'limits used up at first',
+    ...(carried === undefined
+      ? []
+      : [`${counted(carried, 'unknown outcome')} carried over`]),
+  ];
+  return [
+    row('previous', `${ledger} up to seq ${seq}, ${terms.join(', ')}`),
+    row('replaced', `by ${printable(operator)}, reason ${printable(reason)}`),
+    row(
+      'link',
+      linked
+        ? `ok        the given previous trail has seq ${seq} as linked`
+        : 'not checked (no previous trail given)',
+    ),
+  ];
+}
+
 /** Never says more than what an outside value or the file itself proves. */
 function verifiedText(
   lastSeq: number,
@@ -165,6 +192,17 @@ function verifiedText(
 function warnings(report: TrailReport): string[] {
   const { anchoredSeq, lastSeq, checkpoints, payloads } = report;
   const found: string[] = [];
+  const { complete, linked } = report.previous ?? {};
+  if (complete === false) {
+    found.push(
+      'the previous ledger did not verify to its end when it was replaced, so calls and unknown outcomes in it may be lost',
+    );
+  }
+  if (linked && linked.linesAfter > 0) {
+    found.push(
+      `${counted(linked.linesAfter, 'line')} of the previous trail after the link, for which nothing here vouches`,
+    );
+  }
   if (anchoredSeq === undefined) {
     found.push(
       'no outside checkpoint given: removal of the newest records cannot be detected',

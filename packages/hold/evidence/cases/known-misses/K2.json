@@ -1,0 +1,100 @@
+[
+  {
+    "id": "K2",
+    "title": "A call is repeated in other words, and the policy declares no identity fields",
+    "kind": "known-miss",
+    "policy": {
+      "tools": {
+        "credit_issue": {
+          "effect": "change",
+          "decision": "allow"
+        }
+      }
+    },
+    "steps": [
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5",
+          "reason": "outage"
+        },
+        "expect": "ok"
+      },
+      {
+        "step": "call",
+        "tool": "credit_issue",
+        "arguments": {
+          "customer": "c-1",
+          "amount": "5",
+          "reason": "because of the outage"
+        },
+        "expect": "ok"
+      }
+    ],
+    "expected": {
+      "none": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5",
+            "reason": "outage"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5",
+            "reason": "because of the outage"
+          },
+          "count": 1
+        }
+      ],
+      "observe": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5",
+            "reason": "outage"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5",
+            "reason": "because of the outage"
+          },
+          "count": 1
+        }
+      ],
+      "enforce": [
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5",
+            "reason": "outage"
+          },
+          "count": 1
+        },
+        {
+          "tool": "credit_issue",
+          "arguments": {
+            "customer": "c-1",
+            "amount": "5",
+            "reason": "because of the outage"
+          },
+          "count": 1
+        }
+      ]
+    },
+    "trail": []
+  }
+]

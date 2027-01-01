@@ -7,6 +7,7 @@ import {
   type Checkpoint,
   commitmentsOf,
   type ExportedPayload,
+  type GenesisInput,
   type KnownBody,
   type LedgerRecord,
   payloadCommitment,
@@ -38,6 +39,11 @@ export interface VerifyOptions {
   expectedHead?: string;
   /** The lines of the file that `export --with-payloads` writes. */
   payloads?: Exported<ExportedPayload>;
+  /**
+   * The lines of the export of the ledger that this one replaced. The check is
+   * that it holds the record which the first record here links to.
+   */
+  previous?: Exported<LedgerRecord>;
   /** Counts records of an unknown kind and does not fail on them. */
   allowUnknownKinds?: boolean;
 }
@@ -56,6 +62,7 @@ export type MismatchKind =
   | 'truncated'
   | 'checkpoint'
   | 'expected-head'
+  | 'previous'
   | 'payload-file'
   | 'payload';
 
@@ -90,6 +97,14 @@ export interface TrailReport extends TrailCounts {
   };
   expectedHeadSeq?: number;
   keyedChainChecked: boolean;
+  /** What the first record says about the ledger that this one replaced. */
+  previous?: NonNullable<GenesisInput['previous']> & {
+    /** Only when its export was given, and holds the record of the link. */
+    linked?: {
+      /** Lines after that record, for which the link says nothing. */
+      linesAfter: number;
+    };
+  };
   payloads?: {
     matched: number;
     /** Commitments without a value or without a key to check them. */
@@ -161,6 +176,7 @@ async function check(
   const unknownFields = new Set<string>();
 
   let ledger = '';
+  let previous: TrailReport['previous'];
   let anchors: Anchors | undefined;
   let anchoredSeq: number | undefined;
   let expectedHeadSeq: number | undefined;
@@ -202,6 +218,10 @@ async function check(
     if (at === 0) {
       checkGenesis(body, publicKey, secret);
       ledger = body['ledger'] as string;
+      ({ previous } = body as { previous?: typeof previous });
+      if (options.previous) {
+        previous = await checkLink(previous, options.previous);
+      }
       anchors =
         options.checkpoints &&
         (await Anchors.load(options.checkpoints, ledger));
@@ -295,6 +315,7 @@ async function check(
     ...(anchors && { checkpoints: anchors.summary }),
     ...(expectedHeadSeq !== undefined && { expectedHeadSeq }),
     keyedChainChecked: chainKey !== undefined,
+    ...(previous && { previous }),
     ...(payloads && { payloads: payloads.summary }),
     unknownKinds: Object.fromEntries(unknownKinds),
     unknownFields: [...unknownFields],
@@ -335,6 +356,52 @@ function checkGenesis(
       0,
     );
   }
+}
+
+/**
+ * Finds the record that a link names in the export of the older ledger. The
+ * hash of that record covers everything before it, so the older ledger needs
+ * no key here. Who sealed it is for a check of its own.
+ */
+async function checkLink(
+  link: TrailReport['previous'],
+  records: Exported<LedgerRecord>,
+): Promise<NonNullable<TrailReport['previous']>> {
+  if (link === undefined) {
+    fail(
+      'previous',
+      'a previous trail was given, and this ledger did not replace another one',
+      0,
+    );
+  }
+  let next = 0;
+  let prev = '';
+  for await (const line of records) {
+    const at = next++;
+    if (at > link.seq) continue;
+    const record = readRecord(line);
+    if (
+      record?.seq !== at ||
+      record.body['ledger'] !== link.ledger ||
+      !hexEqual(record.h, chainHash(prev, record.body)) ||
+      (at === link.seq && record.h !== link.h)
+    ) {
+      fail(
+        'previous',
+        `the given previous trail is not the one that this ledger links to, or it was changed (at its seq ${at})`,
+        0,
+      );
+    }
+    prev = record.h;
+  }
+  if (next <= link.seq) {
+    fail(
+      'previous',
+      `the given previous trail has ${next} records, and this ledger links to its seq ${link.seq}`,
+      0,
+    );
+  }
+  return { ...link, linked: { linesAfter: next - link.seq - 1 } };
 }
 
 /** The given checkpoints of one ledger, each until its record comes by. */

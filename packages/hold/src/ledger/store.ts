@@ -9,7 +9,7 @@ import {
   statSync,
   writeSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   DatabaseSync,
   type SQLInputValue,
@@ -76,7 +76,7 @@ export class LedgerFatal extends LedgerError {
 type Row = Record<string, SQLOutputValue>;
 
 /** Queries on the committed state, or inside a transaction on its own state. */
-interface LedgerQueries {
+export interface LedgerQueries {
   /** The first row of a `SELECT`. */
   get(sql: string, ...params: SQLInputValue[]): Row | undefined;
   /** Every row of a `SELECT`. */
@@ -231,7 +231,7 @@ export function openLedger(options: LedgerOptions): Ledger {
       genesis['publicKeyFingerprint'] !== keys.publicKeyFingerprint()
     ) {
       throw new LedgerError(
-        `${path} was started with other keys, and a ledger can only be continued with its own`,
+        `${path} was started with other keys, and a ledger can only be continued with its own. Without them, start a new one that links to it with: mcpose-hold ledger rotate`,
       );
     }
     return new SqliteLedger(db, genesis['ledger'] as string, options);
@@ -245,7 +245,9 @@ function opening(
   use: (db: DatabaseSync) => Ledger,
 ): Ledger {
   let db: DatabaseSync | undefined;
+  let inPlace: DatabaseSync | undefined;
   try {
+    inPlace = lockName(dirname(path), 'shared', busyTimeoutMs);
     db = new DatabaseSync(path);
     db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
     const mode = db.prepare('PRAGMA journal_mode = WAL').get();
@@ -257,9 +259,14 @@ function opening(
     db.exec('PRAGMA synchronous = FULL');
     // Makes a flush reach the drive on macOS. It has no effect elsewhere.
     db.exec('PRAGMA fullfsync = ON');
+    // From the first read on, SQLite itself shows that the file is in use.
+    db.prepare('SELECT count(*) FROM sqlite_schema').get();
+    inPlace.close();
+    inPlace = undefined;
     return use(db);
   } catch (error) {
     quietly(() => db?.close());
+    quietly(() => inPlace?.close());
     if (error instanceof LedgerError) throw error;
     switch (primaryCode(error)) {
       case SQLITE_BUSY:
@@ -270,6 +277,34 @@ function opening(
       default:
         throw new LedgerError(`cannot open ${path}`, { cause: error });
     }
+  }
+}
+
+/**
+ * Locks which file has the name `ledger.db`. Whoever opens the ledger shares
+ * the lock until SQLite knows that the file is in use, and a rotation has it
+ * alone. Without it, a process could open the old file right before it loses
+ * its name and read it right after: SQLite finds a write-ahead log by name, so
+ * it would mix the log of the new ledger into the old file.
+ *
+ * The lock is an empty database that stays, and closing it gives up the lock.
+ */
+export function lockName(
+  stateDir: string,
+  how: 'shared' | 'alone',
+  busyTimeoutMs = BUSY_TIMEOUT_MS,
+): DatabaseSync {
+  const path = join(stateDir, 'ledger.lock');
+  closeSync(openSync(path, 'a', 0o600));
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
+    db.exec(how === 'alone' ? 'BEGIN EXCLUSIVE' : 'BEGIN');
+    db.prepare('SELECT count(*) FROM sqlite_schema').get();
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
   }
 }
 
@@ -680,7 +715,7 @@ const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;
 
 /** The SQLite result code without its extended part. */
-function primaryCode(error: unknown): number | undefined {
+export function primaryCode(error: unknown): number | undefined {
   const { errcode } = error as { errcode?: number };
   return errcode === undefined ? undefined : errcode & 0xff;
 }

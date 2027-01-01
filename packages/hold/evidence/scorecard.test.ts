@@ -211,6 +211,28 @@ describe('the scorecard', () => {
     expect(existsSync(`${path}.tmp`)).toBe(false);
   });
 
+  it('takes a criterion that is not judged on the cases', () => {
+    commit(CRITERIA_FILE, 'P1');
+    const bad = scorecardOf({
+      subject: commandSubject('some-proxy', ['{upstream}']),
+      version: '1.2.3',
+      results: [attack, twin],
+      provenance: provenanceOf(repository),
+      elsewhere: {
+        P5: {
+          status: 'unmet',
+          judgedOn: 3,
+          failures: ['after-commit: 2 effects'],
+          counts: { 'after-commit': { runs: 3, unknown: 1 } },
+        },
+      },
+    });
+    expect(hasFailed(bad)).toBe(true);
+    expect(render(bad)).toMatch(
+      /P5 {2}UNMET .*\(3 cases\)\n {6}after-commit: runs 3, unknown 1\n {6}after-commit: 2 effects\n/,
+    );
+  });
+
   it('prints what is unmet, incomplete and missing as such', () => {
     commit(CRITERIA_FILE, 'P1');
     expect(hasFailed(card())).toBe(false);

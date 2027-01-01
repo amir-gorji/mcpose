@@ -49,6 +49,11 @@ Commands:
                    Record what happened to a call with an unknown outcome
     --list                   List these calls, without an action
     --state <dir>            The state directory
+  ledger rotate --reason <text>
+                   Start a new ledger that links to the old one, which is kept
+    --reset-limits           Forget what counts against limits
+    --new-keys               Create new keys too, and keep the old ones
+    --state <dir>            The state directory
   report           Show what was called, what is open and how full limits are
     --since <duration>       Only calls that began in that time, such as 24h
     --json                   The same as JSON
@@ -56,11 +61,13 @@ Commands:
     --state <dir>            The state directory
   export           Write the trail to standard output as JSON Lines
     --with-payloads <file>   Also write arguments, results and their keys
+    --ledger <file>          One that ledger rotate has replaced
     --state <dir>            The state directory
   verify <file>    Check an exported trail offline
     --public-key <file>      The operator's signing.pub (required)
     --checkpoints <file>     A checkpoints.jsonl kept outside the ledger
     --expect-head <h>        The "h" of a record, noted outside the ledger
+    --previous <file>        The exported trail of the ledger it replaced
     --payloads <file>        The file from export --with-payloads
     --secret-file <file>     Also check the keyed chain
 
@@ -101,6 +108,7 @@ const COMMANDS = new Map<string, () => Promise<Command>>([
     'resolve',
     async () => (await import('./commands/resolve.js')).resolveCommand,
   ],
+  ['ledger', async () => (await import('./commands/ledger.js')).ledgerCommand],
   ['report', async () => (await import('./commands/report.js')).reportCommand],
   ['export', async () => (await import('./commands/export.js')).exportCommand],
   ['verify', async () => (await import('./commands/verify.js')).verifyCommand],

@@ -1,6 +1,6 @@
 import { canonicalJson } from '../canonical.js';
 import { hmacHex, LABEL_LIMIT } from '../digest.js';
-import type { Ledger, LedgerTransaction } from '../ledger/store.js';
+import type { LedgerQueries, LedgerTransaction } from '../ledger/store.js';
 import { resolvePointer } from '../pointer.js';
 import {
   entriesOf,
@@ -12,6 +12,7 @@ import {
 import type { DecidedCall, Opinion, Refusal } from './commit.js';
 import type { CallIdentity } from './digests.js';
 import { parseDecimal } from './decimal.js';
+import { replaced } from './replaced.js';
 
 /** What a call takes from one limit when it is sent. */
 export interface Reservation {
@@ -46,10 +47,38 @@ export function checkLimits(
       continue;
     }
     reservations.push(reservation);
-    const opinion = weigh(tx, limit, reservation, now);
+    // First, because an `askAbove` only asks, and a yes would open the limit.
+    const opinion =
+      usedUp(limitId, exhaustedUntil(tx, limit, now)) ??
+      weigh(tx, limit, reservation, now);
     if (opinion) opinions.push(opinion);
   }
   return { opinions, reservations };
+}
+
+/**
+ * Until when a limit counts as used up because this ledger replaced another
+ * one, or undefined when it does not.
+ */
+export function exhaustedUntil(
+  ledger: LedgerQueries,
+  { window }: Limit,
+  now: number,
+): number | undefined {
+  const before = replaced(ledger);
+  if (!before?.limitsExhausted) return undefined;
+  const until = before.at + parseDuration(window)!;
+  return now < until ? until : undefined;
+}
+
+function usedUp(limitId: string, until: number | undefined) {
+  if (until === undefined) return undefined;
+  return denied(
+    limitId,
+    'limit',
+    'Capacity returns later.',
+    `this ledger replaced another one, and what was spent there is not known here, so the limit counts as used up until ${new Date(until).toISOString()}`,
+  );
 }
 
 const ruleOf = (limitId: string) => `limits.${limitId}`;
@@ -157,7 +186,7 @@ export interface Usage {
 
 /** What counts against a limit at this moment, the busiest scope first. */
 export function usageOf(
-  ledger: Pick<Ledger, 'all'>,
+  ledger: LedgerQueries,
   limitId: string,
   { quantity, window, max }: Limit,
   now: number,

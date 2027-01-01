@@ -134,7 +134,14 @@ const KINDS = {
           reason: text,
           limits: oneOf('exhausted', 'reset'),
         },
-        {},
+        {
+          // Whether everything in that ledger could be read and verified.
+          complete: flag,
+          // How many unknown outcomes came along, each with its own record.
+          carried: count,
+          // Every call counts as a possible repeat for one repeat window.
+          repeats: oneOf('ask'),
+        },
       ),
     },
   },
@@ -223,6 +230,17 @@ const KINDS = {
       by: matching(/^(?:os:.|late-answer$)/su),
     },
     optional: { noteCommitment: digest },
+  },
+  carried: {
+    required: {
+      ...onCall,
+      effect,
+      policyDigest: digest,
+      definitionDigest: digest,
+      since: time,
+      detail: text,
+    },
+    optional: {},
   },
   'late-answer': {
     required: { ...onAction, observed: outcome },

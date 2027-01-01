@@ -2,6 +2,9 @@
 
 These are classes of case that the first release does not stop or does not see.
 They are published before the first test run, and criterion P7 in the [pass criteria](./pass-criteria.md) checks that each one still happens, so that this list cannot drift from the code.
+Each has a test in [`packages/hold/evidence/known-misses`](../../packages/hold/evidence/known-misses/misses.ts), or a case under [`cases/known-misses`](../../packages/hold/evidence/cases/known-misses), that fails when the miss stops happening.
+Then the entry here goes first, and the test after it.
+All eight are automated, K7 with an upstream that was written to lie.
 
 ## K1. A call sent around the wrapper
 

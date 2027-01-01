@@ -1,4 +1,5 @@
 import { closeSync, openSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { canonicalJson } from '../canonical.js';
 import { type Command, parseCommandLine, UsageError } from '../command.js';
 import { loadKeys } from '../keys.js';
@@ -7,7 +8,13 @@ import {
   type ExportedPayload,
   type LedgerRecord,
 } from '../ledger/format.js';
-import { type Ledger, openLedger } from '../ledger/store.js';
+import { recordsIn, verifiedPart } from '../ledger/archive.js';
+import { publicKeysIn } from '../ledger/rotate.js';
+import {
+  LedgerError,
+  type LedgerQueries,
+  openLedger,
+} from '../ledger/store.js';
 import { stateDirectory } from '../state-dir.js';
 
 const CHUNK_CHARACTERS = 64 * 1024;
@@ -17,13 +24,21 @@ export const exportCommand: Command = async (args, output, env) => {
   const { values, positionals } = parseCommandLine(args, {
     state: { type: 'string' },
     'with-payloads': { type: 'string' },
+    ledger: { type: 'string' },
   });
   if (positionals.length > 0) {
     throw new UsageError(`export takes no argument "${positionals[0]}"`);
   }
 
   const stateDir = stateDirectory(values.state, env);
-  const ledger = openLedger({ stateDir, keys: loadKeys({ stateDir, env }) });
+  const ledger =
+    values.ledger === undefined
+      ? openLedger({ stateDir, keys: loadKeys({ stateDir, env }) })
+      : await openReplaced(values.ledger, {
+          stateDir,
+          env,
+          diagnose: (text) => void output.stderr(`mcpose-hold: ${text}\n`),
+        });
   let payloads: number | undefined;
   try {
     if (values['with-payloads'] !== undefined) {
@@ -50,13 +65,66 @@ export const exportCommand: Command = async (args, output, env) => {
   return 0;
 };
 
+type Source = Pick<LedgerQueries, 'get'> & {
+  read(): Iterable<LedgerRecord>;
+  close(): void;
+};
+
+/**
+ * A ledger that `ledger rotate` has replaced, as far as it verifies. That is
+ * the part that the next ledger links to. The file is not changed.
+ */
+async function openReplaced(
+  path: string,
+  {
+    stateDir,
+    env,
+    diagnose,
+  }: {
+    stateDir: string;
+    env: NodeJS.ProcessEnv;
+    diagnose: (text: string) => void;
+  },
+): Promise<Source> {
+  let db: DatabaseSync;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+  } catch (error) {
+    throw new LedgerError(`cannot open ${path}`, { cause: error });
+  }
+  for (const publicKey of publicKeysIn(stateDir, env)) {
+    const part = await verifiedPart(recordsIn(db), publicKey);
+    if (part === undefined) continue;
+    const { seq, isAll } = part;
+    if (!isAll) {
+      diagnose(
+        `${path} does not verify after seq ${seq}, so the export ends there`,
+      );
+    }
+    return {
+      get: (sql, ...params) => db.prepare(sql).get(...params),
+      *read() {
+        for (const record of recordsIn(db)) {
+          if (record === null || record.seq > seq) return;
+          yield record;
+        }
+      },
+      close: () => db.close(),
+    };
+  }
+  db.close();
+  throw new LedgerError(
+    `nothing in ${path} verifies with a public key in ${stateDir}`,
+  );
+}
+
 /**
  * The payloads that a record commits to, as far as they are still stored. The
  * intent of a held call repeats the arguments of its hold, so they are left
  * out there.
  */
 function* payloadsOf(
-  ledger: Ledger,
+  ledger: Pick<LedgerQueries, 'get'>,
   { body }: LedgerRecord,
 ): Generator<ExportedPayload> {
   const { kind, actionId, holdId } = body;
