@@ -213,15 +213,26 @@ The verifier and the report print approvals by channel, so a trail approved only
 
 The approval endpoint:
 
-- `GET /v1/holds` and `GET /v1/holds/:id` return pending holds and the rendered summary.
+- `GET /v1/holds` lists the pending holds that the approver may answer, and `GET /v1/holds/:id` returns one with the rendered summary and its authorization digest.
 - `POST /v1/holds/:id/approve` and `POST /v1/holds/:id/deny` record a decision.
-- Every request needs `Authorization: Bearer <token>`, compared in constant time against the stored hash.
-- Repeated failures from one address are answered with 429.
-- It binds `127.0.0.1` unless told otherwise, checks the Host header on a loopback bind, limits the body to 16 KiB, sets no cookies and sends no CORS headers.
+  A yes has to carry the authorization digest that came with the summary.
+- Every request needs `Authorization: Bearer <token>`, compared in constant time against every stored hash.
+  A text that does not have the form of a generated token is never accepted.
+- After 5 failed tokens in a minute from one address, further failures are answered with 429.
+  A right token is accepted all the same: the agent can share an address with the approver, and a limit on both would let it lock the approver out.
+- A caller without a token learns nothing but that.
+  A hold that is not there and one of another approver get the same 403.
+- It binds `127.0.0.1` unless told otherwise, limits the body to 16 KiB, sets no cookies and sends no CORS headers.
+  Another address needs `--allow-insecure-listen` and prints a warning.
+- The Host header must name this machine, or a name given with `--allow-host`, and a request with an `Origin` or `Sec-Fetch-Site` header is refused, because no page uses the endpoint.
+- It goes by the active policy from one request to the next, so removing an approver and activating the policy ends their token.
 - Reaching it from another machine is the operator's job: a tunnel, a VPN or a TLS-terminating reverse proxy.
+- Its client sends the token only over https or to this machine, and follows no redirect.
 
 `notify.webhook` posts the hold id, the tool name, the identity and the expiry to a URL of the operator's choice when a hold opens.
 The summary is included only when `notify.includeSummary` is true, because it contains arguments.
+It is sent after the hold is committed, once, with 5 seconds for an answer, and nothing waits for it.
+It follows no redirect and is not sent to a link-local address or to one of a cloud metadata service, which is checked on the address that is connected to.
 
 ### What the approver sees
 
@@ -540,6 +551,13 @@ Honest limits, each stated in the documentation in these terms:
   When the agent can run commands as the user that owns the state directory, it can read the keys, write the ledger and run the approve command.
   On such a machine an approval guards against a misled model, not a hostile program.
   Run the wrapper under its own user to get a real boundary: the client's stdio command can be `sudo -u holduser mcpose-hold wrap ...`.
+  The README of the package has the recipe, with the file modes.
+- **The approver's token.**
+  `separate-principal` records that someone presented the token.
+  Whoever can read the token file is that approver.
+- **Who listens on the port.**
+  A client cannot tell the endpoint from another local program that took its port while it was not running, and would send it the token.
+  A port that ordinary users cannot take prevents that.
 - **The clock.**
   Holds and deadlines go by the clock of this host.
   Setting it back lets an approval live longer, and it still sends one call at most.

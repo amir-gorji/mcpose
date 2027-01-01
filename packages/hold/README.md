@@ -3,7 +3,7 @@
 **Experimental. It records tool calls, refuses the ones that a policy closes, and holds the ones that need approval.**
 
 This package is unfinished: the `mcpose-hold` command can set up a state directory, wrap one MCP server, record its tool calls and enforce a policy on them, list, approve and deny held calls, check and activate a policy, export a trail and verify one.
-Approval works for now only as a local command, which [does not stop an agent that runs as the same user](#approve-or-deny-a-held-call).
+Read [what each way to approve does and does not prove](#approve-or-deny-a-held-call) before you rely on one.
 
 ## What it will do
 
@@ -152,6 +152,7 @@ mcpose-hold deny H-7F3K-Q2MB-9XTD
 
 **The local command does not prove that a person approved.**
 Any process that runs as the same operating-system user can run it, and an agent with a shell is such a process.
+To let a person answer who is not the agent, use [the approval endpoint](#let-a-second-person-approve).
 The trail therefore names the channel `same-user` and the approver `os:<user>`, and a tool declared `change` cannot be approved this way unless the policy says so:
 
 ```json
@@ -161,6 +162,113 @@ The trail therefore names the channel `same-user` and the approver `os:<user>`, 
 With that setting an approval guards against a model that was misled, and not against a program that wants to get around it.
 Without it, such a process can still say no, which sends nothing.
 A process of that user can also read the keys and write the ledger directly, with or without the setting, and no option of this package prevents that.
+
+### Let a second person approve
+
+An approver is a person or system with a token, and answers over a small HTTP endpoint that runs beside the wrappers.
+
+```bash
+(umask 077; mcpose-hold approver add dana > dana-token)   # shown once, only its hash is kept
+mcpose-hold policy activate                               # voids pending holds
+mcpose-hold approvals serve                               # http://127.0.0.1:7465
+```
+
+Dana then uses the same commands, with the token in a file that only Dana can read:
+
+```bash
+mcpose-hold holds --url http://127.0.0.1:7465 --token-file ~/.dana-token
+mcpose-hold approve H-7F3K-Q2MB-9XTD --url http://127.0.0.1:7465 --token-file ~/.dana-token
+```
+
+The trail names the approver `dana` and the channel `separate-principal`.
+That channel says that someone presented Dana's token, so it is worth as much as the place where the token is kept.
+
+- An approver sees and answers only the calls that they may answer: those of tools whose rule lists them under `approvers`, and of tools whose rule lists nobody.
+- A yes has to name the exact call that was shown, and a hold takes one answer, whoever is quicker.
+- To take a token back, remove the approver from `policy.json` and activate the policy.
+  Edits to the file count from their activation, also for a running endpoint.
+- Only tokens from `approver add` are accepted, so do not write a hash of a word of your own into the policy.
+- After 5 failed tokens in a minute from one address, further failures get status 429.
+  A right token is always accepted, so nobody can lock an approver out by failing on purpose.
+  Someone who can reach the port can still keep the endpoint busy, which delays answers and approves nothing.
+
+| Request | Answer |
+|---|---|
+| `GET /v1/holds` | `{ "holds": [...] }`, the pending ones |
+| `GET /v1/holds/<id>` | The same for one, with `summary` and `authorizationDigest` |
+| `POST /v1/holds/<id>/approve` | Needs `{ "authorizationDigest": "..." }` from the summary that was shown |
+| `POST /v1/holds/<id>/deny` | Needs a JSON object, which may be empty |
+
+Every request needs `Authorization: Bearer <token>`, and a `POST` needs `Content-Type: application/json` and at most 16 KiB.
+Status 403 stands for a hold that is not there and for one of somebody else, and 409 for one that has ended or for another call than was shown.
+
+**Network.**
+The endpoint listens on this machine only, and it has no TLS of its own.
+Reach it from elsewhere through an SSH tunnel, a VPN or a reverse proxy that terminates TLS.
+
+- When the proxy passes on its public name in the `Host` header, name it with `--allow-host`.
+  Any other name is refused, and so is every request that a browser marks as coming from a page.
+- `--listen` with an address that other machines can reach needs `--allow-insecure-listen` too.
+- **A client cannot tell who listens on a port of this machine.**
+  While the endpoint is not running, any local program can take the port and read the token of whoever connects.
+  Where that matters, use a port below 1024, which on most systems an ordinary user cannot take.
+
+### Keep the agent away from the approval
+
+Nothing above helps when the agent runs as the user that owns the state directory: it can read the keys, change the policy, and write an approval into the ledger itself.
+The same is true of a token file that the agent's user can read, for example because the agent runs in Dana's own session.
+A real boundary needs separate operating-system users.
+
+1. Create a user for the wrapper, here `holduser`, and a state directory that only it can enter.
+
+   ```bash
+   sudo useradd --system --shell /usr/sbin/nologin holduser
+   sudo install -d -o holduser -g holduser -m 0700 /var/lib/mcpose-hold /var/lib/mcpose-hold/infra
+   sudo -u holduser mcpose-hold init --state /var/lib/mcpose-hold/infra -- /usr/bin/infra-server
+   ```
+
+2. Let the agent's user, here `agent`, start exactly this wrapper as `holduser`, with `visudo`.
+   Write the whole command, because a rule that ends in `*` would also allow `approve`, `policy activate` and any other server command.
+
+   ```
+   agent ALL=(holduser) NOPASSWD: /usr/local/bin/mcpose-hold wrap --state /var/lib/mcpose-hold/infra -- /usr/bin/infra-server
+   ```
+
+   In the configuration of the client, the command is `sudo` with the arguments `-n`, `-u`, `holduser` and then that same command line.
+
+3. Run the endpoint as `holduser` too, as a service that restarts.
+
+   ```bash
+   sudo -u holduser mcpose-hold approvals serve --state /var/lib/mcpose-hold/infra
+   ```
+
+4. Create the token as `holduser`, hand it to Dana, and keep it in an account or on a machine that the agent does not use.
+
+| Path | Owner | Mode |
+|---|---|---|
+| The state directory | `holduser` | 0700 |
+| `keys/secret.key`, `keys/signing.pem`, `ledger.db`, `checkpoints.jsonl`, `policy.json` in it | `holduser` | 0600 |
+| `mcpose-hold`, Node.js, the server command, and every directory above them | `root` | Not writable by `agent` |
+| The token file of Dana | Dana's user | 0600 |
+
+Group access does not work: a key file that a group can read is refused.
+The agent's user must not be able to become `holduser`, `root` or Dana in another way, for example through `sudo` without a password or membership in the `docker` group.
+Give the credential of the server to `holduser` only, or the agent can call the server without the wrapper.
+
+### Be told about a held call
+
+```json
+"notify": { "webhook": "https://chat.example/hooks/...", "includeSummary": false }
+```
+
+When a hold opens, the wrapper posts `holdId`, `tool`, `identity` and `expiresAt` as JSON to that URL.
+
+- With `"includeSummary": true` it also posts the summary, and with it every argument of the call.
+- The call and its hold do not wait for the webhook, and nothing about them changes when it fails.
+  It has 5 seconds, is tried once, and a failure is a line on standard error without the URL.
+- A redirect is not followed, and link-local addresses and those of cloud metadata services are never asked, whatever name leads to them.
+- The message is a hint and not proof of a hold.
+  Look at the call with `holds` and `approve` before you answer.
 
 ### Limits
 
@@ -252,7 +360,7 @@ It is closed by default and lists only what is open: a tool that it does not nam
     "volume_delete": { "effect": "change", "decision": "ask" }
   },
   "approvers": {
-    "dana": { "tokenSha256": "<SHA-256 of a random token, in hex>" }
+    "dana": { "tokenSha256": "<written by approver add>" }
   }
 }
 ```
