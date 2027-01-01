@@ -88,39 +88,44 @@ describe('mesh routing — every exposed entry routes back to its origin', () =>
       'resources',
       { resources: {} },
     ],
-  ])('%s', async (_label, surface, capabilities) => {
-    await fc.assert(
-      fc.asyncProperty(
-        fc.uniqueArray(keyArb, { minLength: 2, maxLength: 2 }),
-        fc.tuple(entryArb, entryArb),
-        async (keys, entries) => {
-          const origins = keys.map((key, i) => [key, entries[i]!] as const);
-          const backends = Object.fromEntries(
-            origins.map(([key, entry]) => [
-              key,
-              makeUpstream(key, entry, capabilities),
-            ]),
-          );
-          let server: ReturnType<typeof createProxyServer>;
-          try {
-            server = createProxyServer(backends, { name: 'proxy' });
-          } catch {
-            // Refused at construction, so there is nothing to route.
-            return fc.pre(false);
-          }
-          const [a, b] = InMemoryTransport.createLinkedPair();
-          const client = new Client({ name: 'test', version: '1' });
-          await Promise.all([server.connect(a), client.connect(b)]);
-          try {
-            const answers = await roundTrip(client, surface);
-            expect(answers).toHaveLength(origins.length);
-            expect(answers).toEqual(expect.arrayContaining([...origins]));
-          } finally {
-            await client.close();
-          }
-        },
-      ),
-      { numRuns: 300 },
-    );
-  });
+  ])(
+    '%s',
+    async (_label, surface, capabilities) => {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.uniqueArray(keyArb, { minLength: 2, maxLength: 2 }),
+          fc.tuple(entryArb, entryArb),
+          async (keys, entries) => {
+            const origins = keys.map((key, i) => [key, entries[i]!] as const);
+            const backends = Object.fromEntries(
+              origins.map(([key, entry]) => [
+                key,
+                makeUpstream(key, entry, capabilities),
+              ]),
+            );
+            let server: ReturnType<typeof createProxyServer>;
+            try {
+              server = createProxyServer(backends, { name: 'proxy' });
+            } catch {
+              // Refused at construction, so there is nothing to route.
+              return fc.pre(false);
+            }
+            const [a, b] = InMemoryTransport.createLinkedPair();
+            const client = new Client({ name: 'test', version: '1' });
+            await Promise.all([server.connect(a), client.connect(b)]);
+            try {
+              const answers = await roundTrip(client, surface);
+              expect(answers).toHaveLength(origins.length);
+              expect(answers).toEqual(expect.arrayContaining([...origins]));
+            } finally {
+              await client.close();
+            }
+          },
+        ),
+        { numRuns: 300 },
+      );
+      // 300 proxies take over five seconds on a busy runner.
+    },
+    60_000,
+  );
 });
