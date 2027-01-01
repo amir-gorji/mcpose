@@ -17,7 +17,7 @@ import { createLedger, type Ledger, openLedger } from '../ledger/store.js';
 import { activatePolicy } from '../policy/activate.js';
 import type { Policy } from '../policy/schema.js';
 import { verifyTrail } from '../verify.js';
-import { digestOf, newKeys } from './ledger.helpers.js';
+import { digestOf, digestShown, newKeys } from './ledger.helpers.js';
 
 const T0 = Date.parse('2027-01-18T10:00:00.000Z');
 const TTL = 15 * 60_000;
@@ -140,7 +140,14 @@ const answer = (
   holdId: string,
   decision: 'approve' | 'deny' = 'approve',
   approver: Approver = dana,
-) => answerHold(ledger, file, { holdId, decision, approver }, () => now);
+  authorizationDigest = digestShown(ledger, holdId),
+) =>
+  answerHold(
+    ledger,
+    file,
+    { holdId, decision, approver, authorizationDigest },
+    () => now,
+  );
 const approve = (holdId: string) =>
   expect(answer(holdId)).toEqual({ recorded: true });
 
@@ -637,6 +644,7 @@ it('names no way to approve in any reply', async () => {
 });
 
 describe('an answer', () => {
+  let other: Reply;
   const user: Approver = { channel: 'same-user', user: 'amir' };
   const erin: Approver = { channel: 'separate-principal', id: 'erin' };
   const optIn: Policy = {
@@ -703,6 +711,23 @@ describe('an answer', () => {
     const holdId = holdIn(await call('pay'));
     expect(answer(holdId, 'deny', user)).toEqual({ recorded: true });
     expect(newestHold()['state']).toBe('declined');
+  });
+
+  it.each([
+    ['of another hold', () => digestShown(ledger, holdIn(other))],
+    ['that is none', () => ''],
+    ['with something appended', (own: string) => `${own} `],
+  ])('with a digest %s is not recorded', async (_, digest) => {
+    other = await call('undo');
+    const holdId = holdIn(await call());
+    const shown = digest(digestShown(ledger, holdId));
+    for (const decision of ['approve', 'deny'] as const) {
+      expect(answer(holdId, decision, dana, shown)).toEqual({
+        refused: 'the answer is about another call than this hold is for',
+      });
+    }
+    expect(bodies('approval')).toEqual([]);
+    expect(newestHold()['state']).toBe('pending');
   });
 
   it('is given once, and only to a hold that is pending', async () => {

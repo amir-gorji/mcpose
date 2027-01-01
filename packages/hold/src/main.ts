@@ -8,7 +8,7 @@ import { version } from './index.js';
 
 const HELP = `Usage: mcpose-hold <command> [options]
 
-Experimental. Calls can be recorded, refused and held. No command approves yet.
+Experimental. Calls can be recorded, refused, held and approved.
 
 Commands:
   init (-- <server command> | --url <url>)
@@ -26,6 +26,15 @@ Commands:
     --allow-insecure-upstream      Accept plain http to another machine
   policy activate  Validate policy.json and make it the active policy
     --check                  Only validate it
+    --state <dir>            The state directory
+  holds            List the calls that wait for approval
+    --state <dir>            The state directory
+  approve <hold>   Show one held call, and approve exactly that call
+    --yes                    Do not ask whether to approve it
+    --state <dir>            The state directory
+  deny <hold>      Say no to one held call
+    --all                    Say no to every one that waits
+    --identity <name>        With --all, only to those of this agent
     --state <dir>            The state directory
   resolve <action> (--succeeded | --failed) --note <text>
                    Record what happened to a call with an unknown outcome
@@ -52,14 +61,20 @@ Exit codes: 0 success, 1 verification or command failure,
 `;
 
 /**
- * Loaded on use. What needs `node:sqlite` must not load for the others:
- * Node.js 22 prints a warning when it loads, and a machine that only verifies
- * a file has no use for it.
+ * Loaded on use. What needs `node:sqlite` must not load for the others: a
+ * machine that only verifies a file has no use for it, and the command filters
+ * a warning that Node.js 22 prints when it loads.
  */
 const COMMANDS = new Map<string, () => Promise<Command>>([
   ['init', async () => (await import('./commands/init.js')).initCommand],
   ['wrap', async () => (await import('./commands/wrap.js')).wrapCommand],
   ['policy', async () => (await import('./commands/policy.js')).policyCommand],
+  ['holds', async () => (await import('./commands/holds.js')).holdsCommand],
+  [
+    'approve',
+    async () => (await import('./commands/approve.js')).approveCommand,
+  ],
+  ['deny', async () => (await import('./commands/approve.js')).denyCommand],
   [
     'resolve',
     async () => (await import('./commands/resolve.js')).resolveCommand,
@@ -74,6 +89,7 @@ const EXIT_CODES = new Map([
   ['KeyError', 2],
   ['StateError', 2],
   ['PolicyError', 2],
+  ['SummaryError', 1],
   ['LedgerError', 1],
   ['LedgerBusy', 1],
   ['LedgerLowSpace', 1],

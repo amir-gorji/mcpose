@@ -158,7 +158,7 @@ Each package publishes independently and carries its own README on npm.
 | [`@mcpose/otel`](./packages/otel/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/otel)](https://www.npmjs.com/package/@mcpose/otel) | Preview | OpenTelemetry span adapter for the `onTelemetry` hook. |
 | [`@mcpose/store-redis`](./packages/store-redis/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/store-redis)](https://www.npmjs.com/package/@mcpose/store-redis) | Beta | Redis-backed `EventStore` and `SessionRegistry`: SSE reconnect replay that survives a restart. |
 | [`@mcpose/store-postgres`](./packages/store-postgres/README.md) | [![npm](https://img.shields.io/npm/v/@mcpose/store-postgres)](https://www.npmjs.com/package/@mcpose/store-postgres) | Beta | Postgres-backed `EventStore` and `SessionRegistry`: SSE reconnect replay that survives a restart. |
-| [`@mcpose/hold`](./packages/hold/README.md) | Not yet published | Experimental | Will hold changing calls for approval and record them. Enforces nothing yet. Needs Node.js 22.13 or newer. |
+| [`@mcpose/hold`](./packages/hold/README.md) | Not yet published | Experimental | Wraps one MCP server: records its tool calls and, once its policy enforces, refuses the ones it closes and holds the ones that need approval. The commands that approve a held call are still to come. Needs Node.js 22.13 or newer. |
 
 A fintech identity package was considered and rejected; identity mapping is host `resolveIdentity` code ([ADR-0020](./docs/adr/0020-no-fintech-identity-package.md)).
 
@@ -217,7 +217,7 @@ Point your MCP client at this process instead of the upstream, and each call to 
 > **Do not leave `allowedTools` out.**
 > Without it, every tool that nobody hid is offered and forwarded, a tool that the upstream adds next month included.
 > The next major is closed by default, so a proxy that sets it today already runs the way that one will.
-> The option needs a `mcpose` release newer than 3.1.0, and an older one ignores it without an error.
+> The option needs `mcpose` 3.2.0 or newer, and an earlier release ignores it without an error.
 
 To serve over HTTP/SSE instead, with per-session identity, mTLS, session limits, and reconnect replay, swap `startProxy` for [`startHttpProxy`](./packages/core/README.md#serving-over-httpsse).
 
@@ -419,7 +419,7 @@ The scorecards, the method, and a one-command reproduction are in [`bench/data-l
 
 Today mcpose governs connections and sessions.
 It is becoming a layer that governs actions: holding a risky call until a person you named says yes, and recording it before it is sent and again after.
-That work starts in the experimental `@mcpose/hold` package, which enforces nothing yet.
+That work starts in the experimental `@mcpose/hold` package, which is not released yet: it records calls and can enforce a policy that refuses or holds them, and the commands that approve a held call are still to come.
 [`VISION.md`](./VISION.md) has the direction and what decides the next stage, and [`CHANGELOG.md`](./CHANGELOG.md) has what shipped.
 
 ## Contributing
