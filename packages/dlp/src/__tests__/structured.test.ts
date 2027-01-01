@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { detect, redact, redactValue } from '../index.js';
+import { growth, LINEAR_BELOW } from './growth.js';
 
 /**
  * A value under a telling property name is judged by the same rules whether
@@ -357,6 +358,6 @@ describe('redactValue: cost on hostile input', () => {
   it('grows linearly with the input, not quadratically', () => {
     const small = hostile(0.25);
     const large = hostile(1);
-    expect(cost(large) / cost(small)).toBeLessThan(10);
+    expect(growth(() => cost(large) / cost(small))).toBeLessThan(LINEAR_BELOW);
   }, 120_000);
 });
